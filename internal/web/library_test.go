@@ -219,7 +219,7 @@ func TestRescan(t *testing.T) {
 
 	t.Run("changes are summarized and applied", func(t *testing.T) {
 		srv, lib := openServer(t)
-		lib["notes/golang/maps.md"] = lib["notes/golang/go_maps.md"] // no id: removed + added
+		lib["notes/golang/maps.md"] = lib["notes/golang/go_maps.md"] // no id, same content: renamed
 		delete(lib, "notes/golang/go_maps.md")
 		lib["notes/trees/recursion.md"] = lib["notes/recursion.md"] // same id: renamed
 		delete(lib, "notes/recursion.md")
@@ -228,8 +228,8 @@ func TestRescan(t *testing.T) {
 		delete(lib, "notes/linked_lists.md")
 
 		body := htmx(t, srv, http.MethodPost, "/library/scan").Body.String()
-		mustContain(t, body, "Mudanças desde o último Scan", "2 novas", "1 alterada", "2 removidas", "1 renomeada",
-			"notes/recursion.md → notes/trees/recursion.md")
+		mustContain(t, body, "Mudanças desde o último Scan", "1 nova", "1 alterada", "1 removida", "2 renomeadas",
+			"notes/recursion.md → notes/trees/recursion.md", "notes/golang/go_maps.md → notes/golang/maps.md")
 
 		htmx(t, srv, http.MethodPost, "/library/apply")
 		notes := do(t, srv, http.MethodGet, "/notes").Body.String()

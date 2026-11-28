@@ -153,9 +153,25 @@ func TestRescan(t *testing.T) {
 			want: Diff{Renamed: []Rename{{ID: "mv2", From: "old/mv2.md", To: "new/mv2.md", Changed: true}}},
 		},
 		{
-			name: "moving a Note without id is a removal and an addition",
+			name: "moving a Note without id keeps it by content hash",
 			mutate: func(m fstest.MapFS) {
 				m["moved/noid.md"] = m["noid.md"]
+				delete(m, "noid.md")
+			},
+			want: Diff{Renamed: []Rename{{From: "noid.md", To: "moved/noid.md"}}},
+		},
+		{
+			name: "moving and editing a Note without id is a removal and an addition",
+			mutate: func(m fstest.MapFS) {
+				m["moved/noid.md"] = file(note("", "No id, edited"), later)
+				delete(m, "noid.md")
+			},
+			want: Diff{Added: []string{"moved/noid.md"}, Removed: []string{"noid.md"}},
+		},
+		{
+			name: "a Note with an id never pairs by hash with one without",
+			mutate: func(m fstest.MapFS) {
+				m["moved/noid.md"] = file(note("given", "No id"), later)
 				delete(m, "noid.md")
 			},
 			want: Diff{Added: []string{"moved/noid.md"}, Removed: []string{"noid.md"}},
@@ -235,6 +251,32 @@ func TestDuplicateIDsPairInOrder(t *testing.T) {
 		{ID: "dup", From: "a/x.md", To: "c/x.md"},
 		{ID: "dup", From: "b/x.md", To: "d/x.md"},
 	}})
+}
+
+func TestNotesWithoutIDPairByHashInPathOrder(t *testing.T) {
+	same := note("", "Same content")
+	fsys := fstest.MapFS{
+		"a.md":     file(same, t0),
+		"b.md":     file(same, t0),
+		"c.md":     file(note("", "Other"), t0),
+		"keep.md":  file(same, t0),
+		"other.md": file(note("", "Unrelated"), t0),
+	}
+	prev := mustScan(t, fsys, Snapshot{}).Snapshot
+	for _, p := range []string{"a.md", "b.md", "c.md"} {
+		delete(fsys, p)
+	}
+	// Three copies of the same content appear; only two were removed.
+	fsys["x/1.md"], fsys["x/2.md"], fsys["x/3.md"] = file(same, t0), file(same, t0), file(same, t0)
+
+	for range 5 { // map order must not matter
+		res := mustScan(t, fsys, prev)
+		assertDiff(t, res.Diff, Diff{
+			Added:   []string{"x/3.md"},
+			Removed: []string{"c.md"},
+			Renamed: []Rename{{From: "a.md", To: "x/1.md"}, {From: "b.md", To: "x/2.md"}},
+		})
+	}
 }
 
 func TestScanReadsOnlyWhatChanged(t *testing.T) {

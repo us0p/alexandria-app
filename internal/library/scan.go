@@ -23,9 +23,11 @@ func (s Snapshot) byPath() map[string]Note {
 	return m
 }
 
-// Rename is a Note found at a new path with the same id.
+// Rename is a Note found at a new path: with the same id or, for a Note
+// without an id, with the identical content hash.
 type Rename struct {
-	ID   string `json:"id"`
+	// ID is the Note's id, or "" when the rename was matched by content hash.
+	ID   string `json:"id,omitempty"`
 	From string `json:"from"`
 	To   string `json:"to"`
 	// Changed is true when the content changed as well.
@@ -124,31 +126,40 @@ func Scan(fsys fs.FS, prev Snapshot) (ScanResult, error) {
 	return ScanResult{Snapshot: Snapshot{Notes: next}, Diff: d}, nil
 }
 
-// pairRenames turns a Removed and an Added Note with the same id into one
-// Rename. When an id appears several times, the paths pair up in order.
+// pairRenames turns a Removed and an Added Note into one Rename. Notes with
+// an id pair by id first; the Notes without an id that are left pair by
+// identical content hash. When an id or a hash appears several times, the
+// paths pair up one to one in path order.
 func pairRenames(d Diff, old, current map[string]Note) Diff {
 	slices.Sort(d.Added)
 	slices.Sort(d.Changed)
 	slices.Sort(d.Removed)
 
 	removedByID := map[string][]string{}
+	removedByHash := map[string][]string{}
 	for _, p := range d.Removed {
-		if id := old[p].ID; id != "" {
-			removedByID[id] = append(removedByID[id], p)
+		if n := old[p]; n.ID != "" {
+			removedByID[n.ID] = append(removedByID[n.ID], p)
+		} else {
+			removedByHash[n.Hash] = append(removedByHash[n.Hash], p)
 		}
 	}
 	renamedFrom := map[string]bool{}
 	var added []string
 	for _, p := range d.Added {
 		n := current[p]
-		from := removedByID[n.ID]
-		if n.ID == "" || len(from) == 0 {
+		var from string
+		if n.ID != "" {
+			from = take(removedByID, n.ID)
+		} else {
+			from = take(removedByHash, n.Hash)
+		}
+		if from == "" {
 			added = append(added, p)
 			continue
 		}
-		removedByID[n.ID] = from[1:]
-		renamedFrom[from[0]] = true
-		d.Renamed = append(d.Renamed, Rename{ID: n.ID, From: from[0], To: p, Changed: old[from[0]].Hash != n.Hash})
+		renamedFrom[from] = true
+		d.Renamed = append(d.Renamed, Rename{ID: n.ID, From: from, To: p, Changed: old[from].Hash != n.Hash})
 	}
 	var removed []string
 	for _, p := range d.Removed {
@@ -159,4 +170,14 @@ func pairRenames(d Diff, old, current map[string]Note) Diff {
 	d.Added, d.Removed = added, removed
 	slices.SortFunc(d.Renamed, func(a, b Rename) int { return cmp.Compare(a.To, b.To) })
 	return d
+}
+
+// take removes and returns the first path queued under key, or "".
+func take(queue map[string][]string, key string) string {
+	paths := queue[key]
+	if len(paths) == 0 {
+		return ""
+	}
+	queue[key] = paths[1:]
+	return paths[0]
 }
