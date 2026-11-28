@@ -94,7 +94,9 @@ func ReadSince(library string, from Positions) (Batch, error) {
 			files = map[string]int64{}
 			batch.Next[device] = files
 		}
-		events, problems := readDevice(filepath.Join(root, device), device, files)
+		// I/O errors are already reported as problems: a read of the merged
+		// log tolerates them and retries next time.
+		events, problems, _ := readDevice(filepath.Join(root, device), device, files)
 		batch.Events = append(batch.Events, events...)
 		batch.Problems = append(batch.Problems, problems...)
 	}
@@ -104,14 +106,20 @@ func ReadSince(library string, from Positions) (Batch, error) {
 
 // readDevice reads one device directory, resuming each month file at the
 // offset in files and updating files in place.
-func readDevice(dir, device string, files map[string]int64) ([]Event, []Problem) {
+//
+// Damaged lines and stray files are only problems. A directory or month file
+// that cannot be read is also reported as a problem, and additionally returned
+// as an error, so a caller that must see every event (the Writer, to continue
+// Seq) can fail instead of silently working from a partial view.
+func readDevice(dir, device string, files map[string]int64) ([]Event, []Problem, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return nil, []Problem{{Device: device, Reason: "read device directory: " + err.Error()}}
+		return nil, []Problem{{Device: device, Reason: "read device directory: " + err.Error()}}, fmt.Errorf("read device directory: %w", err)
 	}
 	var (
 		events   []Event
 		problems []Problem
+		ioErrs   []error
 	)
 	names := make([]string, 0, len(entries))
 	for _, entry := range entries {
@@ -123,38 +131,46 @@ func readDevice(dir, device string, files map[string]int64) ([]Event, []Problem)
 	}
 	slices.Sort(names)
 	for _, name := range names {
-		got, next, ps := readFile(filepath.Join(dir, name), device, name, files[name])
+		got, next, ps, err := readFile(filepath.Join(dir, name), device, name, files[name])
 		events = append(events, got...)
 		problems = append(problems, ps...)
+		if err != nil {
+			ioErrs = append(ioErrs, fmt.Errorf("%s: %w", name, err))
+		}
 		files[name] = next
 	}
-	return events, problems
+	return events, problems, errors.Join(ioErrs...)
 }
 
 // readFile reads the complete lines of one month file from offset and returns
 // the events, the offset after the last complete line, and what it skipped.
-func readFile(path, device, name string, offset int64) ([]Event, int64, []Problem) {
+// A file that cannot be read at all is reported as a problem and also returned
+// as an error; see readDevice.
+func readFile(path, device, name string, offset int64) ([]Event, int64, []Problem, error) {
 	problem := func(at int64, truncated bool, reason string) Problem {
 		return Problem{Device: device, File: name, Offset: at, Truncated: truncated, Reason: reason}
 	}
+	fail := func(op string, err error) ([]Event, int64, []Problem, error) {
+		return nil, offset, []Problem{problem(offset, false, op+": "+err.Error())}, fmt.Errorf("%s: %w", op, err)
+	}
 	f, err := os.Open(filepath.Clean(path))
 	if err != nil {
-		return nil, offset, []Problem{problem(offset, false, "open: "+err.Error())}
+		return fail("open", err)
 	}
 	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
-		return nil, offset, []Problem{problem(offset, false, "stat: "+err.Error())}
+		return fail("stat", err)
 	}
 	if info.Size() < offset {
-		return nil, offset, []Problem{problem(offset, false, "file is shorter than the consumed position")}
+		return nil, offset, []Problem{problem(offset, false, "file is shorter than the consumed position")}, nil
 	}
 	if _, err := f.Seek(offset, io.SeekStart); err != nil {
-		return nil, offset, []Problem{problem(offset, false, "seek: "+err.Error())}
+		return fail("seek", err)
 	}
 	data, err := io.ReadAll(f)
 	if err != nil {
-		return nil, offset, []Problem{problem(offset, false, "read: "+err.Error())}
+		return fail("read", err)
 	}
 
 	var (
@@ -182,7 +198,7 @@ func readFile(path, device, name string, offset int64) ([]Event, int64, []Proble
 		}
 		events = append(events, e)
 	}
-	return events, pos, problems
+	return events, pos, problems, nil
 }
 
 func decodeLine(line []byte, device string) (Event, error) {

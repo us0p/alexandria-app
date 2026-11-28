@@ -220,3 +220,69 @@ func countLines(t *testing.T, path string) int {
 	}
 	return strings.Count(string(data), "\n")
 }
+
+func TestOpenWriterFailsOnUnreadableMonthFile(t *testing.T) {
+	tests := []struct {
+		name   string
+		damage func(t *testing.T, path string)
+	}{
+		{"permission denied", func(t *testing.T, path string) {
+			if err := os.Chmod(path, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(path, 0o600) })
+			if f, err := os.Open(path); err == nil {
+				// Root ignores permissions; make the file unreadable another way.
+				_ = f.Close()
+				pointAtDirectory(t, path)
+			}
+		}},
+		{"month file is a link to a directory", pointAtDirectory},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			library := t.TempDir()
+			clock := newClock("2026-11-28T10:00:00Z")
+			w := openWriter(t, library, deviceA, clock, 1)
+			mustAppend(t, w, "one")
+			_ = w.Close()
+			tt.damage(t, monthPath(library, deviceA, "2026-11"))
+
+			w2, err := OpenWriter(library, deviceA, clock, entropy(2))
+			if err == nil {
+				_ = w2.Close()
+				t.Fatal("OpenWriter succeeded on an unreadable month file; Seq would restart")
+			}
+		})
+	}
+}
+
+// pointAtDirectory replaces the file at path with a symlink to a directory,
+// which lists as a month file but fails to read.
+func pointAtDirectory(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(filepath.Dir(path), "real"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("real", path); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOpenWriterToleratesDamagedLines(t *testing.T) {
+	library := t.TempDir()
+	clock := newClock("2026-11-28T10:00:00Z")
+	w := openWriter(t, library, deviceA, clock, 1)
+	mustAppend(t, w, "one")
+	mustAppend(t, w, "two")
+	_ = w.Close()
+	appendRaw(t, monthPath(library, deviceA, "2026-11"), "\x00 garbage\n{\"id\":\"trunc")
+
+	w = openWriter(t, library, deviceA, clock, 2)
+	if e := mustAppend(t, w, "three"); e.Seq != 3 {
+		t.Errorf("seq = %d, want 3", e.Seq)
+	}
+}

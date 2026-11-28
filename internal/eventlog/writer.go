@@ -33,6 +33,10 @@ type Writer struct {
 
 // OpenWriter opens the log of device in library. It reads the device's
 // existing month files so Seq continues after the highest one already written.
+//
+// A month file or device directory that cannot be read is an error: starting
+// from a partial view would reuse Seq numbers already written. Damaged lines
+// (a truncated tail, garbage) are tolerated, as they are by readers.
 func OpenWriter(library, device string, clock Clock, entropy io.Reader) (*Writer, error) {
 	if !ValidID(device) {
 		return nil, fmt.Errorf("%w: device %q", ErrInvalidID, device)
@@ -44,7 +48,10 @@ func OpenWriter(library, device string, clock Clock, entropy io.Reader) (*Writer
 	w := &Writer{dir: dir, device: device, clock: clock, entropy: entropy}
 	// Every file is scanned, not just the latest: it costs one read at start
 	// up and stays correct whatever order the files were written in.
-	events, _ := readDevice(dir, device, map[string]int64{})
+	events, _, err := readDevice(dir, device, map[string]int64{})
+	if err != nil {
+		return nil, fmt.Errorf("read existing events of device %s: %w", device, err)
+	}
 	for _, e := range events {
 		if e.Seq > w.seq {
 			w.seq = e.Seq
