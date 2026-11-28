@@ -162,12 +162,12 @@ func TestApproveChangedFileBecomesConflictAndResolves(t *testing.T) {
 	}
 
 	// A stale form is refused.
-	err = w.ResolveConflict(t.Context(), rec.ID, "stale", []noteedit.Resolution{{Take: noteedit.TakeApp}})
+	_, err = w.ResolveConflict(t.Context(), rec.ID, "stale", []noteedit.Resolution{{Take: noteedit.TakeApp}})
 	if !errors.Is(err, workspace.ErrFileChanged) {
 		t.Errorf("stale resolve: err = %v", err)
 	}
 	manual := "id: 20260130-recursion\ntags: [algorithms, mine]"
-	if err := w.ResolveConflict(t.Context(), rec.ID, st.FileHash, []noteedit.Resolution{{Take: noteedit.TakeManual, Text: manual}}); err != nil {
+	if _, err := w.ResolveConflict(t.Context(), rec.ID, st.FileHash, []noteedit.Resolution{{Take: noteedit.TakeManual, Text: manual}}); err != nil {
 		t.Fatal(err)
 	}
 	got := read(t, root, "notes/recursion.md")
@@ -203,7 +203,7 @@ func TestDismissAndKeepMineEndConflicts(t *testing.T) {
 	for i := range keep {
 		keep[i].Take = noteedit.TakeUser
 	}
-	if err := w.ResolveConflict(t.Context(), loose.ID, st.FileHash, keep); err != nil {
+	if _, err := w.ResolveConflict(t.Context(), loose.ID, st.FileHash, keep); err != nil {
 		t.Fatal(err)
 	}
 	if p, c, _ := w.EditCounts(t.Context()); p != 0 || c != 0 {
@@ -273,7 +273,7 @@ func TestRevertCleanAndWithConflict(t *testing.T) {
 	if err != nil || st.Merge.Conflicts() != 1 {
 		t.Fatalf("conflict = %+v, %v", st, err)
 	}
-	if err := w.ResolveConflict(t.Context(), r.RevertID, st.FileHash, []noteedit.Resolution{{Take: noteedit.TakeApp}}); err != nil {
+	if _, err := w.ResolveConflict(t.Context(), r.RevertID, st.FileHash, []noteedit.Resolution{{Take: noteedit.TakeApp}}); err != nil {
 		t.Fatal(err)
 	}
 	if got := read(t, root, "loose.md"); got != "# Loose\r\n\r\nNo frontmatter, CRLF.\r\n" {

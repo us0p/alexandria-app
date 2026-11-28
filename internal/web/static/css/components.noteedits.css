@@ -144,6 +144,10 @@
   border-radius: var(--radius-s);
 }
 
+.c-diff__col-no {
+  width: 3.5em;
+}
+
 .c-diff__head {
   text-align: left;
   font-weight: 600;
@@ -153,7 +157,6 @@
 }
 
 .c-diff__no {
-  width: 3.5em;
   padding: 0 var(--space-2);
   text-align: right;
   color: var(--text-muted);
@@ -163,6 +166,7 @@
 
 .c-diff__line {
   padding: 0 var(--space-2);
+  tab-size: 4;
   white-space: pre-wrap;
   word-break: break-word;
   vertical-align: top;
@@ -230,6 +234,7 @@
 
 .c-merge__line {
   display: block;
+  tab-size: 4;
   white-space: pre-wrap;
   word-break: break-word;
   min-height: 1.4em;

@@ -62,6 +62,7 @@
 {{end}}
 
 {{define "sideBySide"}}<table class="c-diff">
+  <colgroup><col class="c-diff__col-no"><col><col class="c-diff__col-no"><col></colgroup>
   <thead><tr><th class="c-diff__head" colspan="2" scope="colgroup">Antes</th><th class="c-diff__head" colspan="2" scope="colgroup">Depois</th></tr></thead>
   <tbody>
   {{- range .}}
@@ -92,7 +93,7 @@
   {{range .ConflictList}}
   <li><a class="c-list__item{{if eq $sel .ID}} is-active{{end}}" href="{{conflictHref .ID}}">
     <span class="c-list__item-title"><span class="c-chip c-chip--conflict c-chip--small">Conflito</span> {{.Path}}</span>
-    <span class="c-list__meta">{{.Kind}}: {{.Reason}}</span>
+    <span class="c-list__meta">{{.Reason}}</span>
   </a></li>
   {{end}}
 </ul>

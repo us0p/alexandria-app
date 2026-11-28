@@ -350,43 +350,44 @@ func (w *Workspace) EditConflict(ctx context.Context, id string) (ConflictState,
 }
 
 // ResolveConflict writes the Edit Conflict with that id as resolved, one
-// Resolution per conflicting hunk, in order. fileHash is the FileHash the
-// resolutions were chosen against; when the file changed since, nothing is
-// written and the error wraps ErrFileChanged. When the result is the file
-// as it is (the user kept their version everywhere), the edit is dismissed
-// instead.
-func (w *Workspace) ResolveConflict(ctx context.Context, id, fileHash string, res []noteedit.Resolution) error {
+// Resolution per conflicting hunk, in order, and returns the file's new
+// content hash. fileHash is the FileHash the resolutions were chosen
+// against; when the file changed since, nothing is written and the error
+// wraps ErrFileChanged. When the result is the file as it is (the user kept
+// their version everywhere), the edit is dismissed instead and the hash is
+// "".
+func (w *Workspace) ResolveConflict(ctx context.Context, id, fileHash string, res []noteedit.Resolution) (string, error) {
 	w.writeMu.Lock()
 	defer w.writeMu.Unlock()
 	st, err := w.EditConflict(ctx, id)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if st.Missing || st.FileHash != fileHash {
-		return fmt.Errorf("%s: %w", st.Edit.Path, ErrFileChanged)
+		return "", fmt.Errorf("%s: %w", st.Edit.Path, ErrFileChanged)
 	}
 	text, err := st.Merge.Resolve(res)
 	if err != nil {
-		return err
+		return "", err
 	}
 	current, err := w.readNote(st.Edit.Path)
 	if err != nil {
-		return err
+		return "", err
 	}
 	var drafts []eventlog.Draft
 	if text == string(current) {
 		if err := draft(noteedit.DismissedKind, noteedit.Dismissed{EditID: id, Reason: noteedit.DismissByUser}, &drafts); err != nil {
-			return err
+			return "", err
 		}
-		return w.record(ctx, drafts...)
+		return "", w.record(ctx, drafts...)
 	}
 	if err := w.writeNote(st.Edit.Path, []byte(text), fileHash); err != nil {
-		return err
+		return "", err
 	}
 	if err := draft(noteedit.AppliedKind, st.Edit.Resolved(current, []byte(text)), &drafts); err != nil {
-		return err
+		return "", err
 	}
-	return w.record(ctx, drafts...)
+	return noteedit.Hash([]byte(text)), w.record(ctx, drafts...)
 }
 
 // DismissConflict gives up on an Edit Conflict: the file is left as it is.
