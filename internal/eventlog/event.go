@@ -93,7 +93,7 @@ type Kind[T any] struct {
 }
 
 // NewKind declares an event kind. It panics on an empty type or a version
-// below 1, since kinds are declared once at package initialisation.
+// below 1, since kinds are declared once at package initialization.
 func NewKind[T any](typ string, v int) Kind[T] {
 	if (Draft{Type: typ, V: v, Data: json.RawMessage("null")}).validate() != nil {
 		panic(fmt.Sprintf("eventlog: invalid kind %q v%d", typ, v))
