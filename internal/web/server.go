@@ -27,21 +27,32 @@ var staticFS embed.FS
 type Options struct {
 	Picker FolderPicker
 	Opener FolderOpener
+	// Workspaces opens a Library's persisted state. Without it the applied
+	// Scan is kept in memory only.
+	Workspaces WorkspaceOpener
+	// OnOpen, when set, is told the root of every Library the user opens,
+	// so it can be reopened on the next start.
+	OnOpen func(root string)
 }
 
 // Server is the http.Handler behind the desktop window.
 type Server struct {
-	mux    *http.ServeMux
-	views  *template.Template
-	log    *slog.Logger
-	picker FolderPicker
-	open   FolderOpener
-	notes  noteRenderer
+	mux        *http.ServeMux
+	views      *template.Template
+	log        *slog.Logger
+	picker     FolderPicker
+	open       FolderOpener
+	workspaces WorkspaceOpener
+	onOpen     func(root string)
+	notes      noteRenderer
 
 	mu      sync.Mutex
 	theme   Theme
 	current *openLibrary // nil until a Scan is applied
 	pending *pendingScan // a Scan waiting for "Aplicar"
+	// startup explains, on the opening screen, why the Library given on
+	// the command line could not be opened.
+	startup *notice
 }
 
 // openLibrary is the Library the app is showing, as of the last applied Scan.
@@ -50,6 +61,7 @@ type openLibrary struct {
 	fsys     fs.FS
 	snapshot library.Snapshot
 	lib      *library.Library
+	ws       Workspace
 }
 
 // pendingScan is a Scan whose diff is shown but not applied yet.
@@ -57,6 +69,8 @@ type pendingScan struct {
 	root   string
 	fsys   fs.FS
 	result library.ScanResult
+	ws     Workspace
+	first  bool // no Scan of this Library was ever applied
 }
 
 // NewServer builds a Server with every route registered.
@@ -72,15 +86,23 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 	if opts.Opener == nil {
 		opts.Opener = OpenDir
 	}
+	if opts.Workspaces == nil {
+		opts.Workspaces = openMemoryWorkspace
+	}
+	if opts.OnOpen == nil {
+		opts.OnOpen = func(string) {}
+	}
 
 	s := &Server{
-		mux:    http.NewServeMux(),
-		views:  views,
-		log:    log,
-		picker: opts.Picker,
-		open:   opts.Opener,
-		notes:  newNoteRenderer(),
-		theme:  ThemeDark,
+		mux:        http.NewServeMux(),
+		views:      views,
+		log:        log,
+		picker:     opts.Picker,
+		open:       opts.Opener,
+		workspaces: opts.Workspaces,
+		onOpen:     opts.OnOpen,
+		notes:      newNoteRenderer(),
+		theme:      ThemeDark,
 	}
 	s.mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	s.mux.HandleFunc("GET /{$}", s.page(s.todayPage))

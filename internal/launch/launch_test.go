@@ -30,6 +30,7 @@ func TestParseFlags(t *testing.T) {
 		{name: "library", args: []string{"--library", "/notes"}, want: Config{Library: "/notes"}},
 		{name: "serve", args: []string{"-serve=127.0.0.1:8765"}, want: Config{Serve: "127.0.0.1:8765"}},
 		{name: "both", args: []string{"--serve", ":0", "--library", "/n"}, want: Config{Library: "/n", Serve: ":0"}},
+		{name: "machine dirs", args: []string{"--config-dir", "/c", "--cache-dir", "/k"}, want: Config{ConfigDir: "/c", CacheDir: "/k"}},
 		{name: "unknown flag", args: []string{"--nope"}, wantErr: true},
 		{name: "stray argument", args: []string{"/notes"}, wantErr: true},
 	}
@@ -71,7 +72,10 @@ func TestNewServerOpensTheLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 	var logs bytes.Buffer
-	srv, err := NewServer(testLog(&logs), Config{Library: dir}, web.Options{})
+	machine := Config{ConfigDir: t.TempDir(), CacheDir: t.TempDir()}
+	c := machine
+	c.Library = dir
+	srv, err := NewServer(testLog(&logs), c, web.Options{})
 	if err != nil {
 		t.Fatalf("NewServer: %v", err)
 	}
@@ -81,11 +85,50 @@ func TestNewServerOpensTheLibrary(t *testing.T) {
 	if !strings.Contains(logs.String(), "library opened") {
 		t.Errorf("logs = %s", logs.String())
 	}
+	if _, err := os.Stat(filepath.Join(dir, ".alexandria", "events")); err != nil {
+		t.Errorf("the applied Scan was not recorded in the Library's event log: %v", err)
+	}
+	_ = srv.Close()
+
+	// Started again without --library, it reopens the last Library.
+	again, err := NewServer(testLog(&logs), machine, web.Options{})
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	t.Cleanup(func() { _ = again.Close() })
+	if body := get(t, again, "/notes"); !strings.Contains(body, "Alpha") {
+		t.Error("the last Library was not reopened")
+	}
+	data, err := os.ReadFile(filepath.Join(machine.ConfigDir, "alexandria", "settings.json"))
+	if err != nil || !strings.Contains(string(data), "lastLibrary") {
+		t.Errorf("last Library not remembered in the per-machine settings: %s %v", data, err)
+	}
+}
+
+func TestSecondInstanceIsToldTheLibraryIsInUse(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.md"), []byte("# Alpha\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := Config{Library: dir, ConfigDir: t.TempDir(), CacheDir: t.TempDir()}
+	var logs bytes.Buffer
+	first, err := NewServer(testLog(&logs), c, web.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = first.Close() })
+	second, err := NewServer(testLog(&logs), c, web.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body := get(t, second, "/"); !strings.Contains(body, "Esta Library já está aberta em outra janela do Alexandria") {
+		t.Errorf("second instance does not explain the lock:\n%s", body)
+	}
 }
 
 func TestNewServerSurvivesABadLibrary(t *testing.T) {
 	var logs bytes.Buffer
-	srv, err := NewServer(testLog(&logs), Config{Library: filepath.Join(t.TempDir(), "missing")}, web.Options{})
+	srv, err := NewServer(testLog(&logs), Config{Library: filepath.Join(t.TempDir(), "missing"), ConfigDir: t.TempDir(), CacheDir: t.TempDir()}, web.Options{})
 	if err != nil {
 		t.Fatalf("NewServer: %v", err)
 	}

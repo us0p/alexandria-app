@@ -1,0 +1,207 @@
+// Package workspace is a Library opened on this machine: its event log, its
+// SQLite cache and the local Scan snapshot, kept consistent with each other.
+//
+// Opening a Library takes the device's lock on its log (eventlog.Open),
+// opens the cache and catches it up. Applying a Scan appends a scan.applied
+// event carrying only Note identity facts, then projects it. The parsed
+// snapshot of the last Scan (Note bodies included) is a per-machine
+// accelerator file next to the cache: when it is missing or out of date,
+// the Notes it lacks are read again from the folder, so everything stays
+// rebuildable from the events plus the Library folder.
+package workspace
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sync"
+
+	"github.com/us0p/alexandria-app/internal/cache"
+	"github.com/us0p/alexandria-app/internal/eventlog"
+	"github.com/us0p/alexandria-app/internal/library"
+	"github.com/us0p/alexandria-app/internal/projection"
+)
+
+// ErrLibraryInUse is returned by Open when the Library is already open in
+// another app window on this machine.
+var ErrLibraryInUse = eventlog.ErrLibraryInUse
+
+// Config locates this machine's directories.
+type Config struct {
+	// ConfigDir is the per-machine config base, normally os.UserConfigDir().
+	ConfigDir string
+	// CacheDir is the per-machine cache base, normally os.UserCacheDir().
+	CacheDir string
+	// Clock stamps events; nil uses the system clock.
+	Clock eventlog.Clock
+	// Entropy feeds ids; nil uses crypto/rand.
+	Entropy io.Reader
+}
+
+// Workspace is an open Library.
+type Workspace struct {
+	root     string
+	log      *eventlog.Log
+	cache    *cache.Cache
+	snapPath string
+
+	mu       sync.Mutex
+	applied  library.Snapshot
+	hasState bool
+}
+
+const snapshotFile = "snapshot.json"
+
+// Open opens the Library at root. It fails with ErrLibraryInUse when another
+// app instance on this machine has it open.
+func Open(ctx context.Context, root string, cfg Config) (*Workspace, error) {
+	if cfg.ConfigDir == "" || cfg.CacheDir == "" {
+		return nil, errors.New("workspace: ConfigDir and CacheDir are required")
+	}
+	log, err := eventlog.Open(eventlog.Config{Library: root, ConfigDir: cfg.ConfigDir, Clock: cfg.Clock, Entropy: cfg.Entropy})
+	if err != nil {
+		return nil, err
+	}
+	c, _, err := cache.Open(ctx, cache.Config{
+		BaseDir:    cfg.CacheDir,
+		Library:    root,
+		LibraryID:  log.LibraryID(),
+		Source:     log,
+		Projectors: Projectors(),
+	})
+	if err != nil {
+		_ = log.Close()
+		return nil, fmt.Errorf("open cache: %w", err)
+	}
+	w := &Workspace{root: root, log: log, cache: c, snapPath: filepath.Join(filepath.Dir(c.Path()), snapshotFile)}
+	if err := w.loadApplied(ctx); err != nil {
+		_ = w.Close()
+		return nil, err
+	}
+	return w, nil
+}
+
+// Projectors are the cache tables of a workspace.
+func Projectors() []cache.Projector {
+	return []cache.Projector{projection.Notes{}}
+}
+
+// Root returns the Library folder.
+func (w *Workspace) Root() string { return w.root }
+
+// Close releases the Library lock and closes the cache.
+func (w *Workspace) Close() error {
+	return errors.Join(w.cache.Close(), w.log.Close())
+}
+
+// Applied returns the snapshot of the last applied Scan, and whether a Scan
+// was ever applied. Notes whose body this machine does not have yet (another
+// device applied them, or the snapshot file was lost) hold identity facts
+// only, with Size -1, so the next Scan reads them again.
+func (w *Workspace) Applied() (library.Snapshot, bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.applied, w.hasState
+}
+
+// loadApplied rebuilds the applied snapshot from the notes table, taking each
+// Note's parsed version from the snapshot file when its hash still matches.
+func (w *Workspace) loadApplied(ctx context.Context) error {
+	facts, err := projection.CurrentNotes(ctx, w.cache.DB())
+	if err != nil {
+		return err
+	}
+	local := w.readSnapshotFile()
+	parsed := make(map[string]library.Note, len(local.Notes))
+	for _, n := range local.Notes {
+		parsed[n.Path] = n
+	}
+	snap := library.Snapshot{Attachments: local.Attachments}
+	for _, f := range facts {
+		if n, ok := parsed[f.Path]; ok && n.Hash == f.Hash {
+			snap.Notes = append(snap.Notes, n)
+			continue
+		}
+		snap.Notes = append(snap.Notes, f.IdentityOnly())
+	}
+	w.mu.Lock()
+	w.applied, w.hasState = snap, len(facts) > 0
+	w.mu.Unlock()
+	return nil
+}
+
+// readSnapshotFile returns the local snapshot, or an empty one when it is
+// missing or damaged: it is only an accelerator.
+func (w *Workspace) readSnapshotFile() library.Snapshot {
+	data, err := os.ReadFile(w.snapPath)
+	if err != nil {
+		return library.Snapshot{}
+	}
+	var s library.Snapshot
+	if json.Unmarshal(data, &s) != nil {
+		return library.Snapshot{}
+	}
+	return s
+}
+
+func (w *Workspace) writeSnapshotFile(s library.Snapshot) error {
+	data, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	tmp := w.snapPath + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return fmt.Errorf("write snapshot: %w", err)
+	}
+	if err := os.Rename(tmp, w.snapPath); err != nil {
+		return fmt.Errorf("write snapshot: %w", err)
+	}
+	return nil
+}
+
+// Observe takes in a Scan that is not (or not yet) applied: Notes whose
+// content is unchanged are refreshed from it, filling in the bodies this
+// machine lacked and the latest file times. It returns the applied snapshot.
+func (w *Workspace) Observe(res library.ScanResult) (library.Snapshot, error) {
+	scanned := make(map[string]library.Note, len(res.Snapshot.Notes))
+	for _, n := range res.Snapshot.Notes {
+		scanned[n.Path] = n
+	}
+	w.mu.Lock()
+	snap := library.Snapshot{Attachments: res.Snapshot.Attachments, Unreadable: res.Snapshot.Unreadable}
+	for _, n := range w.applied.Notes {
+		if s, ok := scanned[n.Path]; ok && s.Hash == n.Hash {
+			n = s
+		}
+		snap.Notes = append(snap.Notes, n)
+	}
+	w.applied = snap
+	w.mu.Unlock()
+	return snap, w.writeSnapshotFile(snap)
+}
+
+// ApplyScan records the Scan as a scan.applied event, projects it and makes
+// its snapshot the applied one.
+func (w *Workspace) ApplyScan(ctx context.Context, res library.ScanResult) error {
+	draft, err := library.ScanAppliedKind.Draft(library.NewScanApplied(res))
+	if err != nil {
+		return err
+	}
+	if _, err := w.log.Append(draft); err != nil {
+		return fmt.Errorf("record scan: %w", err)
+	}
+	if _, err := w.cache.CatchUp(ctx); err != nil {
+		return fmt.Errorf("project scan: %w", err)
+	}
+	w.mu.Lock()
+	w.applied, w.hasState = res.Snapshot, true
+	w.mu.Unlock()
+	return w.writeSnapshotFile(res.Snapshot)
+}
+
+// IsInUse reports whether err means the Library is open elsewhere.
+func IsInUse(err error) bool { return errors.Is(err, ErrLibraryInUse) }

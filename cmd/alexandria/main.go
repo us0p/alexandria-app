@@ -40,6 +40,7 @@ func run(log *slog.Logger) error {
 		if err != nil {
 			return err
 		}
+		defer func() { _ = srv.Close() }()
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		return launch.ListenAndServe(ctx, log, cfg.Serve, srv)
@@ -50,6 +51,7 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	defer func() { _ = srv.Close() }()
 	app := application.New(application.Options{
 		Name:        "Alexandria",
 		Description: "Revisão espaçada das suas notas",
