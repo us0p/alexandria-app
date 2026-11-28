@@ -1,0 +1,60 @@
+# Challenge rules
+
+The rules of the Timed Challenge and the Connection Challenge (M5, M8), implemented as pure values in `internal/challenge`. The product owner decided them. This note records the constants chosen and one open recommendation.
+
+## Model
+
+- A Challenge is one Kind (Timed or Connection), one Topic and one Challenge Level. The Connection Challenge follows the same rules. Only its question source differs: Questions about Links instead of Claims.
+- Levels:
+
+  | Level | Questions | Base XP | Share of reading time |
+  |-------|-----------|---------|-----------------------|
+  | 1     | 10        | 30      | 100%                  |
+  | 2     | 15        | 60      | 85%                   |
+  | 3     | 20        | 90      | 70%                   |
+
+- Level 2 unlocks when level 1 is completed for the Topic, and level 3 when level 2 is completed. Each Kind keeps its own Progress.
+
+## Drawing Questions
+
+- A Question is eligible when it is from the Kind's source, the user has already seen it, and its format is checked automatically (multiple choice, cloze or true/false). Repeated IDs count once.
+- If fewer distinct Questions are eligible than the level needs, the level is blocked with "faltam N perguntas vistas" (or "falta 1 pergunta vista").
+- The draw is a seeded shuffle without replacement over the eligible Questions sorted by ID, so no Question repeats within a run, and the same seed always gives the same run. A Question may come back in another run or another level.
+
+## Time budget
+
+Each Question costs `ReadingBase + words × PerWord`, where the words come from the prompt and every option:
+
+- `ReadingBase = 5 s`: getting oriented on a new Question and picking an answer.
+- `PerWord = 0.3 s`: 200 words a minute, a careful pace for technical text.
+
+A typical short multiple-choice Question has a 12-word prompt and four 3-word options (24 words), so it costs 12.2 s. Level 1 then allows 10 × 12.2 s = 2:02, and the same Questions give 2:35 at level 2 and 2:50 at level 3. The level's share is applied to the sum and the result is truncated to whole seconds. These numbers avoid the risk the research flagged: 20 Questions in 1:30 (4.5 s each, less than reading time) favoured guessing over recall. Even at 70%, level 3 leaves about 8.5 s for a typical Question.
+
+## Outcome of a run
+
+- Questions are answered in the drawn order. An answer at exactly the budget is in time. A later answer, or the caller's `Timeout`, ends the run as timed out.
+- **Combo**: the consecutive correct answers the run ends on. A wrong answer scores nothing and resets the Combo to 0.
+- **Multiplier**: `1 + Combo / Questions`. A flawless run gives 2.0×.
+- **Completed run XP**: `base × Multiplier`, computed with exact integer arithmetic and rounded to the nearest XP, with halves rounded up.
+- **Timed-out run XP**: `base × answered / Questions`, with wrong answers counted as answered. No multiplier applies, and the run is not a completion: it unlocks nothing, earns no Coins and sets no record.
+- **Rechecks**: every wrongly answered Question, for the caller to flag. A Challenge never changes FSRS schedules.
+- **Impecável**: level 3 completed with every answer correct (`EarnsImpecavel`). The Achievement itself comes in M9.
+
+### Worked example
+
+Level 2 has 15 Questions and base XP 60. With 14 right and the 10th wrong, answers 11 to 15 are correct, five in a row, so the final Combo is **5**, not 4. The multiplier is 1 + 5/15 = 1.333×, and the XP is 60 × 20/15 = **80**. The test `level 2 wrong on the 10th ends on a Combo of 5` covers this case.
+
+## Personal Record and replays
+
+- The Personal Record for each (Topic, Level) is the best completed run. A higher multiplier wins. If two runs have the same multiplier, the one with more time left wins. Multipliers are compared as exact fractions.
+- The first completion of a level earns its full XP and 50 Coins.
+- A later completion earns its full XP only when it sets a new Personal Record. Otherwise it earns 0 XP. It never earns Coins.
+- A timed-out run earns its partial XP (see the next section).
+
+## Recommendation: limit partial XP
+
+**This is flagged for the product owner.** The current rule pays partial XP on *every* timed-out run, and that opens the farming loop the research describes (arXiv 2203.16175: XP farming by replaying timed content). Wrong answers count as answered, so a user can click through 9 of 10 answers at random and let the clock run out. That earns 90% of the base XP every time, with no learning and no record needed. Once a level has been completed, a careless timeout pays more than a careful replay that falls short of the record, which earns 0. The incentive points the wrong way.
+
+Recommended rule: **pay partial XP only while the level has never been completed for that Topic** (`PartialXPUntilCompleted`). A learner still working towards the first clear gets credit for progress. After that, timeouts follow the same rule as replays: XP has to be earned by doing better. A softer alternative would be to count only correct answers in partial XP, but that still pays for every replay.
+
+The code follows the product owner's rule by default: `PartialXP = PartialXPEveryRun`. Switching to the recommendation means changing that one constant. `Progress.ApplyWith` accepts either policy, and both are tested.
