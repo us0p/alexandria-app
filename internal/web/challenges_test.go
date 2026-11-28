@@ -165,8 +165,11 @@ func TestChallengeRunInFocusMode(t *testing.T) {
 	}
 	mustContain(t, body, "c-celebration c-celebration--level", "Nível concluído!", "+51 XP", "+50 Coins", "Novo recorde!",
 		"Nível 2 desbloqueado", "primeira conclusão do nível", "Combo final", "1,70×", "Perguntas erradas", "1 Recheck na próxima Daily Review",
-		"Sua resposta", "Esperada", `href="/challenges/prepare?level=2&amp;topic=recursao">Jogar o nível 2`)
-	mustNotContain(t, body, "c-celebration--impecavel", "data-countdown")
+		"Sua resposta", "Esperada",
+		// Level 2 is unlocked but needs 15 seen Claims: no link to play it.
+		"Nível 2 bloqueado</span> faltam 5 perguntas vistas",
+		`c-button c-button--primary" href="/challenges/prepare?level=1&amp;topic=recursao">Jogar de novo`)
+	mustNotContain(t, body, "c-celebration--impecavel", "data-countdown", "Jogar o nível 2")
 
 	// The dashboard shows the Coins and counts the Challenge XP today.
 	body = do(t, srv, http.MethodGet, "/").Body.String()
@@ -215,6 +218,17 @@ func TestOutcomeScreens(t *testing.T) {
 			Questions: []questions.Stored{q},
 		}
 	}
+	// levels is where the Topic stands after the run: level 1 done, level
+	// 2 unlocked, with missing seen Claims at each level.
+	levels := func(missing2, missing3 int) [3]workspace.ChallengeLevel {
+		var ls [3]workspace.ChallengeLevel
+		for i, spec := range challenge.Levels {
+			ls[i] = workspace.ChallengeLevel{LevelSpec: spec, Unlocked: i < 2}
+		}
+		ls[1].Missing, ls[1].Blocked = missing2, challenge.Draw{Missing: missing2}.BlockedReason()
+		ls[2].Missing, ls[2].Blocked = missing3, challenge.Draw{Missing: missing3}.BlockedReason()
+		return ls
+	}
 	render := func(r workspace.ChallengeRun) string {
 		rec := httptest.NewRecorder()
 		srv.render(rec, http.StatusOK, "app", appView{Open: true, Focus: true, Challenge: challengeScreen(r)})
@@ -231,6 +245,51 @@ func TestOutcomeScreens(t *testing.T) {
 	body = render(run(challenge.Level1, true, false))
 	mustContain(t, body, "Tempo esgotado", "O tempo acabou antes da última pergunta.", "XP parcial")
 	mustNotContain(t, body, "c-celebration")
+
+	// A first completion of level 1 offers level 2 only when it can be
+	// played now, and otherwise says why.
+	first := run(challenge.Level1, true, true)
+	first.Reward.Unlocked = challenge.Level2
+	first.Levels = levels(0, 10)
+	body = render(first)
+	mustContain(t, body, `c-button c-button--primary" href="/challenges/prepare?level=2&amp;topic=go">Jogar o nível 2`,
+		`c-button c-button--ghost" href="/challenges/prepare?level=1&amp;topic=go">Jogar de novo`)
+	mustNotContain(t, body, "Nível 2 bloqueado", "Nível 1 bloqueado")
+
+	first.Levels = levels(5, 10)
+	body = render(first)
+	mustContain(t, body, "Nível 2 bloqueado</span> faltam 5 perguntas vistas",
+		`c-button c-button--primary" href="/challenges/prepare?level=1&amp;topic=go">Jogar de novo`)
+	mustNotContain(t, body, "Jogar o nível 2", "level=2")
+
+	// A level the Topic can no longer fill offers no replay either.
+	replay := run(challenge.Level3, false, true)
+	replay.Levels = levels(0, 1)
+	replay.Levels[2].Unlocked = true
+	body = render(replay)
+	mustContain(t, body, "Nível 3 bloqueado</span> falta 1 pergunta vista", "Voltar aos Desafios")
+	mustNotContain(t, body, "Jogar de novo", "Jogar o nível")
+
+	// A run whose Topic has left the Notes has no levels to play.
+	body = render(run(challenge.Level1, true, true))
+	mustContain(t, body, "Nível 1 bloqueado</span> o Topic não tem mais Claims")
+	mustNotContain(t, body, "Jogar de novo")
+}
+
+func TestOutcomeActionFor(t *testing.T) {
+	var ls [3]workspace.ChallengeLevel
+	for i, spec := range challenge.Levels {
+		ls[i] = workspace.ChallengeLevel{LevelSpec: spec, Unlocked: i == 0}
+	}
+	if a := actionFor(ls, 0); a != nil {
+		t.Errorf("no level = %+v", a)
+	}
+	if a := actionFor(ls, challenge.Level1); !a.Playable || a.Blocked != "" {
+		t.Errorf("level 1 = %+v", a)
+	}
+	if a := actionFor(ls, challenge.Level2); a.Playable || a.Blocked != "conclua o nível 1" {
+		t.Errorf("locked level 2 = %+v", a)
+	}
 }
 
 func TestCountdownAndMultiplierFormats(t *testing.T) {

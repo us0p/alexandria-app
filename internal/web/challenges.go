@@ -153,6 +153,51 @@ type outcomeView struct {
 	NewRecord  bool
 	Unlocked   challenge.Level
 	Wrong      []wrongAnswer
+	// Next offers the level this run unlocked, and Again a replay of its
+	// own level, each only when it can be played now.
+	Next  *levelAction
+	Again *levelAction
+}
+
+// levelAction is a level to play from the outcome screen: a link when it
+// is playable now, otherwise why it is not.
+type levelAction struct {
+	Level    challenge.Level
+	Playable bool
+	Blocked  string
+}
+
+// NextPlayable reports whether the unlocked level can be played now, so it
+// is the primary action.
+func (v *outcomeView) NextPlayable() bool { return v.Next != nil && v.Next.Playable }
+
+// Blockers are the offered levels that cannot be played now, with why.
+func (v *outcomeView) Blockers() []*levelAction {
+	var out []*levelAction
+	for _, a := range []*levelAction{v.Next, v.Again} {
+		if a != nil && !a.Playable {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func actionFor(levels [3]workspace.ChallengeLevel, l challenge.Level) *levelAction {
+	if !l.Valid() {
+		return nil
+	}
+	cl := levels[l-1]
+	a := &levelAction{Level: l, Playable: cl.Playable()}
+	switch {
+	case cl.Level != l:
+		// The Topic is gone from the Notes: nothing to play.
+		a.Playable, a.Blocked = false, "o Topic não tem mais Claims"
+	case !cl.Unlocked:
+		a.Blocked = fmt.Sprintf("conclua o nível %d", l-1)
+	case !a.Playable:
+		a.Blocked = cl.Blocked
+	}
+	return a
 }
 
 type wrongAnswer struct {
@@ -220,6 +265,7 @@ func outcomeOf(r workspace.ChallengeRun) *outcomeView {
 		Questions: o.Questions, Answered: o.Answered, Correct: o.Correct, Combo: o.Combo,
 		Multiplier: multiplier(o.Multiplier), TimeLeft: countdown(o.TimeLeft),
 		XP: rw.XP, Coins: rw.Coins, NewRecord: rw.NewRecord, Unlocked: rw.Unlocked,
+		Next: actionFor(r.Levels, rw.Unlocked), Again: actionFor(r.Levels, r.Challenge.Level),
 	}
 	switch {
 	case o.Completed && rw.FirstCompletion:

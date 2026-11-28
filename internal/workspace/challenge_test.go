@@ -321,6 +321,11 @@ func TestChallengeRewardsAcrossReplays(t *testing.T) {
 	if !first.FirstCompletion || !first.NewRecord || first.XP != challenge.CompletionXP(30, 6, 10) || first.Coins != 50 || first.Unlocked != challenge.Level2 {
 		t.Errorf("first reward = %+v", first)
 	}
+	// The ended run says where the Topic's levels stand now: level 2 is
+	// unlocked but 10 seen Claims are short of its 15.
+	if l2 := r.Levels[1]; !l2.Unlocked || l2.Playable() || l2.Missing != 5 || !r.Levels[0].Playable() {
+		t.Errorf("levels after the run = %+v", r.Levels)
+	}
 	tc := e.topic()
 	if !tc.Levels[1].Unlocked || tc.Levels[0].Completions != 1 || tc.Levels[0].Record.Combo != 6 {
 		t.Errorf("after the first completion: %+v", tc.Levels)

@@ -108,6 +108,9 @@ type ChallengeRun struct {
 	Remaining time.Duration
 	// Combo is the current run of correct answers.
 	Combo int
+	// Levels is where the Topic's levels stand now, for a run that has
+	// ended: what can be played next.
+	Levels [3]ChallengeLevel
 }
 
 // Next returns the position of the next Question to answer, or -1 when the
@@ -138,6 +141,11 @@ func (w *Workspace) ChallengeTopics(ctx context.Context) ([]TopicChallenge, erro
 	if err := w.settleRuns(ctx); err != nil {
 		return nil, err
 	}
+	return w.topicChallenges(ctx)
+}
+
+// topicChallenges is ChallengeTopics without ending any run.
+func (w *Workspace) topicChallenges(ctx context.Context) ([]TopicChallenge, error) {
 	db := w.cache.DB()
 	topics, err := projection.ChallengeTopics(ctx, db)
 	if err != nil {
@@ -543,8 +551,19 @@ func (w *Workspace) challengeRun(ctx context.Context, id string) (ChallengeRun, 
 			return out, err
 		}
 		out.Remaining, out.Combo = live.Remaining(w.rv.now().Sub(r.StartedAt)), live.Combo()
-	} else if r.Outcome != nil {
+		return out, nil
+	}
+	if r.Outcome != nil {
 		out.Combo = r.Outcome.Combo
+	}
+	topics, err := w.topicChallenges(ctx)
+	if err != nil {
+		return out, err
+	}
+	for _, tc := range topics {
+		if tc.Topic == r.Challenge.Topic {
+			out.Levels = tc.Levels
+		}
 	}
 	return out, nil
 }

@@ -141,9 +141,10 @@
     </ul>
   </section>
   {{end}}
+  {{range $a := .Blockers}}<p class="c-outcome__reason"><span class="c-chip c-chip--small c-chip--info"><span aria-hidden="true">…</span> Nível {{$a.Level}} bloqueado</span> {{$a.Blocked}}</p>{{end}}
   <div class="o-cluster">
-    {{if .Unlocked}}<a class="c-button c-button--primary" href="{{challengeHref $.Topic .Unlocked}}">Jogar o nível {{.Unlocked}}</a>{{end}}
-    <a class="c-button {{if .Unlocked}}c-button--ghost{{else}}c-button--primary{{end}}" href="{{challengeHref $.Topic $.Level}}">Jogar de novo</a>
+    {{with .Next}}{{if .Playable}}<a class="c-button c-button--primary" href="{{challengeHref $.Topic .Level}}">Jogar o nível {{.Level}}</a>{{end}}{{end}}
+    {{with .Again}}{{if .Playable}}<a class="c-button {{if $.Outcome.NextPlayable}}c-button--ghost{{else}}c-button--primary{{end}}" href="{{challengeHref $.Topic .Level}}">Jogar de novo</a>{{end}}{{end}}
     <a class="c-button c-button--ghost" href="/challenges">Voltar aos Desafios</a>
   </div>
 </section>{{end}}{{end}}
