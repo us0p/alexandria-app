@@ -19,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/us0p/alexandria-app/internal/cache"
 	"github.com/us0p/alexandria-app/internal/eventlog"
@@ -91,7 +92,7 @@ func Open(ctx context.Context, root string, cfg Config) (*Workspace, error) {
 		Library:    root,
 		LibraryID:  log.LibraryID(),
 		Source:     log,
-		Projectors: Projectors(),
+		Projectors: ProjectorsIn(cfg.Review.Location),
 	})
 	if err != nil {
 		_ = log.Close()
@@ -123,7 +124,22 @@ func Open(ctx context.Context, root string, cfg Config) (*Workspace, error) {
 
 // Projectors are the cache tables of a workspace.
 func Projectors() []cache.Projector {
-	return []cache.Projector{projection.Notes{}, projection.Claims{}, projection.Review{}, projection.NoteEdits{}, projection.Challenges{}, projection.Coins{}}
+	return []cache.Projector{projection.Notes{}, projection.Claims{}, projection.Review{}, projection.NoteEdits{}, projection.Challenges{}, projection.Coins{}, projection.Economy{}}
+}
+
+// ProjectorsIn are the Projectors with the day boundary of loc (nil is
+// time.Local) for the economy, which decides what a local day earned.
+func ProjectorsIn(loc *time.Location) []cache.Projector {
+	if loc == nil {
+		loc = time.Local
+	}
+	ps := Projectors()
+	for i, p := range ps {
+		if _, ok := p.(projection.Economy); ok {
+			ps[i] = projection.Economy{Location: loc}
+		}
+	}
+	return ps
 }
 
 // Root returns the Library folder.
@@ -230,7 +246,11 @@ func (w *Workspace) Observe(res library.ScanResult) (library.Snapshot, error) {
 // removed Notes, proposes Note Edits for the Links its renames broke, and
 // wakes extraction for the new versions.
 func (w *Workspace) ApplyScan(ctx context.Context, res library.ScanResult) error {
-	draft, err := library.ScanAppliedKind.Draft(library.NewScanApplied(res))
+	ev := library.NewScanApplied(res)
+	w.mu.Lock()
+	ev.ClosedGaps = library.ClosedGaps(w.applied, res.Diff)
+	w.mu.Unlock()
+	draft, err := library.ScanAppliedKind.Draft(ev)
 	if err != nil {
 		return err
 	}

@@ -32,6 +32,21 @@ func (h *reviewHarness) checkChallengeRebuild(step string) {
 	}
 }
 
+// challengeCoins is the balance without the economy's credits (the
+// Achievements a run also unlocks), so the Challenge's own Coins are seen.
+func challengeCoins(t *testing.T, db *sql.DB) int {
+	t.Helper()
+	balance, err := projection.CoinBalance(t.Context(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var credits int
+	if err := db.QueryRowContext(t.Context(), `SELECT COALESCE(SUM(amount), 0) FROM economy_credits`).Scan(&credits); err != nil {
+		t.Fatal(err)
+	}
+	return balance - credits
+}
+
 func level1(topic string) challenge.Challenge {
 	return challenge.Challenge{Kind: challenge.KindTimed, Topic: topic, Level: challenge.Level1}
 }
@@ -95,7 +110,7 @@ func TestChallengeProjectionIncrementalEqualsRebuild(t *testing.T) {
 	// counted again: the run's Coins are derived from its end.
 	put(h, progress.CoinsEarnedKind, progress.CoinsEarned{Amount: reward.Coins, Source: progress.CoinSourceChallenge, Ref: run, Day: "2026-11-02"})
 	h.checkChallengeRebuild("a completed run")
-	if coins, _ := projection.CoinBalance(ctx, db); coins != challenge.FirstCompletionCoins {
+	if coins := challengeCoins(t, db); coins != challenge.FirstCompletionCoins {
 		t.Errorf("coins after the first completion = %d", coins)
 	}
 
@@ -151,7 +166,7 @@ func TestChallengeProjectionIncrementalEqualsRebuild(t *testing.T) {
 
 	xp, _ := projection.ChallengeXPOn(ctx, db, "2026-11-02")
 	total, _ := projection.ChallengeXPTotal(ctx, db)
-	coins, _ := projection.CoinBalance(ctx, db)
+	coins := challengeCoins(t, db)
 	if xp != reward.XP+60 || total != xp+4 || coins != 50 {
 		t.Errorf("xp today = %d, total = %d, coins = %d", xp, total, coins)
 	}
@@ -296,7 +311,7 @@ func TestTwoDevicesFirstCompletingALevelOfflineEarnItsCoinsOnce(t *testing.T) {
 			if r, _, _ := projection.ChallengeRunByID(t.Context(), db, second); *r.Reward != (challenge.Reward{}) {
 				t.Errorf("second run %s: %+v, want nothing", second, *r.Reward)
 			}
-			coins, _ := projection.CoinBalance(t.Context(), db)
+			coins := challengeCoins(t, db)
 			xp, _ := projection.ChallengeXPTotal(t.Context(), db)
 			p, _ := projection.ChallengeProgress(t.Context(), db, challenge.KindTimed, "go")
 			if coins != challenge.FirstCompletionCoins || xp != 60 || p.Levels[0].Completions != 2 {
