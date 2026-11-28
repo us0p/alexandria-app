@@ -10,8 +10,12 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
-// wikiAttr marks an *ast.Link that was written as an Obsidian [[wikilink]].
-var wikiAttr = []byte("data-wikilink")
+// wikiAttr marks an *ast.Link that was written as an Obsidian [[wikilink]],
+// and embedAttr one written as an embed, ![[name]].
+var (
+	wikiAttr  = []byte("data-wikilink")
+	embedAttr = []byte("data-embed")
+)
 
 // Wikilinks is a goldmark extension that parses Obsidian [[name]] and
 // [[name|alias]] links into ordinary *ast.Link nodes, marked so IsWikilink
@@ -29,6 +33,12 @@ func (wikilinks) Extend(m goldmark.Markdown) {
 // IsWikilink reports whether l was written as a [[wikilink]].
 func IsWikilink(l *ast.Link) bool {
 	_, ok := l.AttributeString(string(wikiAttr))
+	return ok
+}
+
+// IsEmbed reports whether l was written as an Obsidian embed, ![[name]].
+func IsEmbed(l *ast.Link) bool {
+	_, ok := l.AttributeString(string(embedAttr))
 	return ok
 }
 
@@ -70,6 +80,9 @@ func (wikilinkParser) Parse(_ ast.Node, block text.Reader, _ parser.Context) ast
 	link := ast.NewLink()
 	link.Destination = append([]byte(nil), target...)
 	link.SetAttribute(wikiAttr, []byte("true"))
+	if embed == 1 {
+		link.SetAttribute(embedAttr, []byte("true"))
+	}
 	link.AppendChild(link, ast.NewString(append([]byte(nil), label...)))
 	block.Advance(start + end + 2)
 	return link

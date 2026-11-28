@@ -87,6 +87,7 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 	s.mux.HandleFunc("GET /notes", s.page(s.notesPage))
 	s.mux.HandleFunc("GET /gaps", s.page(s.gapsPage))
 	s.mux.HandleFunc("GET /warnings", s.page(s.warningsPage))
+	s.mux.HandleFunc("GET "+filesPrefix+"{path...}", s.handleFile)
 	s.mux.HandleFunc("POST /theme", s.handleToggleTheme)
 	s.mux.HandleFunc("POST /library/pick", s.handlePick)
 	s.mux.HandleFunc("POST /library/scan", s.handleRescan)

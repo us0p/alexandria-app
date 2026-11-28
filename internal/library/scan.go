@@ -14,6 +14,9 @@ import (
 // path. It is a plain value, so it can be serialized and persisted.
 type Snapshot struct {
 	Notes []Note `json:"notes"`
+	// Attachments are the paths of the images and PDFs in the Library
+	// (see AttachmentType), sorted. They are listed, never read.
+	Attachments []string `json:"attachments,omitempty"`
 	// Unreadable are the files and folders the Scan could not read and
 	// skipped, sorted by path.
 	Unreadable []Unreadable `json:"unreadable,omitempty"`
@@ -79,6 +82,7 @@ func Scan(fsys fs.FS, prev Snapshot) (ScanResult, error) {
 	old := prev.byPath()
 	var next []Note
 	var unreadable []Unreadable
+	var attachments []string
 	var d Diff
 	skip := func(p string, err error) {
 		unreadable = append(unreadable, Unreadable{Path: p, Reason: readReason(err)})
@@ -102,7 +106,14 @@ func Scan(fsys fs.FS, prev Snapshot) (ScanResult, error) {
 			}
 			return nil
 		}
-		if hidden || !e.Type().IsRegular() || !strings.EqualFold(path.Ext(p), ".md") {
+		if hidden || !e.Type().IsRegular() {
+			return nil
+		}
+		if _, ok := AttachmentType(p); ok {
+			attachments = append(attachments, p)
+			return nil
+		}
+		if !strings.EqualFold(path.Ext(p), ".md") {
 			return nil
 		}
 		info, err := e.Info()
@@ -157,9 +168,10 @@ func Scan(fsys fs.FS, prev Snapshot) (ScanResult, error) {
 		d.Removed = append(d.Removed, n.Path)
 	}
 	slices.SortFunc(next, func(a, b Note) int { return cmp.Compare(a.Path, b.Path) })
+	slices.Sort(attachments)
 	slices.SortFunc(unreadable, func(a, b Unreadable) int { return cmp.Compare(a.Path, b.Path) })
 	d = pairRenames(d, old, current)
-	return ScanResult{Snapshot: Snapshot{Notes: next, Unreadable: unreadable}, Diff: d}, nil
+	return ScanResult{Snapshot: Snapshot{Notes: next, Attachments: attachments, Unreadable: unreadable}, Diff: d}, nil
 }
 
 // under reports whether p is one of the skipped paths or inside one.

@@ -13,6 +13,8 @@ type Library struct {
 	notes    []Note // sorted by display title, then path
 	byPath   map[string]int
 	byBase   map[string][]string // basename -> paths, sorted
+	files    map[string]bool     // attachment paths
+	fileBase map[string][]string // attachment basename -> paths, sorted
 	topics   []Topic
 	gaps     []KnowledgeGap
 	warnings []NoteWarning
@@ -54,9 +56,15 @@ type Resolution struct {
 // New indexes the Notes of a Snapshot.
 func New(s Snapshot) *Library {
 	l := &Library{
-		notes:  slices.Clone(s.Notes),
-		byPath: make(map[string]int, len(s.Notes)),
-		byBase: map[string][]string{},
+		notes:    slices.Clone(s.Notes),
+		byPath:   make(map[string]int, len(s.Notes)),
+		byBase:   map[string][]string{},
+		files:    make(map[string]bool, len(s.Attachments)),
+		fileBase: map[string][]string{},
+	}
+	for _, p := range s.Attachments {
+		l.files[p] = true
+		l.fileBase[path.Base(p)] = append(l.fileBase[path.Base(p)], p)
 	}
 	slices.SortFunc(l.notes, func(a, b Note) int {
 		return cmp.Or(
@@ -81,6 +89,9 @@ func New(s Snapshot) *Library {
 		l.warnings = append(l.warnings, NoteWarning{Path: u.Path, Title: u.Path, Warning: newWarning(WarnUnreadable, u.Reason)})
 	}
 	for _, paths := range l.byBase {
+		slices.Sort(paths)
+	}
+	for _, paths := range l.fileBase {
 		slices.Sort(paths)
 	}
 	for name, c := range counts {
@@ -212,10 +223,40 @@ func (l *Library) has(p string) bool {
 	return ok
 }
 
+// ResolveAttachment finds the image or PDF that a reference written in the
+// Note at from points to, with the same rules as Resolve: a Markdown
+// reference is relative to the Note's folder ("/" for the Library root) and
+// falls back to a file with that name anywhere when it is a bare name; a
+// wikilink or embed resolves by name anywhere, or by path when it has a
+// folder. dest is decoded and has no #anchor. ok is false when no such
+// attachment was found in the last Scan.
+func (l *Library) ResolveAttachment(from string, kind LinkKind, dest string) (string, bool) {
+	bare := !strings.Contains(dest, "/")
+	var p string
+	switch {
+	case kind == LinkWiki || strings.HasPrefix(dest, "/"):
+		p = path.Clean(strings.TrimPrefix(dest, "/"))
+	default:
+		p = path.Join(path.Dir(from), dest)
+	}
+	if l.files[p] {
+		return p, true
+	}
+	if kind == LinkWiki || bare {
+		return shortest(l.fileBase[path.Base(dest)])
+	}
+	return "", false
+}
+
 // byBaseName picks the Note with that file name; when several share it, the
 // one with the shortest path, then the first alphabetically.
 func (l *Library) byBaseName(base string) (string, bool) {
-	paths := l.byBase[base]
+	return shortest(l.byBase[base])
+}
+
+// shortest picks the shortest of paths (sorted), the first alphabetically on
+// a tie.
+func shortest(paths []string) (string, bool) {
 	if len(paths) == 0 {
 		return "", false
 	}

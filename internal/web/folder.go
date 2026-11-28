@@ -25,7 +25,8 @@ type FolderOpener func(path string) (fs.FS, error)
 
 var errNotAFolder = errors.New("não é uma pasta")
 
-// OpenDir is the FolderOpener for the real disk.
+// OpenDir is the FolderOpener for the real disk. Every file is opened through
+// an os.Root, so neither ".." nor a symlink can reach outside the folder.
 func OpenDir(path string) (fs.FS, error) {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -34,5 +35,19 @@ func OpenDir(path string) (fs.FS, error) {
 	if !info.IsDir() {
 		return nil, fmt.Errorf("%s: %w", path, errNotAFolder)
 	}
-	return os.DirFS(path), nil
+	return rootFS(path), nil
+}
+
+// rootFS opens each file through a fresh os.Root on the folder. The root is
+// closed straight away: an open file does not depend on it, and the app keeps
+// no descriptor open between requests.
+type rootFS string
+
+func (dir rootFS) Open(name string) (fs.File, error) {
+	root, err := os.OpenRoot(string(dir))
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return root.FS().Open(name)
 }
