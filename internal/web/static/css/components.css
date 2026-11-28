@@ -232,3 +232,195 @@
   color: var(--text-muted);
   font-size: 12px;
 }
+
+/* Tabs: switch the reader between a Note and its Claims. */
+.c-tabs {
+  display: flex;
+  gap: var(--space-4);
+  margin: var(--space-4) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.c-tabs__tab {
+  color: var(--text-muted);
+  text-decoration: none;
+  padding: var(--space-2) 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+
+.c-tabs__tab:hover { color: var(--text); }
+
+.c-tabs__tab.is-active {
+  color: var(--text);
+  border-bottom-color: var(--orange);
+}
+
+/* Extraction states: pending is neutral, running is info, done is success, failed is a crimson fill. */
+.c-chip--pending {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.c-chip--running { background: var(--maya-blue); }
+.c-chip--done { background: var(--ocean-mist); }
+
+.c-chip--failed {
+  background: var(--crimson);
+  color: var(--white);
+}
+
+.c-notice__link {
+  color: inherit;
+  font-weight: 600;
+}
+
+/* Claims of a Note */
+.c-claims__header {
+  align-items: center;
+}
+
+.c-claims__meta,
+.c-claims__empty {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.c-claims__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.c-claim {
+  padding: var(--space-4);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  font-family: var(--font-read);
+}
+
+.c-claim__text {
+  margin: 0 0 var(--space-2);
+  font-weight: 600;
+}
+
+.c-claim__quote {
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border-left: 3px solid var(--maya-blue);
+  color: var(--text-muted);
+  white-space: pre-wrap;
+}
+
+.c-claim__section {
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+
+/* Extraction progress on the opening screen */
+.c-progress {
+  padding: var(--space-6);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+}
+
+.c-progress__title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.c-progress__summary,
+.c-progress__running {
+  margin: 0;
+  word-break: break-all;
+}
+
+.c-progress__bar {
+  height: 8px;
+  background: var(--surface-3);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+
+/* dark-cyan is a fill only, never text. */
+.c-progress__fill {
+  display: block;
+  height: 100%;
+  background: var(--dark-cyan);
+  transition: width var(--duration);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-progress__fill { transition: none; }
+}
+
+/* Settings form */
+.c-settings {
+  padding: var(--space-8) var(--space-6);
+  max-width: 720px;
+}
+
+.c-settings__title { margin-bottom: var(--space-2); }
+
+.c-form__group {
+  margin: 0;
+  padding: var(--space-6);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+}
+
+.c-form__legend {
+  padding: 0 var(--space-2);
+  font-weight: 600;
+}
+
+.c-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.c-field--inline {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-field__label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.c-field__control {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.c-field__input {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface-0);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  padding: var(--space-2) var(--space-3);
+}
+
+.c-field__input:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 1px;
+}
+
+.c-field__hint {
+  color: var(--text-muted);
+  font-size: 12px;
+}

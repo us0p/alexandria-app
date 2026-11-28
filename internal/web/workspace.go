@@ -4,7 +4,9 @@ import (
 	"context"
 	"sync"
 
+	"github.com/us0p/alexandria-app/internal/claims"
 	"github.com/us0p/alexandria-app/internal/library"
+	"github.com/us0p/alexandria-app/internal/workspace"
 )
 
 // Workspace is an open Library as the UI needs it: the state of the last
@@ -21,6 +23,17 @@ type Workspace interface {
 	ApplyScan(ctx context.Context, res library.ScanResult) error
 	// Close releases the Library.
 	Close() error
+
+	// NoteClaims returns the active Claims of the Note at path.
+	NoteClaims(ctx context.Context, path string) ([]claims.Claim, error)
+	// Extraction returns where the Note at path is in Claim extraction.
+	Extraction(ctx context.Context, path string) (workspace.NoteExtraction, error)
+	// ExtractionProgress summarizes extraction over the Library.
+	ExtractionProgress(ctx context.Context) (workspace.Progress, error)
+	// RetryExtraction retries a Note whose extraction failed.
+	RetryExtraction(path string)
+	// WakeExtraction resumes a paused extraction, after a settings change.
+	WakeExtraction()
 }
 
 // WorkspaceOpener opens the Library at root. It returns an error wrapping
@@ -61,3 +74,19 @@ func (m *memoryWorkspace) ApplyScan(_ context.Context, res library.ScanResult) e
 }
 
 func (m *memoryWorkspace) Close() error { return nil }
+
+func (m *memoryWorkspace) NoteClaims(context.Context, string) ([]claims.Claim, error) {
+	return nil, nil
+}
+
+func (m *memoryWorkspace) Extraction(context.Context, string) (workspace.NoteExtraction, error) {
+	return workspace.NoteExtraction{Status: workspace.StatusPending, Err: workspace.ErrExtractionOff}, nil
+}
+
+func (m *memoryWorkspace) ExtractionProgress(context.Context) (workspace.Progress, error) {
+	return workspace.Progress{}, nil
+}
+
+func (m *memoryWorkspace) RetryExtraction(string) {}
+
+func (m *memoryWorkspace) WakeExtraction() {}

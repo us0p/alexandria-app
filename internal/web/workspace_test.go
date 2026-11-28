@@ -9,8 +9,10 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/us0p/alexandria-app/internal/claims"
 	"github.com/us0p/alexandria-app/internal/eventlog"
 	"github.com/us0p/alexandria-app/internal/library"
+	"github.com/us0p/alexandria-app/internal/workspace"
 )
 
 // fakeWorkspace is a memoryWorkspace that counts what happens to it.
@@ -20,6 +22,46 @@ type fakeWorkspace struct {
 	applied  int
 	closed   int
 	applyErr error
+
+	claims      map[string][]claims.Claim
+	extractions map[string]workspace.NoteExtraction
+	prog        workspace.Progress
+	retried     []string
+	woken       int
+}
+
+func (f *fakeWorkspace) NoteClaims(_ context.Context, path string) ([]claims.Claim, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.claims[path], nil
+}
+
+func (f *fakeWorkspace) Extraction(_ context.Context, path string) (workspace.NoteExtraction, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	x, ok := f.extractions[path]
+	if !ok {
+		return workspace.NoteExtraction{}, workspace.ErrUnknownNote
+	}
+	return x, nil
+}
+
+func (f *fakeWorkspace) ExtractionProgress(context.Context) (workspace.Progress, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.prog, nil
+}
+
+func (f *fakeWorkspace) RetryExtraction(path string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.retried = append(f.retried, path)
+}
+
+func (f *fakeWorkspace) WakeExtraction() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.woken++
 }
 
 func (f *fakeWorkspace) ApplyScan(ctx context.Context, res library.ScanResult) error {

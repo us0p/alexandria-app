@@ -28,10 +28,11 @@ func errorNotice(format string, args ...any) *notice {
 
 // todayView is the opening screen.
 type todayView struct {
-	Notice  *notice
-	Picker  bool // the native folder dialog is available
-	Library *librarySummary
-	Pending *pendingView
+	Notice   *notice
+	Picker   bool // the native folder dialog is available
+	Library  *librarySummary
+	Pending  *pendingView
+	Progress *progressView
 }
 
 type librarySummary struct {
@@ -54,12 +55,13 @@ func (s *Server) todayPage(url.Values) appView {
 }
 
 func (s *Server) today(n *notice) appView {
+	progress := s.progress(context.Background())
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if n == nil {
 		n = s.startup
 	}
-	v := todayView{Notice: n, Picker: s.picker != nil}
+	v := todayView{Notice: n, Picker: s.picker != nil, Progress: progress}
 	if s.current != nil {
 		lib := s.current.lib
 		v.Library = &librarySummary{

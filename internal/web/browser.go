@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -35,6 +36,11 @@ type readerView struct {
 	HTML     template.HTML
 	Typed    []typedLinkView
 	Warnings []warningItem
+	// View is "note" or "claims"; Claims is set for the latter.
+	View       string
+	Claims     *claimsView
+	NoteHref   string
+	ClaimsHref string
 }
 
 type typedLinkView struct {
@@ -101,6 +107,14 @@ func (s *Server) notesPage(q url.Values) appView {
 	}
 	if p := q.Get("path"); p != "" {
 		v.status = s.selectNote(lib, b, p)
+		if b.Reader != nil {
+			b.Reader.NoteHref = notesHref(b.Topic, p)
+			b.Reader.ClaimsHref = claimsHref(b.Topic, p)
+			if q.Get("view") == "claims" {
+				b.Reader.View = "claims"
+				b.Reader.Claims, _ = s.claimsFor(context.Background(), p)
+			}
+		}
 	}
 	return v
 }
@@ -119,7 +133,7 @@ func (s *Server) selectNote(lib *library.Library, b *browseView, p string) int {
 		b.Notice = errorNotice("Não foi possível mostrar a nota %s.", p)
 		return http.StatusInternalServerError
 	}
-	r := &readerView{Note: n, HTML: html}
+	r := &readerView{Note: n, HTML: html, View: "note", NoteHref: noteHref(n.Path), ClaimsHref: claimsHref("", n.Path)}
 	for _, l := range n.Links {
 		if l.Type == library.LinkUntyped {
 			continue

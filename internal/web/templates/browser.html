@@ -103,6 +103,11 @@
   </div>
   {{range .Warnings}}<p class="c-reader__warning"><span class="c-chip c-chip--small c-chip--{{.Level}}">{{if eq .Level "warning"}}Aviso{{else}}Info{{end}}</span> {{.Message}}</p>{{end}}
 </header>
+<nav class="c-tabs" aria-label="Visão da nota">
+  <a class="c-tabs__tab{{if ne .View "claims"}} is-active{{end}}" href="{{.NoteHref}}"{{if ne .View "claims"}} aria-current="page"{{end}}>Nota</a>
+  <a class="c-tabs__tab{{if eq .View "claims"}} is-active{{end}}" href="{{.ClaimsHref}}"{{if eq .View "claims"}} aria-current="page"{{end}}>Claims</a>
+</nav>
+{{if eq .View "claims"}}{{template "claims" .Claims}}{{else}}
 <div class="c-prose">{{.HTML}}</div>
 {{if .Typed}}
 <footer class="c-reader__relations">
@@ -111,5 +116,6 @@
     {{range .Typed}}<li>{{.Label}} <a class="c-reader__link{{if not .Exists}} c-reader__link--gap{{end}}" href="{{.Href}}">{{.Text}}</a></li>{{end}}
   </ul>
 </footer>
+{{end}}
 {{end}}
 {{end}}

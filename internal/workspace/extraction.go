@@ -391,7 +391,7 @@ func (w *Workspace) Extraction(ctx context.Context, path string) (NoteExtraction
 		return NoteExtraction{Status: StatusDone, Claims: x.Claims, Dropped: x.Dropped, Usage: x.Usage}, nil
 	}
 	if w.queue == nil {
-		return NoteExtraction{Status: StatusPending, Err: errExtractionOff}, nil
+		return NoteExtraction{Status: StatusPending, Err: ErrExtractionOff}, nil
 	}
 	return w.queue.state(path, hash), nil
 }
@@ -399,8 +399,8 @@ func (w *Workspace) Extraction(ctx context.Context, path string) (NoteExtraction
 // ErrUnknownNote is returned for a path that is not a Note of the Library.
 var ErrUnknownNote = errors.New("workspace: no such note")
 
-// errExtractionOff explains a pending state when no queue runs.
-var errExtractionOff = &llm.Error{Kind: llm.KindNotConfigured, Message: "a extração de Claims está desligada"}
+// ErrExtractionOff explains a pending state when no extraction queue runs.
+var ErrExtractionOff = &llm.Error{Kind: llm.KindNotConfigured, Message: "a extração de Claims está desligada"}
 
 func (w *Workspace) currentHash(path string) (string, bool) {
 	snap, _ := w.Applied()

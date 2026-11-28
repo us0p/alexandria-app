@@ -33,6 +33,9 @@ type Options struct {
 	// OnOpen, when set, is told the root of every Library the user opens,
 	// so it can be reopened on the next start.
 	OnOpen func(root string)
+	// Settings backs the "Configurações" screen; without it the screen
+	// says it is unavailable.
+	Settings SettingsBackend
 }
 
 // Server is the http.Handler behind the desktop window.
@@ -44,6 +47,7 @@ type Server struct {
 	open       FolderOpener
 	workspaces WorkspaceOpener
 	onOpen     func(root string)
+	settings   SettingsBackend
 	notes      noteRenderer
 
 	mu      sync.Mutex
@@ -101,6 +105,7 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 		open:       opts.Opener,
 		workspaces: opts.Workspaces,
 		onOpen:     opts.OnOpen,
+		settings:   opts.Settings,
 		notes:      newNoteRenderer(),
 		theme:      ThemeDark,
 	}
@@ -115,6 +120,13 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 	s.mux.HandleFunc("POST /library/scan", s.handleRescan)
 	s.mux.HandleFunc("POST /library/apply", s.handleApply)
 	s.mux.HandleFunc("POST /library/discard", s.handleDiscard)
+	s.mux.HandleFunc("GET /claims", s.handleClaimsPanel)
+	s.mux.HandleFunc("POST /claims/retry", s.handleRetryClaims)
+	s.mux.HandleFunc("GET /claims/progress", s.handleProgress)
+	s.mux.HandleFunc("GET /settings", s.page(s.settingsPage))
+	s.mux.HandleFunc("POST /settings", s.handleSaveSettings)
+	s.mux.HandleFunc("POST /settings/test", s.handleTestSettings)
+	s.mux.HandleFunc("POST /settings/models", s.handleModels)
 	return s, nil
 }
 
@@ -123,15 +135,16 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mux.ServeHTTP(w, r)
 }
 
-// appView is everything the "app" template needs. Exactly one of Today and
-// Browse is set.
+// appView is everything the "app" template needs. Exactly one of Today,
+// Browse and Settings is set.
 type appView struct {
-	Theme  Theme
-	Open   bool   // a Library is open: the top bar shows navigation
-	Screen string // "today", "notes", "gaps" or "warnings"
-	Today  *todayView
-	Browse *browseView
-	status int
+	Theme    Theme
+	Open     bool   // a Library is open: the top bar shows navigation
+	Screen   string // "today", "notes", "gaps", "warnings" or "settings"
+	Today    *todayView
+	Browse   *browseView
+	Settings *settingsView
+	status   int
 }
 
 // pageFunc builds the view of a screen from its query string.
@@ -171,6 +184,8 @@ func (s *Server) pageFor(u *url.URL) appView {
 		return s.gapsPage(u.Query())
 	case "/warnings":
 		return s.warningsPage(u.Query())
+	case "/settings":
+		return s.settingsPage(u.Query())
 	default:
 		return s.todayPage(u.Query())
 	}

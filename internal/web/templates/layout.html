@@ -19,14 +19,17 @@
     <nav class="c-topbar__nav" aria-label="Principal">
       <a class="c-topbar__link{{if eq .Screen "today"}} is-active{{end}}" href="/"{{if eq .Screen "today"}} aria-current="page"{{end}}>Hoje</a>
       {{- if .Open}}
-      <a class="c-topbar__link{{if ne .Screen "today"}} is-active{{end}}" href="/notes"{{if ne .Screen "today"}} aria-current="page"{{end}}>Notas</a>
+      {{- $browsing := and (ne .Screen "today") (ne .Screen "settings")}}
+      <a class="c-topbar__link{{if $browsing}} is-active{{end}}" href="/notes"{{if $browsing}} aria-current="page"{{end}}>Notas</a>
       {{- end}}
+      <a class="c-topbar__link{{if eq .Screen "settings"}} is-active{{end}}" href="/settings"{{if eq .Screen "settings"}} aria-current="page"{{end}}>Configurações</a>
     </nav>
     <button class="c-button c-button--ghost" type="button"
             hx-post="/theme" hx-target="#app" hx-swap="outerHTML">{{.Theme.Label}}</button>
   </header>
   {{if .Today}}{{template "today" .Today}}{{end}}
   {{if .Browse}}{{template "browser" .Browse}}{{end}}
+  {{if .Settings}}{{template "settings" .Settings}}{{end}}
 </div>{{end}}
 
 {{define "notice"}}{{if .}}<p class="c-notice c-notice--{{.Level}}" role="{{if eq .Level "error"}}alert{{else}}status{{end}}">
