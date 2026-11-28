@@ -43,6 +43,9 @@ type Config struct {
 	// Extraction runs Claim extraction in the background; its zero value
 	// leaves it off.
 	Extraction ExtractionConfig
+	// Review sets up Questions and the Daily Review; its zero value leaves
+	// them off.
+	Review ReviewConfig
 }
 
 // Workspace is an open Library.
@@ -52,6 +55,7 @@ type Workspace struct {
 	cache    *cache.Cache
 	snapPath string
 	queue    *queue // nil when extraction is off
+	rv       *reviewer
 
 	// writeMu serializes appending events and projecting them.
 	writeMu sync.Mutex
@@ -84,7 +88,7 @@ func Open(ctx context.Context, root string, cfg Config) (*Workspace, error) {
 		_ = log.Close()
 		return nil, fmt.Errorf("open cache: %w", err)
 	}
-	w := &Workspace{root: root, log: log, cache: c, snapPath: filepath.Join(filepath.Dir(c.Path()), snapshotFile)}
+	w := &Workspace{root: root, log: log, cache: c, snapPath: filepath.Join(filepath.Dir(c.Path()), snapshotFile), rv: newReviewer(cfg)}
 	if err := w.loadApplied(ctx); err != nil {
 		_ = w.Close()
 		return nil, err
@@ -107,7 +111,7 @@ func Open(ctx context.Context, root string, cfg Config) (*Workspace, error) {
 
 // Projectors are the cache tables of a workspace.
 func Projectors() []cache.Projector {
-	return []cache.Projector{projection.Notes{}, projection.Claims{}}
+	return []cache.Projector{projection.Notes{}, projection.Claims{}, projection.Review{}}
 }
 
 // Root returns the Library folder.

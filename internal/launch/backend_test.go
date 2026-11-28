@@ -149,3 +149,28 @@ func TestExtractionWithoutKeyIsPaused(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+func TestReviewBuildersUseTheSettings(t *testing.T) {
+	store := &settings.Store{ConfigDir: t.TempDir()}
+	b := &settingsBackend{store: store, ledger: &llm.MemoryLedger{}}
+	if b.newClaimsPerDay() != settings.DefaultNewClaimsPerDay {
+		t.Errorf("default intake = %d", b.newClaimsPerDay())
+	}
+	if _, err := b.generator(t.Context()); llm.KindOf(err) != llm.KindNotConfigured {
+		t.Errorf("generator without a key: %v", err)
+	}
+	if err := store.Save(settings.Settings{Provider: settings.ProviderGemini, APIKey: "k", NewClaimsPerDay: 3}); err != nil {
+		t.Fatal(err)
+	}
+	g, err := b.generator(t.Context())
+	if err != nil || g.Model != "fake" || g.LLM == nil {
+		t.Errorf("generator = %+v, %v", g, err)
+	}
+	c, err := b.corrector(t.Context())
+	if err != nil || c.Model != "fake" || c.LLM == nil {
+		t.Errorf("corrector = %+v, %v", c, err)
+	}
+	if b.newClaimsPerDay() != 3 {
+		t.Errorf("intake = %d", b.newClaimsPerDay())
+	}
+}
