@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -20,15 +21,16 @@ import (
 
 const secret = "AIzaSy-THIS-KEY-MUST-NEVER-LEAK-4242"
 
-// fakeLLM answers every extraction with one Claim quoting the note's first
-// content line. Tests never reach a real provider.
+// fakeLLM answers every extraction with one Claim resting on the note's
+// first content line. Tests never reach a real provider.
 var fakeLLM = &llmtest.Fake{Func: func(req llm.Request) (llm.Response, error) {
 	for _, line := range strings.Split(req.User, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "<") {
+		num, text, ok := strings.Cut(line, "| ")
+		n, err := strconv.Atoi(num)
+		if !ok || err != nil || strings.HasPrefix(text, "#") {
 			continue
 		}
-		data, _ := json.Marshal(map[string]any{"claims": []map[string]string{{"statement": "Fact: " + line, "quote": line}}})
+		data, _ := json.Marshal(map[string]any{"claims": []map[string]any{{"statement": "Fact: " + text, "start_line": n, "end_line": n}}})
 		return llm.Response{Text: string(data), Model: "fake", Usage: llm.Usage{Input: 10, Output: 5, Total: 15}}, nil
 	}
 	return llm.Response{Text: `{"claims":[]}`}, nil

@@ -11,7 +11,7 @@ import (
 )
 
 func claim(id, path, hash string) claims.Claim {
-	return claims.Claim{ID: id, NotePath: path, NoteID: "id", NoteHash: hash, Text: "t " + id, Quote: "q " + id, Section: "S", PromptVersion: 1, Model: "m"}
+	return claims.Claim{ID: id, NotePath: path, NoteID: "id", NoteHash: hash, Text: "t " + id, Quote: "q " + id, StartLine: 3, EndLine: 4, Section: "S", PromptVersion: 1, Model: "m"}
 }
 
 func ids(cs []claims.Claim) []string {
@@ -34,7 +34,7 @@ func TestClaimsProjector(t *testing.T) {
 	appendEvent(h, claims.ExtractedKind, claim("c2", "a.md", "h1"))
 	appendEvent(h, claims.ExtractedKind, claim("c1", "a.md", "h1"))
 	appendEvent(h, claims.ExtractedKind, claim("c1", "a.md", "h1")) // a duplicate is ignored
-	appendEvent(h, claims.NoteExtractedKind, claims.NoteExtracted{NotePath: "a.md", NoteHash: "h1", NoteID: "id", Claims: 2, Dropped: 1, PromptVersion: 1, Model: "m", Usage: llm.Usage{Input: 10, Output: 5, Total: 15}})
+	appendEvent(h, claims.NoteExtractedKind, claims.NoteExtracted{NotePath: "a.md", NoteHash: "h1", NoteID: "id", Claims: 2, Dropped: 1, Drops: map[string]int{claims.DropUnsupported: 1}, PromptVersion: 1, Model: "m", Usage: llm.Usage{Input: 10, Output: 5, Total: 15}})
 
 	got, err := projection.NoteClaims(t.Context(), h.db(), "a.md")
 	if err != nil {
@@ -43,11 +43,11 @@ func TestClaimsProjector(t *testing.T) {
 	if !slices.Equal(ids(got), []string{"c2", "c1"}) {
 		t.Errorf("claims = %v, want extraction order c2, c1", ids(got))
 	}
-	if c := got[0]; c.Text != "t c2" || c.Quote != "q c2" || c.Section != "S" || c.Model != "m" || c.PromptVersion != 1 || c.NoteHash != "h1" {
+	if c := got[0]; c.Text != "t c2" || c.Quote != "q c2" || c.Section != "S" || c.StartLine != 3 || c.EndLine != 4 || c.Model != "m" || c.PromptVersion != 1 || c.NoteHash != "h1" {
 		t.Errorf("claim = %+v", c)
 	}
 	x, ok, err := projection.Extraction(t.Context(), h.db(), "a.md", "h1")
-	if err != nil || !ok || x.Claims != 2 || x.Dropped != 1 || x.Usage.Total != 15 {
+	if err != nil || !ok || x.Claims != 2 || x.Dropped != 1 || x.Drops[claims.DropUnsupported] != 1 || x.Usage.Total != 15 {
 		t.Errorf("extraction = %+v %v %v", x, ok, err)
 	}
 	if _, ok, _ := projection.Extraction(t.Context(), h.db(), "b.md", "h1"); ok {

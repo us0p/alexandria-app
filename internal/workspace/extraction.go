@@ -48,9 +48,11 @@ type NoteExtraction struct {
 	// Err says why it failed (StatusFailed) or why the queue is paused
 	// (StatusPending).
 	Err error
-	// Claims, Dropped and Usage describe a finished extraction.
+	// Claims, Dropped, Drops (Dropped by reason) and Usage describe a
+	// finished extraction.
 	Claims  int
 	Dropped int
+	Drops   map[string]int
 	Usage   llm.Usage
 	// Excluded is true when the Note is outside the development filter.
 	Excluded bool
@@ -388,7 +390,7 @@ func (w *Workspace) Extraction(ctx context.Context, path string) (NoteExtraction
 		return NoteExtraction{}, err
 	}
 	if done {
-		return NoteExtraction{Status: StatusDone, Claims: x.Claims, Dropped: x.Dropped, Usage: x.Usage}, nil
+		return NoteExtraction{Status: StatusDone, Claims: x.Claims, Dropped: x.Dropped, Drops: x.Drops, Usage: x.Usage}, nil
 	}
 	if w.queue == nil {
 		return NoteExtraction{Status: StatusPending, Err: ErrExtractionOff}, nil

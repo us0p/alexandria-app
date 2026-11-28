@@ -1,9 +1,11 @@
 // Package claims extracts Claims from Notes and decides when they retire.
 //
 // A Claim is an atomic statement of fact from one Note version, traceable to
-// the exact passage it came from (ADR 0002). Extraction asks the LLM for
-// statements and their source quotes, then keeps only the Claims whose quote
-// really is in the Note (the grounding check).
+// the exact passage it came from (ADR 0002). Extraction sends the Note with
+// numbered lines and asks the LLM for statements and the line range each
+// rests on. The app takes the quote from those lines itself, so it is always
+// exact, and keeps only the Claims whose range is valid and whose lines
+// lexically support the statement (the grounding check).
 //
 // The package is pure: the LLM comes in as an llm.Provider, and the facts it
 // produces are returned as event payloads for the caller to record.
@@ -29,8 +31,11 @@ type Claim struct {
 	NoteHash string `json:"noteHash"`
 	// Text is the self-contained statement, in the Note's language.
 	Text string `json:"text"`
-	// Quote is the exact passage of the Note body the statement rests on.
-	Quote string `json:"quote"`
+	// Quote is the exact passage of the Note body the statement rests on:
+	// lines StartLine to EndLine of the body, counting from 1.
+	Quote     string `json:"quote"`
+	StartLine int    `json:"startLine,omitempty"`
+	EndLine   int    `json:"endLine,omitempty"`
 	// Section is the heading of the section the quote is in.
 	Section string `json:"section,omitempty"`
 	// PromptVersion and Model say how the Claim was extracted.
@@ -60,13 +65,14 @@ type NoteExtracted struct {
 	NotePath string `json:"notePath"`
 	NoteID   string `json:"noteId,omitempty"`
 	NoteHash string `json:"noteHash"`
-	// Claims counts the Claims kept; Dropped counts those whose quote was
-	// not found in the Note.
-	Claims        int       `json:"claims"`
-	Dropped       int       `json:"dropped"`
-	PromptVersion int       `json:"promptVersion"`
-	Model         string    `json:"model,omitempty"`
-	Usage         llm.Usage `json:"usage"`
+	// Claims counts the Claims kept; Dropped counts the statements that
+	// failed the grounding check, and Drops breaks it down by reason.
+	Claims        int            `json:"claims"`
+	Dropped       int            `json:"dropped"`
+	Drops         map[string]int `json:"drops,omitempty"`
+	PromptVersion int            `json:"promptVersion"`
+	Model         string         `json:"model,omitempty"`
+	Usage         llm.Usage      `json:"usage"`
 }
 
 // The claim events.

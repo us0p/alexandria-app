@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -18,19 +19,22 @@ import (
 	"github.com/us0p/alexandria-app/internal/workspace"
 )
 
-// quoting answers with one Claim per content line of the note, quoting it.
+// quoting answers with one Claim per content line of the note, stating
+// the line itself.
 func quoting(req llm.Request) (llm.Response, error) {
 	type item struct {
 		Statement string `json:"statement"`
-		Quote     string `json:"quote"`
+		StartLine int    `json:"start_line"`
+		EndLine   int    `json:"end_line"`
 	}
 	var items []item
 	for _, line := range strings.Split(req.User, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "<") {
+		num, text, ok := strings.Cut(line, "| ")
+		n, err := strconv.Atoi(num)
+		if !ok || err != nil || strings.HasPrefix(text, "#") {
 			continue
 		}
-		items = append(items, item{Statement: "Fact: " + line, Quote: line})
+		items = append(items, item{Statement: text, StartLine: n, EndLine: n})
 	}
 	data, _ := json.Marshal(map[string]any{"claims": items})
 	return llm.Response{Text: string(data), Model: "fake-model", Usage: llm.Usage{Input: 100, Output: 20, Total: 120}}, nil

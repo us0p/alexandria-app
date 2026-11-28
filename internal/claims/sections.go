@@ -15,6 +15,9 @@ type Section struct {
 	// Meta is true for sections that hold no facts to remember (Questions,
 	// Iterate on, References…) and every subsection under them.
 	Meta bool
+	// Start and End are the section's first and last line numbers in the
+	// body, counting from 1.
+	Start, End int
 }
 
 var atxHeading = regexp.MustCompile(`^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$`)
@@ -45,14 +48,17 @@ func Sections(body string) []Section {
 	var lines []string
 	metaLevel := 0 // the level of the meta heading being skipped, or 0
 	fence := ""
+	n := 0 // the number of the current line
 	flush := func() {
 		cur.Text = strings.Join(lines, "\n")
+		cur.Start, cur.End = n-len(lines), n-1
 		if cur.Heading != "" || strings.TrimSpace(cur.Text) != "" {
 			out = append(out, cur)
 		}
 		lines = nil
 	}
 	for _, line := range strings.Split(body, "\n") {
+		n++
 		trimmed := strings.TrimLeft(line, " ")
 		if fence != "" {
 			if strings.HasPrefix(trimmed, fence) {
@@ -83,6 +89,7 @@ func Sections(body string) []Section {
 		cur = Section{Heading: heading, Level: level, Meta: metaLevel != 0}
 		lines = []string{line}
 	}
+	n++
 	flush()
 	return out
 }

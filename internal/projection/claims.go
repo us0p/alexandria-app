@@ -3,6 +3,7 @@ package projection
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -21,7 +22,7 @@ type Claims struct{}
 func (Claims) Name() string { return "claims" }
 
 // Version implements cache.Projector.
-func (Claims) Version() int { return 1 }
+func (Claims) Version() int { return 2 }
 
 // Migrate implements cache.Projector.
 func (Claims) Migrate(ctx context.Context, tx *sql.Tx) error {
@@ -33,6 +34,8 @@ func (Claims) Migrate(ctx context.Context, tx *sql.Tx) error {
 		note_hash       TEXT NOT NULL,
 		text            TEXT NOT NULL,
 		quote           TEXT NOT NULL,
+		start_line      INTEGER NOT NULL,
+		end_line        INTEGER NOT NULL,
 		section         TEXT NOT NULL,
 		prompt_version  INTEGER NOT NULL,
 		model           TEXT NOT NULL,
@@ -48,6 +51,7 @@ func (Claims) Migrate(ctx context.Context, tx *sql.Tx) error {
 		note_id        TEXT NOT NULL,
 		claims         INTEGER NOT NULL,
 		dropped        INTEGER NOT NULL,
+		drops          TEXT NOT NULL,
 		prompt_version INTEGER NOT NULL,
 		model          TEXT NOT NULL,
 		input_tokens   INTEGER NOT NULL,
@@ -66,10 +70,10 @@ func (Claims) Apply(ctx context.Context, tx *sql.Tx, e eventlog.Event) error {
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO claims
-			(id, note_path, note_id, note_hash, text, quote, section, prompt_version, model, extracted_at_ns, seq)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COUNT(*) FROM claims))
+			(id, note_path, note_id, note_hash, text, quote, start_line, end_line, section, prompt_version, model, extracted_at_ns, seq)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COUNT(*) FROM claims))
 			ON CONFLICT (id) DO NOTHING`,
-			c.ID, c.NotePath, c.NoteID, c.NoteHash, c.Text, c.Quote, c.Section, c.PromptVersion, c.Model, e.At.UnixNano())
+			c.ID, c.NotePath, c.NoteID, c.NoteHash, c.Text, c.Quote, c.StartLine, c.EndLine, c.Section, c.PromptVersion, c.Model, e.At.UnixNano())
 		return err
 	}
 	if r, ok, err := claims.RetiredKind.Decode(e); err != nil || ok {
@@ -84,10 +88,14 @@ func (Claims) Apply(ctx context.Context, tx *sql.Tx, e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
+		drops, err := json.Marshal(x.Drops)
+		if err != nil {
+			return err
+		}
 		_, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO claim_extractions
-			(note_path, note_hash, note_id, claims, dropped, prompt_version, model, input_tokens, output_tokens, total_tokens, at_ns)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			x.NotePath, x.NoteHash, x.NoteID, x.Claims, x.Dropped, x.PromptVersion, x.Model,
+			(note_path, note_hash, note_id, claims, dropped, drops, prompt_version, model, input_tokens, output_tokens, total_tokens, at_ns)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			x.NotePath, x.NoteHash, x.NoteID, x.Claims, x.Dropped, string(drops), x.PromptVersion, x.Model,
 			x.Usage.Input, x.Usage.Output, x.Usage.Total, e.At.UnixNano())
 		return err
 	}
@@ -109,7 +117,7 @@ func (Claims) Apply(ctx context.Context, tx *sql.Tx, e eventlog.Event) error {
 // NoteClaims returns the active Claims of the Note at path, in the order
 // they were extracted.
 func NoteClaims(ctx context.Context, q Querier, path string) ([]claims.Claim, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id, note_path, note_id, note_hash, text, quote, section, prompt_version, model
+	rows, err := q.QueryContext(ctx, `SELECT id, note_path, note_id, note_hash, text, quote, start_line, end_line, section, prompt_version, model
 		FROM claims WHERE note_path = ? AND retired_at_ns IS NULL ORDER BY seq`, path)
 	if err != nil {
 		return nil, fmt.Errorf("read claims: %w", err)
@@ -118,7 +126,7 @@ func NoteClaims(ctx context.Context, q Querier, path string) ([]claims.Claim, er
 	var out []claims.Claim
 	for rows.Next() {
 		var c claims.Claim
-		if err := rows.Scan(&c.ID, &c.NotePath, &c.NoteID, &c.NoteHash, &c.Text, &c.Quote, &c.Section, &c.PromptVersion, &c.Model); err != nil {
+		if err := rows.Scan(&c.ID, &c.NotePath, &c.NoteID, &c.NoteHash, &c.Text, &c.Quote, &c.StartLine, &c.EndLine, &c.Section, &c.PromptVersion, &c.Model); err != nil {
 			return nil, fmt.Errorf("read claims: %w", err)
 		}
 		out = append(out, c)
@@ -184,15 +192,21 @@ func extractedVersions(ctx context.Context, q Querier) (map[[2]string]bool, erro
 
 // Extraction returns the extraction record of a Note version.
 func Extraction(ctx context.Context, q Querier, path, hash string) (claims.NoteExtracted, bool, error) {
-	var x claims.NoteExtracted
-	err := q.QueryRowContext(ctx, `SELECT note_path, note_hash, note_id, claims, dropped, prompt_version, model, input_tokens, output_tokens, total_tokens
+	var (
+		x     claims.NoteExtracted
+		drops string
+	)
+	err := q.QueryRowContext(ctx, `SELECT note_path, note_hash, note_id, claims, dropped, drops, prompt_version, model, input_tokens, output_tokens, total_tokens
 		FROM claim_extractions WHERE note_path = ? AND note_hash = ?`, path, hash).
-		Scan(&x.NotePath, &x.NoteHash, &x.NoteID, &x.Claims, &x.Dropped, &x.PromptVersion, &x.Model, &x.Usage.Input, &x.Usage.Output, &x.Usage.Total)
+		Scan(&x.NotePath, &x.NoteHash, &x.NoteID, &x.Claims, &x.Dropped, &drops, &x.PromptVersion, &x.Model, &x.Usage.Input, &x.Usage.Output, &x.Usage.Total)
 	if errors.Is(err, sql.ErrNoRows) {
 		return x, false, nil
 	}
 	if err != nil {
 		return x, false, fmt.Errorf("read extraction: %w", err)
+	}
+	if err := json.Unmarshal([]byte(drops), &x.Drops); err != nil {
+		return x, false, fmt.Errorf("read extraction: drops: %w", err)
 	}
 	return x, true, nil
 }
