@@ -40,6 +40,10 @@ type ScanApplied struct {
 	Notes   []NoteFacts `json:"notes,omitempty"`
 	Removed []string    `json:"removed,omitempty"`
 	Renamed []Rename    `json:"renamed,omitempty"`
+	// ClosedGaps lists the Notes of this Scan, added or renamed, whose
+	// path was a Knowledge Gap before it: Links already pointed there.
+	// Recording it with the Scan keeps the fact and the Scan together.
+	ClosedGaps []string `json:"closedGaps,omitempty"`
 }
 
 // ScanAppliedKind is the scan.applied event.
@@ -62,4 +66,25 @@ func NewScanApplied(res ScanResult) ScanApplied {
 		}
 	}
 	return ev
+}
+
+// ClosedGaps returns the paths a Scan's diff adds (new Notes and the new
+// paths of renamed ones) that were Knowledge Gaps in before, sorted.
+func ClosedGaps(before Snapshot, diff Diff) []string {
+	var added []string
+	added = append(added, diff.Added...)
+	for _, r := range diff.Renamed {
+		added = append(added, r.To)
+	}
+	if len(added) == 0 {
+		return nil
+	}
+	var out []string
+	for _, g := range New(before).KnowledgeGaps() {
+		if slices.Contains(added, g.Target) {
+			out = append(out, g.Target)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
