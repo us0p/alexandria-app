@@ -61,6 +61,8 @@ type challengesView struct {
 	Empty  []string
 	// Open is a run in progress, to continue.
 	Open *workspace.ChallengeRun
+	// TopicLevels is the Topic Level of each Topic.
+	TopicLevels map[string]int
 }
 
 func (s *Server) challengesPage(url.Values) appView {
@@ -91,6 +93,7 @@ func (s *Server) challenges(ctx context.Context, n *notice) appView {
 		v.Topics = append(v.Topics, t)
 	}
 	slices.SortStableFunc(v.Topics, func(a, b workspace.TopicChallenge) int { return cmp.Compare(b.Seen, a.Seen) })
+	v.TopicLevels = s.topicLevels(ctx)
 	if r, ok, err := cw.OpenChallenge(ctx); err != nil {
 		s.log.Error("read open challenge", "err", err)
 	} else if ok {

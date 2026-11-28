@@ -12,17 +12,19 @@ import (
 // browseView is the three-pane browser: navigation and Topics, a list, and
 // a detail pane.
 type browseView struct {
-	Section  string // "notes", "gaps" or "warnings"
-	Topics   []library.Topic
-	Topic    string // the Topic filter, "" for every Note
-	Counts   browseCounts
-	Notes    []library.Note
-	Gaps     []library.KnowledgeGap
-	Groups   []warningGroup
-	Selected string // the selected Note path or Knowledge Gap target
-	Reader   *readerView
-	Gap      *gapDetail
-	Notice   *notice
+	Section string // "notes", "gaps" or "warnings"
+	Topics  []library.Topic
+	// TopicLevels is the Topic Level of each Topic, when known.
+	TopicLevels map[string]int
+	Topic       string // the Topic filter, "" for every Note
+	Counts      browseCounts
+	Notes       []library.Note
+	Gaps        []library.KnowledgeGap
+	Groups      []warningGroup
+	Selected    string // the selected Note path or Knowledge Gap target
+	Reader      *readerView
+	Gap         *gapDetail
+	Notice      *notice
 }
 
 type browseCounts struct {
@@ -85,9 +87,10 @@ func (s *Server) browse(section string, q url.Values) (lib *library.Library, v a
 	}
 	lib = cur.lib
 	b := &browseView{
-		Section: section,
-		Topics:  lib.Topics(),
-		Topic:   q.Get("topic"),
+		Section:     section,
+		Topics:      lib.Topics(),
+		TopicLevels: s.topicLevels(context.Background()),
+		Topic:       q.Get("topic"),
 		Counts: browseCounts{
 			Notes:    lib.Len(),
 			Gaps:     len(lib.KnowledgeGaps()),

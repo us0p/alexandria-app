@@ -131,6 +131,7 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 	s.registerReview()
 	s.registerNoteEdits()
 	s.registerChallenges()
+	s.registerEconomy()
 	return s, nil
 }
 
@@ -159,6 +160,9 @@ type appView struct {
 	// in full-screen focus mode.
 	Challenges *challengesView
 	Challenge  *challengeView
+	// Achievements is the "Conquistas" screen and Shop the Shop.
+	Achievements *achievementsView
+	Shop         *shopView
 	// Badge counts the pending Change Review items and Edit Conflicts; it
 	// is left out in focus mode.
 	Badge  *editBadge
@@ -221,6 +225,10 @@ func (s *Server) pageFor(u *url.URL) appView {
 		return s.historyPage(u.Query())
 	case "/challenges":
 		return s.challengesPage(u.Query())
+	case "/achievements":
+		return s.achievementsPage(u.Query())
+	case "/shop":
+		return s.shopPage(u.Query())
 	default:
 		return s.todayPage(u.Query())
 	}

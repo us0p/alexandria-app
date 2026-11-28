@@ -9,7 +9,7 @@
     <ul class="c-sidenav__list">
       {{$active := .Topic}}{{$section := .Section}}
       {{range .Topics}}
-      <li><a class="c-sidenav__link{{if and (eq $section "notes") (eq $active .Name)}} is-active{{end}}" href="{{topicHref .Name}}">{{.Name}} <span class="c-count">{{.Count}}</span></a></li>
+      <li><a class="c-sidenav__link{{if and (eq $section "notes") (eq $active .Name)}} is-active{{end}}" href="{{topicHref .Name}}">{{.Name}} {{with index $.TopicLevels .Name}}<span class="c-chip c-chip--small c-chip--level c-sidenav__level" title="Topic Level {{.}} de 5">Nv {{.}}</span> {{end}}<span class="c-count">{{.Count}}</span></a></li>
       {{else}}
       <li class="c-sidenav__empty">Nenhum Topic.</li>
       {{end}}

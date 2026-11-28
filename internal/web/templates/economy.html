@@ -1,0 +1,99 @@
+{{define "celebrations"}}{{with .}}{{with .Celebrations}}<section class="c-banner o-stack" aria-labelledby="banner-title">
+  <h2 id="banner-title" class="u-visually-hidden">Novidades</h2>
+  {{range .}}
+  <article class="c-banner__item{{if .Impecavel}} c-banner__item--impecavel{{else}} c-banner__item--milestone{{end}}">
+    <span class="c-banner__icon" aria-hidden="true">{{if .LevelUp}}▲{{else}}★{{end}}</span>
+    <div class="c-banner__text">
+      <p class="c-banner__title">{{.Title}}</p>
+      <p class="c-banner__detail">{{.Detail}}{{if .Coins}} <strong>+{{.Coins}} Coins</strong>{{end}}</p>
+    </div>
+  </article>
+  {{end}}
+  <form method="post" action="/celebrations/dismiss">
+    {{range .}}<input type="hidden" name="key" value="{{.Key}}">{{end}}
+    <button class="c-button c-button--ghost" type="submit">Fechar</button>
+  </form>
+</section>{{end}}{{end}}{{end}}
+
+{{define "dailyMissions"}}{{with .}}<section class="c-missions o-stack" aria-labelledby="missions-title">
+  <header class="c-missions__head">
+    <h2 id="missions-title" class="c-missions__title">Daily Missions</h2>
+    {{with .Missions}}<span class="c-chip c-chip--small c-chip--coins"><span aria-hidden="true">●</span> +{{.Coins}} de 40 Coins hoje</span>{{end}}
+  </header>
+  {{template "notice" .Notice}}
+  {{if .Problem}}<p class="c-notice c-notice--error" role="alert"><span class="c-notice__label">Erro</span> {{.Problem}}</p>{{end}}
+  {{with .Missions}}
+  <ol class="c-missions__list">
+    {{range .Missions}}
+    <li class="c-mission{{if .Done}} c-mission--done{{end}}">
+      <span class="c-mission__state">{{if .Done}}<span class="c-chip c-chip--small c-chip--mission"><span aria-hidden="true">✓</span> Feita</span>{{else}}<span class="c-chip c-chip--small c-chip--locked"><span aria-hidden="true">○</span> A fazer</span>{{end}}</span>
+      <div class="c-mission__text">
+        <p class="c-mission__title">{{.Title}}</p>
+        <p class="c-mission__detail">{{.Detail}}</p>
+      </div>
+      <span class="c-mission__reward">+10</span>
+      {{if .CanSwap}}<form method="post" action="/missions/swap">
+        <input type="hidden" name="mission" value="{{.ID}}">
+        <button class="c-button c-button--ghost c-mission__swap" type="submit" title="Uma troca por dia">Trocar</button>
+      </form>{{end}}
+    </li>
+    {{end}}
+  </ol>
+  <p class="c-missions__footer">{{if .Bonus}}<span class="c-chip c-chip--small c-chip--mission"><span aria-hidden="true">✓</span> Bônus de +10 por completar todas</span>{{else}}Complete todas para ganhar +10 de bônus.{{end}}{{if .Swapped}} A troca de hoje já foi usada.{{else}} Você pode trocar uma missão por dia.{{end}}</p>
+  {{end}}
+</section>{{end}}{{end}}
+
+{{define "achievements"}}<main class="o-stack c-achievements">
+  <h1 class="c-achievements__title">Conquistas</h1>
+  {{template "notice" .Notice}}
+  {{if .Unavailable}}
+  <p class="c-achievements__lede">Abra uma Library para ver as Conquistas.</p>
+  {{else}}
+  <p class="c-achievements__lede">{{.Unlocked}} de {{.Total}} desbloqueadas. Conquistas premiam constância, domínio e lacunas fechadas, nunca volume.</p>
+  <ul class="c-achievement-list">
+    {{range .Groups}}{{range .Tiers}}
+    <li class="c-achievement{{if .Unlocked}} c-achievement--unlocked{{end}}">
+      <span class="c-achievement__icon" aria-hidden="true">{{if .Unlocked}}★{{else}}☆{{end}}</span>
+      <div class="c-achievement__text">
+        <p class="c-achievement__title">{{.Title}}
+          {{if .Unlocked}}<span class="c-chip c-chip--small c-chip--level"><span aria-hidden="true">✓</span> Desbloqueada</span>{{end}}</p>
+        <p class="c-achievement__detail">{{.Detail}}</p>
+        {{if not .Unlocked}}
+        <span class="c-achievement__track" role="progressbar" aria-label="Progresso de {{.Title}}" aria-valuemin="0" aria-valuemax="{{.Goal}}" aria-valuenow="{{.Progress}}">
+          <span class="c-achievement__fill" style="width: {{percent .Progress .Goal}}%"></span>
+        </span>
+        <p class="c-achievement__progress">{{.Progress}} / {{.Goal}}</p>
+        {{end}}
+      </div>
+      <span class="c-chip c-chip--small c-chip--coins"><span aria-hidden="true">●</span> {{.Coins}}</span>
+    </li>
+    {{end}}{{end}}
+  </ul>
+  {{end}}
+</main>{{end}}
+
+{{define "shop"}}<main class="o-stack c-shop">
+  <h1 class="c-shop__title">Loja</h1>
+  {{template "notice" .Notice}}
+  {{if .Unavailable}}
+  <p class="c-shop__lede">Abra uma Library para usar a Loja.</p>
+  {{else}}{{with .Shop}}
+  <dl class="c-stats">
+    <div class="c-stats__item"><dt>Coins</dt><dd><span class="c-chip c-chip--coins"><span aria-hidden="true">●</span> {{.Coins}}</span></dd></div>
+    <div class="c-stats__item"><dt>Streak Freezes</dt><dd>{{.Held}} de {{.Max}}</dd></div>
+  </dl>
+  <article class="c-item o-stack">
+    <header class="c-item__head">
+      <span class="c-item__icon" aria-hidden="true">❄</span>
+      <h2 class="c-item__name">Streak Freeze</h2>
+      <span class="c-chip c-chip--coins"><span aria-hidden="true">●</span> {{.Price}} Coins</span>
+    </header>
+    <p class="c-item__detail">Protege o Streak num dia perdido. É usado sozinho, no primeiro dia em que você não completa um bloco da Daily Review e havia algo para revisar. Você pode ter até {{.Max}}.</p>
+    {{if $.Bought}}<p class="c-notice c-notice--info" role="status"><span class="c-notice__label">Info</span> Streak Freeze comprado.</p>{{end}}
+    <form method="post" action="/shop/freeze" hx-disabled-elt="find button">
+      <button class="c-button c-button--primary" type="submit"{{if not .CanBuy}} disabled{{end}}>Comprar por {{.Price}} Coins</button>
+      {{if not .CanBuy}}<span class="c-item__refusal">{{refusal .Refusal}}</span>{{end}}
+    </form>
+  </article>
+  {{end}}{{end}}
+</main>{{end}}
