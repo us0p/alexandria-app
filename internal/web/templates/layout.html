@@ -1,0 +1,35 @@
+{{define "layout"}}<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alexandria</title>
+  <link rel="stylesheet" href="/static/css/main.css">
+  <script src="/static/vendor/htmx.min.js" defer></script>
+</head>
+<body>
+{{template "app" .}}
+</body>
+</html>{{end}}
+
+{{define "app"}}<div id="app" class="o-app" data-theme="{{.Theme}}">
+  <header class="c-topbar">
+    <span class="c-topbar__brand">Alexandria</span>
+    <button class="c-button c-button--ghost" type="button"
+            hx-post="/theme" hx-target="#app" hx-swap="outerHTML">{{.Theme.Label}}</button>
+  </header>
+
+  <main class="o-stack c-today">
+    <h1 class="c-today__title">Hoje</h1>
+    <p class="c-today__lede">A Library ainda não foi carregada. Escolha a pasta das suas notas para começar.</p>
+
+    <div class="o-cluster">
+      <span class="c-chip c-chip--correct">Certa</span>
+      <span class="c-chip c-chip--partial">Parcial</span>
+      <span class="c-chip c-chip--wrong">Errada</span>
+      <span class="c-chip c-chip--xp">+30 XP</span>
+    </div>
+
+    <button class="c-button c-button--primary" type="button" disabled>Escolher pasta</button>
+  </main>
+</div>{{end}}

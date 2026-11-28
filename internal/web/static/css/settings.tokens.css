@@ -1,0 +1,80 @@
+/* Settings: design tokens. Source of truth is docs/design-system.md; keep the two in sync. */
+
+@font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-display: swap; src: url("../fonts/IBMPlexMono-Regular-Latin1.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 600; font-display: swap; src: url("../fonts/IBMPlexMono-SemiBold-Latin1.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 400; font-display: swap; src: url("../fonts/IBMPlexSans-Regular-Latin1.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 600; font-display: swap; src: url("../fonts/IBMPlexSans-SemiBold-Latin1.woff2") format("woff2"); }
+
+:root {
+  /* Base palettes: the same in both themes. */
+  --orange: #faa916;
+  --white: #fbfffe;
+  --dim-grey: #6d676e;
+  --carbon: #1b1b1e;
+  --crimson: #96031a;
+  --dark-cyan: #21897e;
+  --ocean-mist: #3ba99c;
+  --pearl-aqua: #69d1c5;
+  --maya-blue: #7ebce6;
+  --periwinkle: #8980f5;
+  --straw: #ecdd7b;
+  --emerald: #2bb673; /* Impecável only */
+  --lime: #b4e77a; /* Impecável only */
+
+  --font-ui: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --font-read: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+
+  --radius-s: 6px;
+  --radius-m: 10px;
+  --radius-pill: 999px;
+
+  --duration: 200ms;
+}
+
+/* Dark theme (default). */
+:root,
+[data-theme="dark"] {
+  --surface-0: #1b1b1e;
+  --surface-1: #252529;
+  --surface-2: #2e2e33;
+  --surface-3: #38383e;
+  --border: #38383e;
+  --text: #fbfffe;
+  --text-muted: #a7a2a8;
+  --accent-orange-text: #faa916;
+  --accent-success-text: #69d1c5;
+  --accent-mission-text: #40b6a8;
+  --accent-partial-text: #ecdd7b;
+  --accent-milestone-text: #9f98f7;
+  --accent-info-text: #7ebce6;
+  --accent-error-text: #fc7b8f;
+
+  color-scheme: dark;
+}
+
+/* Light theme: base colours inverted; accents darkened only where used as text. */
+[data-theme="light"] {
+  --surface-0: #fbfffe;
+  --surface-1: #f2f6f5;
+  --surface-2: #e9edec;
+  --surface-3: #e0e4e3;
+  --border: #d3d8d7;
+  --text: #1b1b1e;
+  --text-muted: #686269;
+  --accent-orange-text: #954f00;
+  --accent-success-text: #006e5f;
+  --accent-mission-text: #276e66;
+  --accent-partial-text: #765f00;
+  --accent-milestone-text: #5447f1;
+  --accent-info-text: #1e699b;
+  --accent-error-text: #96031a;
+
+  color-scheme: light;
+}

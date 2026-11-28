@@ -1,0 +1,21 @@
+# Git hooks shared by every contributor. Install once per clone with `make hooks`.
+# Every job calls a Makefile target, so hooks, CI and `make check` stay identical.
+
+pre-commit:
+  parallel: true
+  jobs:
+    - name: format
+      glob: "*.go"
+      run: make fmt-check
+
+    - name: lint
+      glob: "*.go"
+      run: make lint
+
+    - name: test
+      glob: "*.{go,html,css,js}"
+      run: make test
+
+    - name: tidy
+      glob: "{go.mod,go.sum,*.go}"
+      run: make tidy-check

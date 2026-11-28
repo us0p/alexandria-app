@@ -1,0 +1,11 @@
+# Pinned tools and build output (see Makefile)
+/bin/
+/build/
+
+# Go
+*.test
+*.out
+coverage.*
+
+# App data written into fixture Libraries during manual testing
+testdata/**/.alexandria/
