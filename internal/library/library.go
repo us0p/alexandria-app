@@ -62,6 +62,7 @@ func New(s Snapshot) *Library {
 			cmp.Compare(a.Path, b.Path),
 		)
 	})
+	markDuplicateIDs(l.notes)
 	counts := map[string]int{}
 	for i, n := range l.notes {
 		l.byPath[n.Path] = i
@@ -86,6 +87,33 @@ func New(s Snapshot) *Library {
 	})
 	l.gaps = l.collectGaps()
 	return l
+}
+
+// markDuplicateIDs adds a WarnDuplicateID to every Note whose id another
+// Note shares, naming the other paths in order. It clones the Warnings it
+// changes, so the Snapshot's Notes are left untouched.
+func markDuplicateIDs(notes []Note) {
+	byID := map[string][]int{}
+	for i, n := range notes {
+		if n.ID != "" {
+			byID[n.ID] = append(byID[n.ID], i)
+		}
+	}
+	for _, idx := range byID {
+		if len(idx) < 2 {
+			continue
+		}
+		for _, i := range idx {
+			var others []string
+			for _, j := range idx {
+				if j != i {
+					others = append(others, notes[j].Path)
+				}
+			}
+			slices.Sort(others)
+			notes[i].Warnings = append(slices.Clip(notes[i].Warnings), newWarning(WarnDuplicateID, strings.Join(others, ", ")))
+		}
+	}
 }
 
 func severityRank(s Severity) int {

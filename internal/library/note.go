@@ -115,6 +115,9 @@ const (
 	WarnInvalidFrontmatter WarningCode = "invalid-frontmatter"
 	// WarnUnknownType: the type is not concept, practice or decision and was ignored.
 	WarnUnknownType WarningCode = "unknown-type"
+	// WarnDuplicateID: another Note has the same id, so the id no longer
+	// tells them apart. Detail lists the other paths.
+	WarnDuplicateID WarningCode = "duplicate-id"
 )
 
 // Severity is how serious a failed check is.

@@ -226,3 +226,44 @@ func TestEmptyLibrary(t *testing.T) {
 		t.Errorf("Diff = %+v, want empty", res.Diff)
 	}
 }
+
+func TestDuplicateIDsWarnEveryNote(t *testing.T) {
+	snap := Snapshot{Notes: []Note{
+		{Path: "c.md", ID: "dup", Title: "C"},
+		{Path: "a.md", ID: "dup", Title: "A"},
+		{Path: "b.md", ID: "dup", Title: "B"},
+		{Path: "own.md", ID: "own", Title: "Own"},
+		{Path: "none1.md", Title: "None 1"},
+		{Path: "none2.md", Title: "None 2"},
+	}}
+	lib := New(snap)
+
+	want := map[string]string{"a.md": "b.md, c.md", "b.md": "a.md, c.md", "c.md": "a.md, b.md"}
+	got := map[string]string{}
+	for _, w := range lib.Warnings() {
+		if w.Code != WarnDuplicateID {
+			continue
+		}
+		if w.Severity != SeverityWarning {
+			t.Errorf("%s: severity %q, want required (%q)", w.Path, w.Severity, SeverityWarning)
+		}
+		got[w.Path] = w.Detail
+	}
+	if len(got) != len(want) {
+		t.Errorf("duplicate-id warnings on %v, want %v", got, want)
+	}
+	for p, others := range want {
+		if got[p] != others {
+			t.Errorf("%s: Detail = %q, want %q", p, got[p], others)
+		}
+		n, _ := lib.Note(p)
+		if !slices.ContainsFunc(n.Warnings, func(w Warning) bool { return w.Code == WarnDuplicateID }) {
+			t.Errorf("%s: the reader's Note has no duplicate-id warning", p)
+		}
+	}
+	for _, n := range snap.Notes {
+		if len(n.Warnings) != 0 {
+			t.Errorf("New changed the Snapshot: %s has %v", n.Path, n.Warnings)
+		}
+	}
+}

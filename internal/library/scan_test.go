@@ -246,11 +246,28 @@ func TestDuplicateIDsPairInOrder(t *testing.T) {
 	delete(fsys, "a/x.md")
 	delete(fsys, "b/x.md")
 
-	res := mustScan(t, fsys, prev)
-	assertDiff(t, res.Diff, Diff{Renamed: []Rename{
-		{ID: "dup", From: "a/x.md", To: "c/x.md"},
-		{ID: "dup", From: "b/x.md", To: "d/x.md"},
-	}})
+	for range 5 { // map order must not matter
+		res := mustScan(t, fsys, prev)
+		assertDiff(t, res.Diff, Diff{Renamed: []Rename{
+			{ID: "dup", From: "a/x.md", To: "c/x.md"},
+			{ID: "dup", From: "b/x.md", To: "d/x.md"},
+		}})
+	}
+}
+
+func TestDuplicateIDsMoreAddedThanRemoved(t *testing.T) {
+	fsys := fstest.MapFS{"a.md": file(note("dup", "A"), t0), "keep.md": file(note("dup", "Keep"), t0)}
+	prev := mustScan(t, fsys, Snapshot{}).Snapshot
+	delete(fsys, "a.md")
+	fsys["z.md"], fsys["m.md"] = file(note("dup", "Z"), t0), file(note("dup", "M"), t0)
+
+	for range 5 {
+		res := mustScan(t, fsys, prev)
+		assertDiff(t, res.Diff, Diff{
+			Added:   []string{"z.md"},
+			Renamed: []Rename{{ID: "dup", From: "a.md", To: "m.md", Changed: true}},
+		})
+	}
 }
 
 func TestNotesWithoutIDPairByHashInPathOrder(t *testing.T) {

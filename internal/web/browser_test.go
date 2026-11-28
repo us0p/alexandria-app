@@ -157,6 +157,20 @@ func TestWarningsView(t *testing.T) {
 	mustContain(t, selected, `c-list__item is-active" href="/warnings?path=loose.md"`, "c-prose")
 }
 
+func TestDuplicateIDWarnings(t *testing.T) {
+	lib := fstest.MapFS{
+		"a.md": mdFile("---\nid: same\ntags: [x]\n---\n# A\n"),
+		"b.md": mdFile("---\nid: same\ntags: [x]\n---\n# B\n"),
+	}
+	srv := newServerWith(t, Options{Opener: fakeOpener{"/lib": lib}.open})
+	if err := srv.OpenLibrary("/lib"); err != nil {
+		t.Fatalf("OpenLibrary: %v", err)
+	}
+	body := do(t, srv, http.MethodGet, "/warnings").Body.String()
+	mustContain(t, body, "Obrigatório", "Também usado em: b.md", "Também usado em: a.md")
+	mustContain(t, do(t, srv, http.MethodGet, "/notes?path=a.md").Body.String(), "c-reader__warning", "Também usado em: b.md")
+}
+
 func TestHTMXGetsTheFragment(t *testing.T) {
 	srv, _ := openServer(t)
 	for _, path := range []string{"/", "/notes", "/notes?path=loose.md", "/gaps", "/warnings"} {
@@ -189,6 +203,7 @@ func TestWarningMessages(t *testing.T) {
 		{library.Warning{Code: library.WarnMissingTitle}, "Sem título."},
 		{library.Warning{Code: library.WarnInvalidFrontmatter, Detail: "line 2"}, "Frontmatter inválido, ignorado: line 2"},
 		{library.Warning{Code: library.WarnUnknownType, Detail: "recipe"}, `Tipo "recipe" desconhecido`},
+		{library.Warning{Code: library.WarnDuplicateID, Detail: "b.md"}, "Id repetido. Obrigatório: cada nota precisa de um id único. Também usado em: b.md"},
 		{library.Warning{Code: "other"}, "other"},
 	}
 	for _, tt := range tests {

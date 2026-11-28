@@ -204,6 +204,8 @@ func warningMessage(w library.Warning) string {
 		return "Sem título. Obrigatório: um cabeçalho \"# \" no início da nota."
 	case library.WarnInvalidFrontmatter:
 		return "Frontmatter inválido, ignorado: " + w.Detail
+	case library.WarnDuplicateID:
+		return "Id repetido. Obrigatório: cada nota precisa de um id único. Também usado em: " + w.Detail
 	case library.WarnUnknownType:
 		return "Tipo \"" + w.Detail + "\" desconhecido, ignorado. Use concept, practice ou decision."
 	default:
