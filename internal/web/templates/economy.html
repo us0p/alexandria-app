@@ -39,7 +39,7 @@
     </li>
     {{end}}
   </ol>
-  <p class="c-missions__footer">{{if .Bonus}}<span class="c-chip c-chip--small c-chip--mission"><span aria-hidden="true">✓</span> Bônus de +10 por completar todas</span>{{else}}Complete todas para ganhar +10 de bônus.{{end}}{{if .Swapped}} A troca de hoje já foi usada.{{else}} Você pode trocar uma missão por dia.{{end}}</p>
+  <p class="c-missions__footer">{{if .Bonus}}<span class="c-chip c-chip--small c-chip--mission"><span aria-hidden="true">✓</span> Bônus de +10 por completar todas</span>{{else}}Complete todas para ganhar +10 de bônus.{{end}}{{if .Swapped}} A troca de hoje já foi usada.{{else if .CanSwap}} Você pode trocar uma missão por dia.{{end}}</p>
   {{end}}
 </section>{{end}}{{end}}
 

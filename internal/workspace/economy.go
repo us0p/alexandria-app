@@ -45,6 +45,16 @@ type DailyMissions struct {
 	Bonus bool
 }
 
+// CanSwap reports whether the day's swap is offered for a mission.
+func (d DailyMissions) CanSwap() bool {
+	for _, m := range d.Missions {
+		if m.CanSwap {
+			return true
+		}
+	}
+	return false
+}
+
 // AllDone reports whether every mission shown is done.
 func (d DailyMissions) AllDone() bool {
 	for _, m := range d.Missions {
@@ -137,11 +147,19 @@ func (w *Workspace) missionEligibility(ctx context.Context, today review.Day) (e
 func (w *Workspace) connectionPlayable() bool { return false }
 
 // noteReviewCleared records that today's Daily Review has nothing left
-// due, once a day. The caller holds w.rv.mu.
+// due, once a day. While extraction is still working, the Claims it brings
+// may be due, so nothing is recorded yet. The caller holds w.rv.mu.
 func (w *Workspace) noteReviewCleared(ctx context.Context, today review.Day) error {
 	dm, err := projection.DailyMissionsOn(ctx, w.cache.DB(), today)
 	if err != nil || dm.Done[economy.MissionDailyReview] {
 		return err
+	}
+	p, err := w.ExtractionProgress(ctx)
+	if err != nil {
+		return err
+	}
+	if p.Enabled && p.Paused == nil && (p.Running != "" || p.Remaining() > 0) {
+		return nil
 	}
 	plan, _, _, err := w.plan(ctx, today)
 	if err != nil || len(plan) > 0 {

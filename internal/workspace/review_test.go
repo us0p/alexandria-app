@@ -54,6 +54,8 @@ type fakeLLM struct {
 	// fixes counts content corrections; lastFix is the last one asked.
 	fixes   int
 	lastFix string
+	// hold, when set, blocks extraction until it is closed.
+	hold chan struct{}
 }
 
 var (
@@ -63,6 +65,11 @@ var (
 
 func (f *fakeLLM) Generate(_ context.Context, req llm.Request) (llm.Response, error) {
 	f.mu.Lock()
+	if hold := f.hold; hold != nil && req.System == claims.SystemPrompt {
+		f.mu.Unlock()
+		<-hold
+		f.mu.Lock()
+	}
 	defer f.mu.Unlock()
 	switch req.System {
 	case claims.SystemPrompt:

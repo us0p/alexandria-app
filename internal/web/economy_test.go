@@ -30,7 +30,7 @@ func TestDashboardShowsTheDailyMissions(t *testing.T) {
 	mustContain(t, body, "Daily Missions", "Concluir a Daily Review", "Adicionar conhecimento", "✓</span> Feita", "○</span> A fazer",
 		"+10 de 40 Coins hoje", "Complete todas para ganhar +10 de bônus.", `data-countup="0"`, "Começar a Daily Review",
 		`href="/achievements"`, `href="/shop"`)
-	mustNotContain(t, body, `action="/missions/swap"`, "c-banner")
+	mustNotContain(t, body, `action="/missions/swap"`, "c-banner", "Você pode trocar")
 	// Nothing to swap to.
 	mustContain(t, post(t, srv, "/missions/swap", url.Values{"mission": {"add_knowledge"}}).Body.String(), "Esta missão não pode ser trocada.")
 
@@ -112,4 +112,26 @@ func TestEconomyWithoutALibrary(t *testing.T) {
 		srv.ServeHTTP(rec, req)
 		mustContain(t, rec.Body.String(), want)
 	}
+}
+
+func TestSwapAMissionFromTheDashboard(t *testing.T) {
+	srv, ws := seenServer(t, 10) // level 1 is playable: three missions are eligible
+	body := do(t, srv, http.MethodGet, "/").Body.String()
+	mustContain(t, body, "Você pode trocar uma missão por dia.", `action="/missions/swap"`)
+	m, err := ws.DailyMissions(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var from string
+	for _, x := range m.Missions {
+		if x.CanSwap {
+			from = string(x.ID)
+		}
+	}
+	rec := post(t, srv, "/missions/swap", url.Values{"mission": {from}})
+	if got := rec.Header().Get("HX-Push-Url"); got != "/" {
+		t.Errorf("push url = %q", got)
+	}
+	mustContain(t, rec.Body.String(), "A troca de hoje já foi usada.")
+	mustNotContain(t, rec.Body.String(), `action="/missions/swap"`, `value="`+from+`"`)
 }

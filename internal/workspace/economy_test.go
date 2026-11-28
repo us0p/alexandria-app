@@ -118,7 +118,7 @@ func TestSwapAMissionOnceADay(t *testing.T) {
 	// Only "add knowledge" is eligible besides the Daily Review: nothing
 	// to swap to.
 	m := e.missions()
-	if len(m.Missions) != 2 || m.Missions[1].CanSwap {
+	if len(m.Missions) != 2 || m.Missions[1].CanSwap || m.CanSwap() {
 		t.Fatalf("missions = %+v", m)
 	}
 	if _, err := e.w.SwapMission(t.Context(), m.Missions[1].ID); !errors.Is(err, workspace.ErrCannotSwap) {
@@ -294,5 +294,27 @@ func TestAchievementsListEveryOneWithProgress(t *testing.T) {
 	levels, err := e.w.TopicLevels(t.Context())
 	if err != nil || levels["t"].Level != 1 || levels["t"].Claims != 3 {
 		t.Errorf("topic levels = %+v %v", levels, err)
+	}
+}
+
+func TestTheDailyReviewMissionWaitsForExtraction(t *testing.T) {
+	e := newReviewEnv(t, 10, nil)
+	block := make(chan struct{})
+	e.llm.mu.Lock()
+	e.llm.hold = block
+	e.llm.mu.Unlock()
+	writeNote(t, e.root, "a.md", "---\ntags: [t]\n---\n# A\n\nO fato 1 da nota a.md é verdadeiro.\n")
+	if err := e.w.ApplyScan(t.Context(), scan(t, e.root, library.Snapshot{})); err != nil {
+		t.Fatal(err)
+	}
+	// Nothing is due yet, but extraction is running: not done.
+	if m := e.missions(); m.Missions[0].Done {
+		t.Fatalf("done while extracting: %+v", m)
+	}
+	close(block)
+	waitFor(t, "extraction", allDone(t, e.w))
+	e.answerAll(e.start(), allCorrect)
+	if m := e.missions(); !m.Missions[0].Done {
+		t.Errorf("after the Daily Review: %+v", m)
 	}
 }
