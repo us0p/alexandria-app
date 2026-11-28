@@ -29,7 +29,8 @@ type ReviewConfig struct {
 	// Location decides the day boundary (local midnight); nil is
 	// time.Local.
 	Location *time.Location
-	// Freezer protects missed days in the Streak (M9); nil protects none.
+	// Freezer protects missed days in the Streak; nil uses the Streak
+	// Freezes the log says were consumed (projection.Economy).
 	Freezer progress.Freezer
 }
 
@@ -52,9 +53,6 @@ func newReviewer(cfg Config) *reviewer {
 	}
 	if r.cfg.Location == nil {
 		r.cfg.Location = time.Local
-	}
-	if r.cfg.Freezer == nil {
-		r.cfg.Freezer = progress.NoFreeze{}
 	}
 	return r
 }
@@ -106,8 +104,10 @@ type ReviewToday struct {
 	XPToday int
 	XPTotal int
 	// Coins is the Coin balance.
-	Coins    int
-	Streak   progress.Streak
+	Coins  int
+	Streak progress.Streak
+	// Freezes counts the Streak Freezes held.
+	Freezes  int
 	InReview int
 	Mature   int
 }
@@ -213,7 +213,7 @@ func (w *Workspace) ReviewToday(ctx context.Context) (ReviewToday, error) {
 	if t.Coins, err = projection.CoinBalance(ctx, db); err != nil {
 		return t, err
 	}
-	t.Streak, err = w.streak(ctx, today, len(plan) > 0)
+	t.Streak, t.Freezes, err = w.streak(ctx, today, len(plan) > 0)
 	return t, err
 }
 
@@ -248,14 +248,23 @@ func (f *dayFacts) AnythingDue(d review.Day) bool {
 	return review.AnythingDue(d, f.w.rv.cfg.Location, f.histories)
 }
 
-func (w *Workspace) streak(ctx context.Context, today review.Day, dueToday bool) (progress.Streak, error) {
+// streak returns the Streak and the Streak Freezes held.
+func (w *Workspace) streak(ctx context.Context, today review.Day, dueToday bool) (progress.Streak, int, error) {
 	completed, first, err := projection.CompletedDays(ctx, w.cache.DB())
 	if err != nil {
-		return progress.Streak{}, err
+		return progress.Streak{}, 0, err
 	}
 	facts := &dayFacts{ctx: ctx, w: w, today: today, dueToday: dueToday, completed: completed}
-	s := progress.ComputeStreak(today, first, facts, w.rv.cfg.Freezer)
-	return s, facts.err
+	freezer, held := w.rv.cfg.Freezer, 0
+	if freezer == nil {
+		set, n, err := w.freezes(ctx, today, facts)
+		if err != nil {
+			return progress.Streak{}, 0, err
+		}
+		freezer, held = set, n
+	}
+	s := progress.ComputeStreak(today, first, facts, freezer)
+	return s, held, facts.err
 }
 
 // ReviewBlock is a block with the Questions and Claims of its items.
@@ -419,6 +428,11 @@ func (w *Workspace) Answer(ctx context.Context, blockID string, pos int, text st
 	if rb.Answered()+1 == len(rb.Items) {
 		if _, err := record(ctx, w, review.BlockCompletedKind, review.BlockCompleted{BlockID: blockID, Day: string(rb.Day), XP: progress.XPPerBlock}); err != nil {
 			return Correction{}, err
+		}
+		if rb.Day == w.rv.today() {
+			if err := w.noteReviewCleared(ctx, rb.Day); err != nil {
+				return Correction{}, err
+			}
 		}
 	}
 	return w.Correction(ctx, e.ID)
