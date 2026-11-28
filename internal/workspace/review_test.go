@@ -15,6 +15,7 @@ import (
 	"github.com/us0p/alexandria-app/internal/claims"
 	"github.com/us0p/alexandria-app/internal/library"
 	"github.com/us0p/alexandria-app/internal/llm"
+	"github.com/us0p/alexandria-app/internal/noteedit"
 	"github.com/us0p/alexandria-app/internal/questions"
 	"github.com/us0p/alexandria-app/internal/review"
 	"github.com/us0p/alexandria-app/internal/workspace"
@@ -50,6 +51,9 @@ type fakeLLM struct {
 	// fixed makes generation repeat the same Question for a Claim.
 	fixed    bool
 	lastUser string
+	// fixes counts content corrections; lastFix is the last one asked.
+	fixes   int
+	lastFix string
 }
 
 var (
@@ -89,6 +93,13 @@ func (f *fakeLLM) Generate(_ context.Context, req llm.Request) (llm.Response, er
 		}
 		data, _ := json.Marshal(map[string]any{"questions": items})
 		return llm.Response{Text: string(data), Model: "gen", Usage: llm.Usage{Total: 100}}, nil
+	case noteedit.CorrectionPrompt:
+		if f.fail != nil {
+			return llm.Response{}, f.fail
+		}
+		f.fixes++
+		f.lastFix = req.User
+		return llm.Response{Text: `{"changed": true, "lines": ["O fato corrigido."], "reason": "Estava errado."}`, Usage: llm.Usage{Total: 30}}, nil
 	case review.CorrectionPrompt:
 		f.corrections++
 		answer := ""
@@ -148,6 +159,7 @@ func newReviewEnv(t *testing.T, perDay int, notes map[string]int) *reviewEnv {
 		NewClaimsPerDay: func() int { return perDay },
 		Location:        time.UTC,
 	}
+	e.cfg.NoteEdits = workspace.NoteEditConfig{NewProvider: func(context.Context) (llm.Provider, error) { return e.llm, nil }}
 	e.w = openWith(t, e.root, e.cfg)
 	if len(notes) > 0 {
 		if err := e.w.ApplyScan(t.Context(), scan(t, e.root, library.Snapshot{})); err != nil {
@@ -353,6 +365,64 @@ func TestDisputeRecomputesTheSchedule(t *testing.T) {
 	}
 	if _, err := e.w.Dispute(t.Context(), "nope"); !errors.Is(err, workspace.ErrUnknownBlock) {
 		t.Errorf("unknown answer: %v", err)
+	}
+}
+
+func TestReportNoteErrorProposesACorrectionForTheClaim(t *testing.T) {
+	e := newReviewEnv(t, 1, map[string]int{"a.md": 1})
+	b := e.start()
+	wrong := e.answerAll(b, func(int) string { return "errado" })[0]
+
+	c, edit, err := e.w.ReportNoteError(t.Context(), wrong.Answer.ID, "  o fato é falso  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Answer.ID != wrong.Answer.ID || c.Answer.Disputed {
+		t.Errorf("the answer changed: %+v", c.Answer)
+	}
+	if edit.Kind != noteedit.KindCorrection || edit.ClaimID != wrong.Claim.ID || edit.Path != "a.md" || edit.Comment != "o fato é falso" {
+		t.Errorf("edit = %+v", edit)
+	}
+	if !strings.Contains(e.llm.lastFix, "o fato é falso") || !strings.Contains(e.llm.lastFix, wrong.Claim.Quote) {
+		t.Errorf("the correction did not get the comment and the passage:\n%s", e.llm.lastFix)
+	}
+	pending, err := e.w.PendingEdits(t.Context())
+	if err != nil || len(pending) != 1 || pending[0].ID != edit.ID {
+		t.Fatalf("Change Review = %+v, %v", pending, err)
+	}
+
+	// Reporting again replaces the pending correction; it never doubles.
+	if _, _, err := e.w.ReportNoteError(t.Context(), wrong.Answer.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if n, _, _ := e.w.EditCounts(t.Context()); n != 1 {
+		t.Errorf("pending corrections = %d, want 1", n)
+	}
+
+	// A failed proposal still returns the Correction to show again.
+	e.llm.mu.Lock()
+	e.llm.fail = &llm.Error{Kind: llm.KindQuota, Message: "devagar"}
+	e.llm.mu.Unlock()
+	c, _, err = e.w.ReportNoteError(t.Context(), wrong.Answer.ID, "")
+	if llm.KindOf(err) != llm.KindQuota || c.Answer.ID != wrong.Answer.ID {
+		t.Errorf("failed proposal = %+v, %v", c.Answer, err)
+	}
+	if _, _, err := e.w.ReportNoteError(t.Context(), "nope", ""); !errors.Is(err, workspace.ErrUnknownBlock) {
+		t.Errorf("unknown answer: %v", err)
+	}
+}
+
+func TestReportNoteErrorWithCorrectionsOff(t *testing.T) {
+	e := newReviewEnv(t, 1, map[string]int{"a.md": 1})
+	wrong := e.answerAll(e.start(), func(int) string { return "errado" })[0]
+	cfg := e.cfg
+	cfg.NoteEdits = workspace.NoteEditConfig{}
+	if err := e.w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	off := openWith(t, e.root, cfg)
+	if _, _, err := off.ReportNoteError(t.Context(), wrong.Answer.ID, ""); !errors.Is(err, workspace.ErrCorrectionOff) {
+		t.Errorf("corrections off: %v", err)
 	}
 }
 

@@ -259,3 +259,15 @@
   font-family: var(--font-read);
   white-space: pre-wrap;
 }
+
+/* "A nota está errada" on a Correction: proposes a Note Edit */
+.c-correction__report summary {
+  cursor: pointer;
+  color: var(--accent-orange-text);
+  font-size: 13px;
+}
+
+.c-correction__report-form {
+  margin-top: var(--space-2);
+  gap: var(--space-2);
+}

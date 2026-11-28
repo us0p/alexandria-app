@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/us0p/alexandria-app/internal/library"
+	"github.com/us0p/alexandria-app/internal/noteedit"
 	"github.com/us0p/alexandria-app/internal/questions"
 	"github.com/us0p/alexandria-app/internal/review"
 	"github.com/us0p/alexandria-app/internal/workspace"
@@ -28,11 +29,19 @@ type ReviewWorkspace interface {
 	RateQuestions(ctx context.Context, blockID string, ratings []questions.Feedback) (int, error)
 }
 
+// NoteErrorReporter turns "A nota está errada" on a Correction into a
+// proposed Note Edit for the answer's Claim. *workspace.Workspace satisfies
+// it; without it the Correction screen does not offer the action.
+type NoteErrorReporter interface {
+	ReportNoteError(ctx context.Context, answerID, comment string) (workspace.Correction, noteedit.Edit, error)
+}
+
 func (s *Server) registerReview() {
 	s.mux.HandleFunc("GET /review", s.handleReview)
 	s.mux.HandleFunc("POST /review/start", s.handleStartBlock)
 	s.mux.HandleFunc("POST /review/answer", s.handleAnswer)
 	s.mux.HandleFunc("POST /review/dispute", s.handleDispute)
+	s.mux.HandleFunc("POST /review/note-error", s.handleNoteError)
 	s.mux.HandleFunc("GET /review/blocks/{id}/done", s.handleBlockDone)
 	s.mux.HandleFunc("GET /review/blocks/{id}/feedback", s.handleFeedbackForm)
 	s.mux.HandleFunc("POST /review/blocks/{id}/feedback", s.handleFeedback)
@@ -41,6 +50,11 @@ func (s *Server) registerReview() {
 func (s *Server) reviewWorkspace() ReviewWorkspace {
 	rw, _ := s.currentWorkspace().(ReviewWorkspace)
 	return rw
+}
+
+func (s *Server) noteErrorReporter() NoteErrorReporter {
+	r, _ := s.currentWorkspace().(NoteErrorReporter)
+	return r
 }
 
 // dashboardReview is the Daily Review on the "Hoje" dashboard.
@@ -102,6 +116,10 @@ type correctionView struct {
 	Disputed    bool
 	CanDispute  bool
 	Voided      bool
+	// CanReportNote offers "A nota está errada"; NoteReported says a
+	// correction of the Note was just proposed.
+	CanReportNote bool
+	NoteReported  bool
 	// NextHref continues the session: the next Question or, after the
 	// last one, the block's end.
 	NextHref  string
@@ -156,6 +174,9 @@ func sourceHref(path string, start, end int) string {
 }
 
 func (s *Server) showReview(w http.ResponseWriter, r *http.Request, v *reviewView) {
+	if c := v.Correction; c != nil {
+		c.CanReportNote = !c.NoteReported && s.noteErrorReporter() != nil
+	}
 	s.show(w, r, appView{Open: true, Screen: "review", Focus: true, Review: v})
 }
 
@@ -294,6 +315,34 @@ func (s *Server) handleDispute(w http.ResponseWriter, r *http.Request) {
 	}
 	v := correctionScreen(c)
 	v.Notice = infoNotice("Correção contestada: a resposta conta como correta e a pergunta fica marcada como suspeita.")
+	s.showReview(w, r, v)
+}
+
+// handleNoteError proposes a correction of the Note behind an answer ("A
+// nota está errada"), for the next Change Review, and shows the same
+// Correction again.
+func (s *Server) handleNoteError(w http.ResponseWriter, r *http.Request) {
+	rw, rep := s.reviewWorkspace(), s.noteErrorReporter()
+	if rw == nil || rep == nil {
+		s.reviewUnavailable(w, r)
+		return
+	}
+	answerID := r.PostFormValue("answer")
+	c, _, err := rep.ReportNoteError(r.Context(), answerID, r.PostFormValue("comment"))
+	if err != nil && c.Answer.ID == "" {
+		if !errors.Is(err, workspace.ErrUnknownBlock) {
+			s.log.Error("report note error", "answer", answerID, "err", err)
+		}
+		s.showReview(w, r, s.summary(r.Context(), rw, errorNotice("Esta resposta não foi encontrada.")))
+		return
+	}
+	v := correctionScreen(c)
+	v.Notice = flagNotice(err)
+	if err == nil {
+		v.Correction.NoteReported = true
+	} else if v.Notice.Level == "error" {
+		s.log.Warn("propose correction from the daily review", "answer", answerID, "err", err)
+	}
 	s.showReview(w, r, v)
 }
 

@@ -17,6 +17,7 @@ import (
 	"github.com/us0p/alexandria-app/internal/claims"
 	"github.com/us0p/alexandria-app/internal/library"
 	"github.com/us0p/alexandria-app/internal/llm"
+	"github.com/us0p/alexandria-app/internal/noteedit"
 	"github.com/us0p/alexandria-app/internal/questions"
 	"github.com/us0p/alexandria-app/internal/review"
 	"github.com/us0p/alexandria-app/internal/workspace"
@@ -60,6 +61,8 @@ func reviewLLM(_ context.Context, req llm.Request) (llm.Response, error) {
 			}
 		}
 		data = []byte(fmt.Sprintf(`{"verdict":%q,"explanation":"Faltou o caso base."}`, v))
+	case noteedit.CorrectionPrompt:
+		data = []byte(`{"changed": true, "lines": ["A recursão tem a propriedade corrigida."], "reason": "A propriedade estava errada."}`)
 	}
 	return llm.Response{Text: string(data), Usage: llm.Usage{Total: 10}}, nil
 }
@@ -86,6 +89,7 @@ func reviewServer(t *testing.T, lines int) (*Server, *workspace.Workspace) {
 			NewCorrector: func(context.Context) (review.Corrector, error) { return review.Corrector{LLM: p}, nil },
 			Location:     time.UTC,
 		},
+		NoteEdits: workspace.NoteEditConfig{NewProvider: func(context.Context) (llm.Provider, error) { return p, nil }},
 	}
 	var ws *workspace.Workspace
 	srv := newServerWith(t, Options{Workspaces: func(ctx context.Context, root string) (Workspace, error) {
@@ -215,4 +219,46 @@ func TestReaderShowsTheClaimsLines(t *testing.T) {
 	srv, _ := reviewServer(t, 2)
 	body := do(t, srv, http.MethodGet, "/notes?path=recursion.md&lines=4-4").Body.String()
 	mustContain(t, body, "c-excerpt", "Linhas 4 da nota", "A recursão tem a propriedade 2.")
+}
+
+func TestNoteErrorFromACorrectionLandsInChangeReview(t *testing.T) {
+	srv, ws := reviewServer(t, 2)
+	post(t, srv, "/review/start", nil)
+	b, ok, err := ws.OpenBlock(t.Context())
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	body := post(t, srv, "/review/answer", url.Values{"block": {b.ID}, "position": {"0"}, "answer": {"não lembro"}}).Body.String()
+	mustContain(t, body, "o-app--focus", "Contestar correção", "A nota está errada", `action="/review/note-error"`, "Propor correção da nota")
+	// Focus mode keeps the top bar, and with it the Revisão count, away.
+	mustNotContain(t, body, "c-topbar", `id="edit-badge"`)
+
+	c, err := ws.Block(t.Context(), b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answerID := c.Answers[0].ID
+	body = post(t, srv, "/review/note-error", url.Values{"answer": {answerID}, "comment": {"a propriedade é outra"}}).Body.String()
+	mustContain(t, body, "o-app--focus", "c-correction--wrong", "Correção proposta", "Correção da nota proposta", "Contestar correção")
+	mustNotContain(t, body, "A nota está errada</summary>", "c-topbar", `id="edit-badge"`)
+	if a, _ := ws.Correction(t.Context(), answerID); a.Answer.Disputed {
+		t.Error("reporting the Note disputed the Correction")
+	}
+
+	// The proposal waits in the Change Review, counted in the top bar of
+	// every other screen.
+	body = do(t, srv, http.MethodGet, "/edits").Body.String()
+	mustContain(t, body, "Revisão de mudanças", "recursion.md", "Correção", "A propriedade estava errada.",
+		"Seu comentário: a propriedade é outra", "A recursão tem a propriedade corrigida.",
+		`id="edit-badge"`, `title="Edições esperando revisão">1`)
+	body = do(t, srv, http.MethodGet, "/").Body.String()
+	mustContain(t, body, "c-topbar", "Daily Review", `href="/edits"`, `title="Edições esperando revisão">1`)
+
+	// The note itself is untouched until the user approves.
+	if got := do(t, srv, http.MethodGet, "/notes?path=recursion.md").Body.String(); strings.Contains(got, "corrigida") {
+		t.Error("the Note changed before approval")
+	}
+
+	body = post(t, srv, "/review/note-error", url.Values{"answer": {"nope"}}).Body.String()
+	mustContain(t, body, "Esta resposta não foi encontrada.")
 }

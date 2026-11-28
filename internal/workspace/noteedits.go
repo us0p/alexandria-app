@@ -182,10 +182,27 @@ func (w *Workspace) FlagClaim(ctx context.Context, claimID, comment string) (not
 	return w.ProposeCorrection(ctx, row.Claim, comment)
 }
 
+// ReportNoteError proposes a correction for the Claim behind an answer in
+// the Daily Review: on the Correction screen the user said the Note itself
+// is wrong ("A nota está errada"), with an optional comment. The correction
+// waits in the Change Review like any other Note Edit. The answer and its
+// Correction stay as they are: overturning the Correction is a Dispute. The
+// Correction is returned even when the proposal fails, so the screen can be
+// shown again.
+func (w *Workspace) ReportNoteError(ctx context.Context, answerID, comment string) (Correction, noteedit.Edit, error) {
+	c, err := w.Correction(ctx, answerID)
+	if err != nil {
+		return c, noteedit.Edit{}, err
+	}
+	e, err := w.FlagClaim(ctx, c.Claim.ID, comment)
+	return c, e, err
+}
+
 // ProposeCorrection asks the LLM for the minimal change that corrects the
 // passage of c and records it as a pending Note Edit for the next Change
 // Review. It is the entry point for both triggers: a Claim flagged on the
-// Claims screen and a Dispute in the Daily Review. A pending correction of
+// Claims screen and a Note reported wrong from a Correction in the Daily
+// Review (ReportNoteError). A pending correction of
 // the same Claim is replaced.
 func (w *Workspace) ProposeCorrection(ctx context.Context, c claims.Claim, comment string) (noteedit.Edit, error) {
 	if w.edits.NewProvider == nil {
@@ -211,9 +228,15 @@ func (w *Workspace) ProposeCorrection(ctx context.Context, c claims.Claim, comme
 	}
 	var replaced []string
 	for _, o := range open {
-		if o.Kind == noteedit.KindCorrection && o.ClaimID == c.ID {
-			replaced = append(replaced, o.ID)
+		if o.Kind != noteedit.KindCorrection || o.ClaimID != c.ID {
+			continue
 		}
+		if o.ID == e.ID {
+			// The very same edit is already pending: replacing it with
+			// itself would dismiss it.
+			return e, nil
+		}
+		replaced = append(replaced, o.ID)
 	}
 	return e, w.propose(ctx, []noteedit.Edit{e}, replaced)
 }

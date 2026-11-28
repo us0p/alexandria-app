@@ -85,8 +85,8 @@ var echoedNumber = regexp.MustCompile(`^\s*\d+\| ?`)
 // the Claim's lines (StartLine to EndLine of the body); the rest of the file
 // is kept byte for byte.
 //
-// The Claims screen calls it when the user flags a Claim; a Dispute in the
-// Daily Review will call it too.
+// It runs when the user flags a Claim on the Claims screen and when, on a
+// Daily Review Correction, the user says the Note is wrong.
 func (c Corrector) ProposeCorrection(ctx context.Context, claim claims.Claim, src []byte, userComment string, at time.Time) (Edit, llm.Usage, error) {
 	if Hash(src) != claim.NoteHash {
 		return Edit{}, llm.Usage{}, ErrNoteChanged

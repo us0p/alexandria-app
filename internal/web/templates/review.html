@@ -89,7 +89,23 @@
       <button class="c-button c-button--ghost" type="submit">Contestar correção</button>
     </form>
     {{end}}
+    {{if .NoteReported}}<span class="c-chip c-chip--small c-chip--info">Correção da nota proposta</span>{{end}}
   </div>
+  {{if .CanReportNote}}<details class="c-correction__report">
+    <summary>A nota está errada</summary>
+    <form class="o-stack c-correction__report-form" method="post" action="/review/note-error" hx-disabled-elt="find button">
+      <input type="hidden" name="answer" value="{{.AnswerID}}">
+      <label class="c-field">
+        <span class="c-field__label">O que está errado na nota? (opcional)</span>
+        <textarea class="c-field__input" name="comment" rows="2"></textarea>
+      </label>
+      <div class="o-cluster">
+        <button class="c-button c-button--ghost" type="submit">Propor correção da nota</button>
+        <span class="htmx-indicator c-focus__busy">Propondo a correção…</span>
+      </div>
+      <p class="c-field__hint">O app propõe a menor mudança nas linhas desta Claim. Nada é escrito antes de você aprovar na Revisão de mudanças.</p>
+    </form>
+  </details>{{end}}
 </article>{{end}}
 
 {{define "reviewDone"}}<section class="c-done o-stack">
