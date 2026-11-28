@@ -207,6 +207,13 @@ func TestExtractKeepsGroundedClaimsAndCountsDropsByReason(t *testing.T) {
 		t.Errorf("event = %+v", ev)
 	}
 
+	if !slices.Equal(ev.ClaimIDs, []string{res.Claims[0].ID, res.Claims[1].ID, res.Claims[2].ID}) {
+		t.Errorf("event claim ids = %v", ev.ClaimIDs)
+	}
+	if empty := (claims.Result{}).Event(shortNote()); empty.ClaimIDs == nil {
+		t.Error("an extraction with no Claim records nil ids, which reads as a record from before ClaimIDs")
+	}
+
 	again := extract(t, shortNote(), stmt{"Recursion is when a function calls itself.", 3, 3})
 	if again.Claims[0].ID != res.Claims[0].ID {
 		t.Error("the same Claim of the same Note version got another id")

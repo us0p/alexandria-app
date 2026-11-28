@@ -59,9 +59,13 @@ func (r *Result) drop(reason string) {
 
 // Event returns the claim.note_extracted payload of r for note n.
 func (r Result) Event(n library.Note) NoteExtracted {
+	ids := make([]string, 0, len(r.Claims))
+	for _, c := range r.Claims {
+		ids = append(ids, c.ID)
+	}
 	return NoteExtracted{
 		NotePath: n.Path, NoteID: n.ID, NoteHash: n.Hash,
-		Claims: len(r.Claims), Dropped: r.Dropped, Drops: r.Drops,
+		Claims: len(r.Claims), Dropped: r.Dropped, Drops: r.Drops, ClaimIDs: ids,
 		PromptVersion: PromptVersion, Model: r.Model, Usage: r.Usage,
 	}
 }

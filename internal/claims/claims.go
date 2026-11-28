@@ -59,6 +59,12 @@ const (
 	ReasonNoteRemoved = "note-removed"
 )
 
+// SupersededDuplicate says why a Claim never became active: two devices
+// extracted the same Note version before their logs synced, and the other
+// extraction sorts first in event order (eventlog.Compare), so its Claims
+// are the ones kept.
+const SupersededDuplicate = "duplicate-extraction"
+
 // NoteExtracted records that one Note version went through extraction, so
 // it is not extracted again, even when it yielded no Claim.
 type NoteExtracted struct {
@@ -67,12 +73,17 @@ type NoteExtracted struct {
 	NoteHash string `json:"noteHash"`
 	// Claims counts the Claims kept; Dropped counts the statements that
 	// failed the grounding check, and Drops breaks it down by reason.
-	Claims        int            `json:"claims"`
-	Dropped       int            `json:"dropped"`
-	Drops         map[string]int `json:"drops,omitempty"`
-	PromptVersion int            `json:"promptVersion"`
-	Model         string         `json:"model,omitempty"`
-	Usage         llm.Usage      `json:"usage"`
+	Claims  int            `json:"claims"`
+	Dropped int            `json:"dropped"`
+	Drops   map[string]int `json:"drops,omitempty"`
+	// ClaimIDs lists the Claims this extraction kept. When two devices
+	// extract the same version, the projection keeps these and supersedes
+	// the other Claims of the version. It is nil in records written before
+	// the field existed.
+	ClaimIDs      []string  `json:"claimIds"`
+	PromptVersion int       `json:"promptVersion"`
+	Model         string    `json:"model,omitempty"`
+	Usage         llm.Usage `json:"usage"`
 }
 
 // The claim events.
