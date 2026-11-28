@@ -9,3 +9,6 @@ coverage.*
 
 # App data written into fixture Libraries during manual testing
 testdata/**/.alexandria/
+
+# Embedding model and ONNX Runtime fetched by `make embed-model`; never committed
+/.models/
