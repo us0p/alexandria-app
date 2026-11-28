@@ -37,6 +37,9 @@ type Options struct {
 	// Settings backs the "Configurações" screen; without it the screen
 	// says it is unavailable.
 	Settings SettingsBackend
+	// Model downloads the similarity model from "Configurações"; without
+	// it that section says it is unavailable.
+	Model SimilarityModel
 }
 
 // Server is the http.Handler behind the desktop window.
@@ -50,6 +53,7 @@ type Server struct {
 	onOpen     func(root string)
 	settings   SettingsBackend
 	notes      noteRenderer
+	model      SimilarityModel
 
 	mu      sync.Mutex
 	theme   Theme
@@ -108,6 +112,7 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 		onOpen:     opts.OnOpen,
 		settings:   opts.Settings,
 		notes:      newNoteRenderer(),
+		model:      opts.Model,
 		theme:      ThemeDark,
 	}
 	s.mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
@@ -130,6 +135,7 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 	s.mux.HandleFunc("POST /settings/models", s.handleModels)
 	s.registerReview()
 	s.registerNoteEdits()
+	s.registerContinuity()
 	return s, nil
 }
 
@@ -156,8 +162,12 @@ type appView struct {
 	Edits *editsView
 	// Badge counts the pending Change Review items and Edit Conflicts; it
 	// is left out in focus mode.
-	Badge  *editBadge
-	status int
+	Badge *editBadge
+	// Continuity is the Continuidade or Aposentadas screen; MatchBadge
+	// counts the recognized Claims waiting for the user.
+	Continuity *continuityView
+	MatchBadge int
+	status     int
 }
 
 // pageFunc builds the view of a screen from its query string.
@@ -191,6 +201,7 @@ func (s *Server) chrome(ctx context.Context, v *appView) {
 	v.Theme = s.currentTheme()
 	if !v.Focus {
 		v.Badge = s.editBadge(ctx)
+		v.MatchBadge = s.matchBadge(ctx)
 	}
 }
 
@@ -214,6 +225,10 @@ func (s *Server) pageFor(u *url.URL) appView {
 		return s.conflictsPage(u.Query())
 	case "/history":
 		return s.historyPage(u.Query())
+	case "/continuity":
+		return s.continuityPage(u.Query())
+	case "/retired":
+		return s.retiredPage(u.Query())
 	default:
 		return s.todayPage(u.Query())
 	}

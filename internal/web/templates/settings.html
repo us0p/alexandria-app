@@ -71,6 +71,7 @@
     <div id="settings-test" aria-live="polite"></div>
   </form>
   {{end}}
+  {{template "similarityModel" .Similarity}}
 </main>{{end}}
 
 {{define "settingsTest"}}<div id="settings-test" aria-live="polite">{{template "notice" .}}</div>{{end}}
