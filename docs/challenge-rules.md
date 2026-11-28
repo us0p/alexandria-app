@@ -58,3 +58,13 @@ Level 2 has 15 Questions and base XP 60. With 14 right and the 10th wrong, answe
 Recommended rule: **pay partial XP only while the level has never been completed for that Topic** (`PartialXPUntilCompleted`). A learner still working towards the first clear gets credit for progress. After that, timeouts follow the same rule as replays: XP has to be earned by doing better. A softer alternative would be to count only correct answers in partial XP, but that still pays for every replay.
 
 The code follows the product owner's rule by default: `PartialXP = PartialXPEveryRun`. Switching to the recommendation means changing that one constant. `Progress.ApplyWith` accepts either policy, and both are tested.
+
+## Sessions (how the app runs the rules)
+
+`internal/workspace/challenge.go` drives a run; the rules above stay in `internal/challenge`.
+
+- **Seen** means the Claim has at least one answer in the Daily Review. The draw is over a Topic's seen Claims, so a level is blocked until enough Claims are seen.
+- **Preparation** happens before the clock starts. Each drawn Claim gets one auto-checked Question at the tier of its Knowledge Level. A usable Question already in the pool comes first. Missing Questions are made in one batch, in a format that rotates over the run (multiple choice, cloze, true/false). Cloze and true statements are derived without the LLM, so a failing LLM still leaves a playable run. `challenge.started` is recorded only when every Question is ready.
+- **Timing** is the server's. `challenge.started` carries the start time. Each answer is timed against it, and that duration is recorded in `challenge.answered`. The countdown in the page is for display only. When it reaches zero, it asks the server for the run.
+- **Ending.** A run past its budget ends as a timeout when it is next looked at. So does a run the user leaves ("Sair") and a run left open when the app closed. These end as an abandoned timeout, never as a completion.
+- **Events:** `challenge.started`, `challenge.answered`, `challenge.finished` (Outcome and Reward), `challenge.impecavel_met` (for the Achievements in M9) and `coins.earned`. A wrong answer raises a `review.recheck_flagged` with source `challenge`; a Challenge never records a Daily Review answer, so FSRS schedules do not change.
