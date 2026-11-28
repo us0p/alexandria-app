@@ -127,6 +127,7 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 	s.mux.HandleFunc("POST /settings", s.handleSaveSettings)
 	s.mux.HandleFunc("POST /settings/test", s.handleTestSettings)
 	s.mux.HandleFunc("POST /settings/models", s.handleModels)
+	s.registerReview()
 	return s, nil
 }
 
@@ -144,7 +145,11 @@ type appView struct {
 	Today    *todayView
 	Browse   *browseView
 	Settings *settingsView
-	status   int
+	// Review is a Daily Review screen, shown in full-screen focus mode
+	// (Focus hides the top bar).
+	Review *reviewView
+	Focus  bool
+	status int
 }
 
 // pageFunc builds the view of a screen from its query string.

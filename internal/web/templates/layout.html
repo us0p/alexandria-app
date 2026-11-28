@@ -12,8 +12,9 @@
 </body>
 </html>{{end}}
 
-{{define "app"}}<div id="app" class="o-app" data-theme="{{.Theme}}"
+{{define "app"}}<div id="app" class="o-app{{if .Focus}} o-app--focus{{end}}" data-theme="{{.Theme}}"
      hx-boost="true" hx-target="#app" hx-swap="outerHTML">
+  {{if .Review}}{{template "review" .Review}}{{else}}
   <header class="c-topbar">
     <span class="c-topbar__brand">Alexandria</span>
     <nav class="c-topbar__nav" aria-label="Principal">
@@ -30,6 +31,7 @@
   {{if .Today}}{{template "today" .Today}}{{end}}
   {{if .Browse}}{{template "browser" .Browse}}{{end}}
   {{if .Settings}}{{template "settings" .Settings}}{{end}}
+  {{end}}
 </div>{{end}}
 
 {{define "notice"}}{{if .}}<p class="c-notice c-notice--{{.Level}}" role="{{if eq .Level "error"}}alert{{else}}status{{end}}">

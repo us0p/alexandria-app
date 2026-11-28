@@ -41,6 +41,8 @@ type readerView struct {
 	Claims     *claimsView
 	NoteHref   string
 	ClaimsHref string
+	// Excerpt is the passage a Correction pointed at, when asked for.
+	Excerpt *excerptView
 }
 
 type typedLinkView struct {
@@ -110,6 +112,7 @@ func (s *Server) notesPage(q url.Values) appView {
 		if b.Reader != nil {
 			b.Reader.NoteHref = notesHref(b.Topic, p)
 			b.Reader.ClaimsHref = claimsHref(b.Topic, p)
+			b.Reader.Excerpt = excerpt(b.Reader.Note, q.Get("lines"))
 			if q.Get("view") == "claims" {
 				b.Reader.View = "claims"
 				b.Reader.Claims, _ = s.claimsFor(context.Background(), p)
