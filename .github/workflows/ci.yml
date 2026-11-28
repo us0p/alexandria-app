@@ -17,9 +17,9 @@ jobs:
     name: Quality gates
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7.0.0
         with:
           go-version-file: go.mod
 
@@ -27,7 +27,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
 
       - name: Cache pinned tools
-        uses: actions/cache@v4
+        uses: actions/cache@v6.1.0
         with:
           path: bin
           key: tools-${{ runner.os }}-${{ hashFiles('Makefile', 'go.mod') }}
@@ -40,9 +40,9 @@ jobs:
     needs: check
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7.0.0
         with:
           go-version-file: go.mod
 
