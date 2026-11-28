@@ -89,7 +89,7 @@ func (c *continuityWorkspace) ReloadModel() {
 func proposal(newID, oldPath, newPath, oldText, newText string, gone bool) projection.MatchProposal {
 	return projection.MatchProposal{
 		New: claims.Claim{ID: newID, NotePath: newPath, Text: newText}, Old: claims.Claim{ID: "old-" + newID, NotePath: oldPath, Text: oldText},
-		OldNote: projection.NoteMeta{Title: "Recursion", Gone: gone}, OldRetired: gone, Similarity: 0.7,
+		OldNote: projection.NoteMeta{Title: "Recursion", Gone: gone}, OldRetired: gone, Similarity: 0.85,
 	}
 }
 
@@ -114,7 +114,7 @@ func TestContinuityScreenGroupsProposalsAndResolves(t *testing.T) {
 	body := do(t, srv, http.MethodGet, "/continuity").Body.String()
 	mustContain(t, body, "Continuidade", "Claims reconhecidas", "3 Claims reconhecidas em 2 notas",
 		"2 Claims reconhecidas de <span class=\"c-review-file__path\">recursion.md</span> <span class=\"c-chip c-chip--removed c-chip--small\">apagada</span> em <span class=\"c-review-file__path\">recursion_v2.md</span>. Restaurar?",
-		"Recursion needs a base case.", "A recursive function needs a base case.", "70% parecidas", "Restaurar todas", "É a mesma", "São diferentes")
+		"Recursion needs a base case.", "A recursive function needs a base case.", "85% parecidas", "Restaurar todas", "É a mesma", "São diferentes")
 	if strings.Contains(body, "Sem o modelo de similaridade") {
 		t.Error("the model notice shows with the model ready")
 	}
@@ -129,6 +129,27 @@ func TestContinuityScreenGroupsProposalsAndResolves(t *testing.T) {
 	}
 	body = post(t, srv, "/continuity/resolve", url.Values{"all": {"accept"}}).Body.String()
 	mustContain(t, body, "Nenhuma Claim selecionada.")
+}
+
+func TestContinuityGroupOfTheSameNoteReadsAsAReExtraction(t *testing.T) {
+	ws := &continuityWorkspace{status: workspace.ContinuityStatus{Enabled: true, ModelReady: true}}
+	ws.proposals = []projection.MatchProposal{
+		proposal("n1", "notes/binary.md", "notes/binary.md", "A Byte is a group of 8 bits.", "A Byte (B) is a group of 8 bits.", true),
+		proposal("n2", "notes/binary.md", "notes/binary.md", "A Kilobyte is 1024 Bytes.", "A Kilobyte (KB) is 1024 Bytes.", true),
+		proposal("n3", "notes/bits.md", "notes/binary.md", "A Bit is 0 or 1.", "A Bit (b) is an individual 0 or 1.", false),
+	}
+	body := do(t, continuityServer(t, ws, nil), http.MethodGet, "/continuity").Body.String()
+	mustContain(t, body,
+		`aria-label="notes/binary.md, nova extração"`,
+		`2 Claims da nova extração reconhecidas na mesma nota (<span class="c-review-file__path">notes/binary.md</span>). Restaurar as antigas?`,
+		`1 Claim reconhecida de <span class="c-review-file__path">notes/bits.md</span> em <span class="c-review-file__path">notes/binary.md</span>. Restaurar?`)
+	if strings.Contains(body, `de <span class="c-review-file__path">notes/binary.md</span>`) {
+		t.Error("a re-extraction of the same Note must not read as from one Note into itself")
+	}
+
+	ws.proposals = ws.proposals[:1]
+	body = do(t, continuityServer(t, ws, nil), http.MethodGet, "/continuity").Body.String()
+	mustContain(t, body, `1 Claim da nova extração reconhecida na mesma nota (<span class="c-review-file__path">notes/binary.md</span>).`)
 }
 
 func TestContinuityBadgeAndAcceptAll(t *testing.T) {

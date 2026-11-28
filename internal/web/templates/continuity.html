@@ -32,9 +32,10 @@
   </form>
 </div>
 {{range .Groups}}
-<section class="c-review-file c-match-group" aria-label="{{.OldPath}} em {{.NewPath}}">
+<section class="c-review-file c-match-group" aria-label="{{if .SameNote}}{{.NewPath}}, nova extração{{else}}{{.OldPath}} em {{.NewPath}}{{end}}">
   <header class="c-review-file__header">
-    <p class="c-match-group__title">{{len .Items}} {{plural (len .Items) "Claim reconhecida" "Claims reconhecidas"}} de <span class="c-review-file__path">{{.OldPath}}</span>{{if .OldGone}} <span class="c-chip c-chip--removed c-chip--small">apagada</span>{{end}} em <span class="c-review-file__path">{{.NewPath}}</span>. Restaurar?</p>
+    {{if .SameNote}}<p class="c-match-group__title">{{len .Items}} {{plural (len .Items) "Claim da nova extração reconhecida" "Claims da nova extração reconhecidas"}} na mesma nota (<span class="c-review-file__path">{{.NewPath}}</span>). Restaurar as antigas?</p>
+    {{else}}<p class="c-match-group__title">{{len .Items}} {{plural (len .Items) "Claim reconhecida" "Claims reconhecidas"}} de <span class="c-review-file__path">{{.OldPath}}</span>{{if .OldGone}} <span class="c-chip c-chip--removed c-chip--small">apagada</span>{{end}} em <span class="c-review-file__path">{{.NewPath}}</span>. Restaurar?</p>{{end}}
     <form class="o-cluster" hx-post="/continuity/resolve" hx-disabled-elt="find button">
       <button class="c-button c-button--ghost" type="submit" name="rejectGroup" value="{{.Key}}">Manter como novas</button>
       <button class="c-button c-button--primary" type="submit" name="acceptGroup" value="{{.Key}}">Restaurar estas</button>

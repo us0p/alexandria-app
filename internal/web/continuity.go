@@ -99,7 +99,10 @@ type matchGroup struct {
 	OldPath, NewPath   string
 	OldTitle, NewTitle string
 	OldGone            bool
-	Items              []matchItem
+	// SameNote is true when the new Claims come from a new extraction of
+	// the old Claims' Note (same path).
+	SameNote bool
+	Items    []matchItem
 }
 
 type matchItem struct {
@@ -200,6 +203,7 @@ func groupProposals(ps []projection.MatchProposal) []matchGroup {
 			out = append(out, matchGroup{
 				Key: groupKey(p), OldPath: p.Old.NotePath, NewPath: p.New.NotePath,
 				OldTitle: p.OldNote.Title, NewTitle: p.NewNote.Title, OldGone: p.OldNote.Gone,
+				SameNote: p.Old.NotePath == p.New.NotePath,
 			})
 		}
 		out[i].Items = append(out[i].Items, matchItem{
