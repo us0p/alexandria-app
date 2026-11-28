@@ -110,12 +110,13 @@ func editID(kind Kind, path, from, to string, at time.Time) string {
 }
 
 // Revert builds the Edit that undoes an applied one: the reverse of the
-// change written.
+// change written. Its reason is the undone edit's: the screens show it
+// after the "Desfazer" label of its kind.
 func Revert(a Applied, at time.Time) Edit {
 	p := a.Patch.Reverse()
 	return Edit{
 		ID: editID(KindRevert, a.Path, p.From, p.To, at), Path: a.Path, Kind: KindRevert,
-		Reason: "Desfaz: " + a.Reason, Patch: p, RevertOf: a.EditID,
+		Reason: a.Reason, Patch: p, RevertOf: a.EditID,
 	}
 }
 
@@ -136,34 +137,30 @@ type Outcome struct {
 func (o Outcome) Changed() bool { return len(o.Applied) > 0 }
 
 // ApplyEdits applies approved edits of one file, in order, to its current
-// text. An edit whose base is the current file applies; so does one whose
-// base is the file as it was before the edits applied just before it in
-// the same approval, when its patch merges cleanly over them. Any other
-// edit is an Edit Conflict: the user changed the file since it was
-// proposed.
+// text. An edit whose base is the current text applies as is. Otherwise
+// the file changed since the edit was proposed (the user edited it, or
+// edits applied just before it in the same approval did): its patch is
+// three-way merged into the current text, as a revert is, and applies when
+// no hunk conflicts. Only an edit that overlaps a change made since is an
+// Edit Conflict.
 func ApplyEdits(current []byte, edits []Edit) Outcome {
 	out := Outcome{Text: current}
-	onDisk := Hash(current)
 	for _, e := range edits {
 		var next []byte
-		switch {
-		case Hash(out.Text) == e.Patch.From:
+		if Hash(out.Text) == e.Patch.From {
 			applied, err := e.Patch.Apply(out.Text)
 			if err != nil {
 				out.Conflicts = append(out.Conflicts, e)
 				continue
 			}
 			next = applied
-		case e.Patch.From == onDisk:
+		} else {
 			text, err := MergePatch(e.Patch, out.Text).Text()
 			if err != nil {
 				out.Conflicts = append(out.Conflicts, e)
 				continue
 			}
 			next = []byte(text)
-		default:
-			out.Conflicts = append(out.Conflicts, e)
-			continue
 		}
 		out.Applied = append(out.Applied, e.applied(out.Text, next, false))
 		out.Text = next

@@ -161,6 +161,18 @@ var kindLabels = map[noteedit.Kind]string{
 	noteedit.KindRevert:      "Desfazer",
 }
 
+// legacyRevertPrefix began the reason of reverts recorded before the
+// "Desfazer" label carried the verb, which showed "Desfazer: Desfaz: …".
+const legacyRevertPrefix = "Desfaz: "
+
+// editReason is the reason shown after an edit's kind label.
+func editReason(k noteedit.Kind, reason string) string {
+	if k == noteedit.KindRevert {
+		return strings.TrimPrefix(reason, legacyRevertPrefix)
+	}
+	return reason
+}
+
 func kindLabel(k noteedit.Kind) string {
 	if l, ok := kindLabels[k]; ok {
 		return l
@@ -221,7 +233,7 @@ func (s *Server) changeReview(ctx context.Context, n *notice) appView {
 		}
 		removed, added := r.Patch.Stats()
 		v.Edits.Files[i].Edits = append(v.Edits.Files[i].Edits, changeEdit{
-			ID: r.ID, Kind: kindLabel(r.Kind), Reason: r.Reason, Comment: r.Comment,
+			ID: r.ID, Kind: kindLabel(r.Kind), Reason: editReason(r.Kind, r.Reason), Comment: r.Comment,
 			Removed: removed, Added: added, Rows: noteedit.SideBySide(r.Patch),
 		})
 	}
@@ -377,7 +389,7 @@ func (s *Server) conflicts(ctx context.Context, id string, n *notice) appView {
 		return v
 	}
 	for _, r := range rows {
-		v.Edits.ConflictList = append(v.Edits.ConflictList, conflictItem{ID: r.ID, Path: r.Path, Kind: kindLabel(r.Kind), Reason: r.Reason})
+		v.Edits.ConflictList = append(v.Edits.ConflictList, conflictItem{ID: r.ID, Path: r.Path, Kind: kindLabel(r.Kind), Reason: editReason(r.Kind, r.Reason)})
 	}
 	if id == "" && len(rows) > 0 {
 		id = rows[0].ID
@@ -406,7 +418,7 @@ const foldAt = 8
 
 func conflictOf(st workspace.ConflictState) *conflictView {
 	c := &conflictView{
-		ID: st.Edit.ID, Path: st.Edit.Path, Kind: kindLabel(st.Edit.Kind), Reason: st.Edit.Reason,
+		ID: st.Edit.ID, Path: st.Edit.Path, Kind: kindLabel(st.Edit.Kind), Reason: editReason(st.Edit.Kind, st.Edit.Reason),
 		FileHash: st.FileHash, Missing: st.Missing, Conflicts: st.Merge.Conflicts(),
 	}
 	i := 0
@@ -531,6 +543,7 @@ func (s *Server) history(ctx context.Context, path string, n *notice) appView {
 	}
 	for _, e := range entries {
 		removed, added := e.Patch.Stats()
+		e.Reason = editReason(e.Kind, e.Reason)
 		v.Edits.History = append(v.Edits.History, historyItem{
 			HistoryEntry: e, KindLabel: kindLabel(e.Kind), When: e.At.Local().Format("02/01/2006 15:04"),
 			Rows: noteedit.SideBySide(e.Patch), Removed: removed, Added: added,

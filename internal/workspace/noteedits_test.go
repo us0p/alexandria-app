@@ -183,6 +183,34 @@ func TestApproveChangedFileBecomesConflictAndResolves(t *testing.T) {
 	}
 }
 
+func TestApproveMergesAChangedFileWithoutOverlap(t *testing.T) {
+	root, m := editsLibrary(t), newMachine(t)
+	w := applied(t, root, editsConfig(m))
+	if _, err := w.ProposeMissingIDs(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	rec := pendingFor(t, w, "notes/recursion.md")
+	// The user edits the body, far from the frontmatter the id goes into.
+	mine := strings.Replace(read(t, root, "notes/recursion.md"), "See [stack](stack.md).", "See [stack](stack.md) and queues.", 1)
+	writeNote(t, root, "notes/recursion.md", mine)
+
+	a, err := w.ApproveEdits(t.Context(), []string{rec.ID})
+	if err != nil || a.Applied != 1 || a.Conflicts != 0 {
+		t.Fatalf("approval = %+v, %v", a, err)
+	}
+	got := read(t, root, "notes/recursion.md")
+	if !strings.HasPrefix(got, "---\nid: 20260130-recursion\n") || !strings.Contains(got, "and queues.") {
+		t.Errorf("file = %q, want the id and the user's change", got)
+	}
+	if _, c, _ := w.EditCounts(t.Context()); c != 0 {
+		t.Errorf("conflicts = %d", c)
+	}
+	hist, _ := w.History(t.Context(), "notes/recursion.md")
+	if len(hist) != 1 || hist[0].Patch.From != noteedit.Hash([]byte(mine)) {
+		t.Errorf("history = %+v, want the change written over the user's version", hist)
+	}
+}
+
 func TestDismissAndKeepMineEndConflicts(t *testing.T) {
 	root, m := editsLibrary(t), newMachine(t)
 	w := applied(t, root, editsConfig(m))
