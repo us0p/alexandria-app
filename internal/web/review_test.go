@@ -71,6 +71,12 @@ func reviewLLM(_ context.Context, req llm.Request) (llm.Response, error) {
 // its Claims.
 func reviewServer(t *testing.T, lines int) (*Server, *workspace.Workspace) {
 	t.Helper()
+	return reviewServerWith(t, lines, llm.ProviderFunc(reviewLLM))
+}
+
+// reviewServerWith is reviewServer with another fake LLM.
+func reviewServerWith(t *testing.T, lines int, p llm.Provider) (*Server, *workspace.Workspace) {
+	t.Helper()
 	root := t.TempDir()
 	var sb strings.Builder
 	sb.WriteString("---\ntags: [recursao]\n---\n# Recursão\n\n")
@@ -80,7 +86,6 @@ func reviewServer(t *testing.T, lines int) (*Server, *workspace.Workspace) {
 	if err := os.WriteFile(filepath.Join(root, "recursion.md"), []byte(sb.String()), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	p := llm.ProviderFunc(reviewLLM)
 	cfg := workspace.Config{
 		ConfigDir: t.TempDir(), CacheDir: t.TempDir(),
 		Extraction: workspace.ExtractionConfig{NewExtractor: func(context.Context) (claims.Extractor, error) { return claims.Extractor{LLM: p}, nil }},

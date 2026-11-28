@@ -1,0 +1,314 @@
+/* Components: Challenges, the "Desafios" screen and a run in full-screen focus mode. */
+
+/* Chips: Coins and Combo are energy (orange); a level unlocked or a new
+   record is a milestone (periwinkle); a locked level is neutral. */
+.c-chip--coins { background: var(--orange); }
+.c-chip--level { background: var(--periwinkle); }
+
+.c-chip--locked {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+/* "Desafios" */
+.c-challenges {
+  padding: var(--space-8) var(--space-6);
+  max-width: 960px;
+}
+
+.c-challenges__title {
+  margin: 0;
+}
+
+.c-challenges__lede {
+  font-family: var(--font-read);
+  color: var(--text-muted);
+}
+
+.c-challenges__empty {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.c-challenge-topic {
+  padding: var(--space-6);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+}
+
+.c-challenge-topic__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-4);
+}
+
+.c-challenge-topic__name {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.c-challenge-topic__seen {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.c-levels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.c-level {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+}
+
+.c-level p {
+  margin: 0;
+}
+
+.c-level--locked {
+  color: var(--text-muted);
+}
+
+.c-level--completed {
+  border-color: var(--ocean-mist);
+}
+
+.c-level__name {
+  font-weight: 600;
+}
+
+.c-level__spec,
+.c-level__detail {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.c-level__record {
+  font-size: 13px;
+}
+
+.c-level__record strong {
+  color: var(--accent-orange-text);
+}
+
+.c-level .c-button {
+  margin-top: auto;
+}
+
+/* HUD: time left, Question k/N and the current Combo, in UI mono. */
+.c-hud {
+  flex-wrap: wrap;
+}
+
+.c-hud__item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.c-hud__label {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.c-hud__time,
+.c-hud__value {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.c-hud__time {
+  min-width: 3.5ch;
+  color: var(--accent-orange-text);
+}
+
+.c-hud__time.is-low {
+  color: var(--accent-error-text);
+}
+
+.c-hud__combo {
+  color: var(--accent-orange-text);
+}
+
+/* Answer formats */
+.c-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.c-option {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  font: 16px/1.4 var(--font-read);
+  text-align: left;
+  color: var(--text);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  cursor: pointer;
+  transition: border-color var(--duration) ease, background-color var(--duration) ease;
+}
+
+.c-option:hover,
+.c-option:focus-visible {
+  border-color: var(--orange);
+  background: var(--surface-2);
+}
+
+.c-option:focus-visible {
+  outline: 2px solid var(--accent-orange-text);
+  outline-offset: 2px;
+}
+
+.c-option--inline {
+  width: auto;
+  font-family: var(--font-ui);
+  font-weight: 600;
+}
+
+.c-option__key {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  color: var(--accent-orange-text);
+}
+
+.c-answer--word {
+  width: auto;
+  min-width: 16rem;
+}
+
+/* "Preparando o desafio…" */
+.c-preparing h1 {
+  margin: 0;
+}
+
+/* Outcome */
+.c-outcome__hero {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface-1);
+}
+
+.c-outcome__hero p,
+.c-outcome__title {
+  margin: 0;
+}
+
+.c-outcome__kicker,
+.c-outcome__reason {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.c-outcome__lede {
+  font-family: var(--font-read);
+}
+
+.c-outcome__combo {
+  color: var(--accent-orange-text);
+}
+
+.c-outcome__subtitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  font-size: 1rem;
+}
+
+.c-wrong {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.c-wrong__item {
+  padding: var(--space-4);
+  border: 1px solid var(--crimson);
+  border-radius: var(--radius-m);
+  background: color-mix(in srgb, var(--crimson) 12%, var(--surface-1));
+}
+
+.c-wrong__item p {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-read);
+}
+
+.c-wrong__prompt {
+  font-weight: 600;
+}
+
+/* Celebrations: gradients only here. A completed level is periwinkle to
+   pearl-aqua; emerald to lime is for "Impecável" and nothing else. Both
+   carry carbon text. */
+.c-celebration .c-outcome__hero {
+  border: 0;
+  color: var(--carbon);
+}
+
+.c-celebration .c-outcome__kicker,
+.c-celebration .c-outcome__reason {
+  color: var(--carbon);
+}
+
+.c-celebration--level .c-outcome__hero {
+  background: linear-gradient(135deg, var(--periwinkle), var(--pearl-aqua));
+}
+
+.c-celebration--impecavel .c-outcome__hero {
+  background: linear-gradient(135deg, var(--emerald), var(--lime));
+}
+
+.c-celebration .c-outcome__title {
+  font-size: 2rem;
+}
+
+/* One animation at the end of a level, only when motion is welcome. */
+@media (prefers-reduced-motion: no-preference) {
+  .c-celebration .c-outcome__hero {
+    animation: c-celebrate 600ms ease-out both;
+  }
+}
+
+@keyframes c-celebrate {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-option { transition: none; }
+}

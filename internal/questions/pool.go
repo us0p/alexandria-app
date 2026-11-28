@@ -35,6 +35,11 @@ func (w Want) matches(s Stored) bool {
 	if s.Removed || s.Format != w.Format || s.Tier != w.Tier {
 		return false
 	}
+	// A multiple-choice Question stored before the filter may still give
+	// its answer away by a unit; a new one is generated instead.
+	if s.Format == FormatMultipleChoice && SurfaceGiveaway(s.Options) {
+		return false
+	}
 	if w.Truth != nil && (s.Truth == nil || *s.Truth != *w.Truth) {
 		return false
 	}

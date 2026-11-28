@@ -23,6 +23,10 @@ var templateFuncs = template.FuncMap{
 	"criteria":        func() []criterion { return feedbackCriteria },
 	"historyHref":     historyHref,
 	"conflictHref":    conflictHref,
+	"challengeHref":   challengeHref,
+	"countdown":       countdown,
+	"multiplier":      multiplier,
+	"optionKey":       func(i int) string { return string(rune('A' + i)) },
 }
 
 // percent is done as a whole percentage of total, 0 when total is 0.

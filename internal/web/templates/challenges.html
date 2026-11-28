@@ -1,0 +1,150 @@
+{{define "challenges"}}<main class="o-stack c-challenges">
+  <h1 class="c-challenges__title">Desafios</h1>
+  {{template "notice" .Notice}}
+  {{if .Unavailable}}
+  <p class="c-challenges__lede">Abra uma Library para jogar os Desafios.</p>
+  {{else}}
+  <p class="c-challenges__lede">Responda às perguntas de um Topic antes de o tempo acabar. Só entram Claims que você já respondeu na Daily Review; um erro vira Recheck na próxima Daily Review.</p>
+  {{with .Open}}
+  <p class="c-notice c-notice--info" role="status"><span class="c-notice__label">Info</span>
+    Desafio em andamento: {{.Challenge.Topic}}, nível {{.Challenge.Level}}.
+    <a class="c-notice__link" href="/challenges/runs/{{.ID}}">Continuar</a>
+  </p>
+  {{end}}
+  {{range .Topics}}{{$topic := .Topic}}
+  <section class="c-challenge-topic o-stack" aria-labelledby="topic-{{.Topic}}">
+    <header class="c-challenge-topic__head">
+      <h2 id="topic-{{.Topic}}" class="c-challenge-topic__name">{{.Topic}}</h2>
+      <span class="c-challenge-topic__seen">{{.Seen}} de {{.Claims}} {{plural .Claims "Claim vista" "Claims vistas"}}</span>
+    </header>
+    <ol class="c-levels">
+      {{range .Levels}}
+      <li class="c-level{{if not .Unlocked}} c-level--locked{{else if .Completed}} c-level--completed{{end}}">
+        <p class="c-level__name">Nível {{.Level}}</p>
+        <p class="c-level__spec">{{.Questions}} perguntas · {{.BaseXP}} XP · {{.TimeSharePercent}}% do tempo</p>
+        <p class="c-level__state">
+          {{if not .Unlocked}}<span class="c-chip c-chip--small c-chip--locked"><span aria-hidden="true">⊘</span> Trancado</span>
+          {{else if .Completed}}<span class="c-chip c-chip--small c-chip--done"><span aria-hidden="true">✓</span> Concluído</span>
+          {{else if .Missing}}<span class="c-chip c-chip--small c-chip--info"><span aria-hidden="true">…</span> Bloqueado</span>
+          {{else}}<span class="c-chip c-chip--small c-chip--level"><span aria-hidden="true">▶</span> Desbloqueado</span>{{end}}
+        </p>
+        {{if not .Unlocked}}<p class="c-level__detail">Conclua o nível anterior.</p>
+        {{else if .Missing}}<p class="c-level__detail">{{.Blocked}}</p>{{end}}
+        {{with .Record}}<p class="c-level__record">Recorde <strong>{{multiplier .Multiplier}}</strong> · {{countdown .TimeLeft}} restantes</p>{{end}}
+        {{if .Playable}}<a class="c-button {{if .Completed}}c-button--ghost{{else}}c-button--primary{{end}}" href="{{challengeHref $topic .Level}}">{{if .Completed}}Jogar de novo{{else}}Jogar{{end}}</a>{{end}}
+      </li>
+      {{end}}
+    </ol>
+  </section>
+  {{else}}
+  <p class="c-challenges__lede">Nenhum Topic com Claims ainda. Os Topics vêm das tags das notas, e as Claims da extração.</p>
+  {{end}}
+  {{with .Empty}}<p class="c-challenges__empty">Sem Claims ainda: {{range $i, $t := .}}{{if $i}}, {{end}}{{$t}}{{end}}.</p>{{end}}
+  {{end}}
+</main>{{end}}
+
+{{define "challenge"}}<main class="c-focus c-challenge" aria-label="Desafio">
+  <header class="c-focus__bar c-hud">
+    <span class="c-focus__title">Desafio · {{.Topic}} · nível {{.Level}}</span>
+    {{if eq .Screen "question"}}
+    <span class="c-hud__item"><span class="c-hud__label">Tempo</span>
+      <span class="c-hud__time" role="timer" data-countdown data-remaining-ms="{{.RemainingMS}}" data-expire-href="/challenges/runs/{{.RunID}}">{{.Remaining}}</span></span>
+    <span class="c-hud__item"><span class="c-hud__label">Pergunta</span> <span class="c-hud__value">{{.Position}}/{{.Total}}</span></span>
+    <span class="c-hud__item"><span class="c-hud__label">Combo</span> <span class="c-hud__value c-hud__combo">{{.Combo}}</span></span>
+    <span class="c-focus__track" role="progressbar" aria-label="Perguntas do desafio" aria-valuemin="0" aria-valuemax="{{.Total}}" aria-valuenow="{{.Position}}">
+      <span class="c-focus__fill" style="width: {{percent .Position .Total}}%"></span>
+    </span>
+    <form class="c-focus__exit" method="post" action="/challenges/runs/{{.RunID}}/leave">
+      <button class="c-button c-button--ghost" type="submit" title="Sair conta como tempo esgotado">Sair</button>
+    </form>
+    {{else}}
+    <a class="c-button c-button--ghost c-focus__exit" href="/challenges">Sair</a>
+    {{end}}
+  </header>
+  <div class="c-focus__body o-stack">
+    {{template "notice" .Notice}}
+    {{if eq .Screen "preparing"}}{{template "challengePreparing" .}}{{end}}
+    {{if eq .Screen "question"}}{{template "challengeQuestion" .}}{{end}}
+    {{if eq .Screen "outcome"}}{{template "challengeOutcome" .}}{{end}}
+  </div>
+</main>{{end}}
+
+{{define "challengePreparing"}}<section class="c-preparing o-stack" aria-live="polite">
+  <h1>{{if .Retry}}O desafio não pôde ser preparado{{else}}Preparando o desafio…{{end}}</h1>
+  <p class="c-focus__lede">As perguntas são escolhidas entre as Claims que você já viu e, se faltar alguma, geradas agora. O tempo só começa quando todas estiverem prontas.</p>
+  <form class="o-cluster" method="post" action="/challenges/start" hx-post="/challenges/start"{{if not .Retry}} hx-trigger="load, submit"{{end}} hx-disabled-elt="find button">
+    <input type="hidden" name="topic" value="{{.Topic}}">
+    <input type="hidden" name="level" value="{{.Level}}">
+    <button class="c-button c-button--primary" type="submit">{{if .Retry}}Tentar de novo{{else}}Começar{{end}}</button>
+    <span class="htmx-indicator c-focus__busy">Preparando as perguntas…</span>
+  </form>
+</section>{{end}}
+
+{{define "challengeQuestion"}}{{$run := .RunID}}{{with .Question}}<article class="c-question o-stack">
+  <p class="o-cluster c-question__meta">
+    {{with $.Last}}{{if .Correct}}<span class="c-chip c-chip--small c-chip--correct"><span aria-hidden="true">✓</span> Correto</span>
+    {{else}}<span class="c-chip c-chip--small c-chip--wrong"><span aria-hidden="true">✕</span> Errado</span> <span class="c-question__tier">Resposta: {{.Expected}}</span>{{end}}{{end}}
+    {{with tierLabel .Tier}}<span class="c-question__tier">Pergunta de {{.}}</span>{{end}}
+  </p>
+  {{if eq .Format "true_false"}}<p class="c-question__label">Verdadeiro ou falso?</p>{{end}}
+  {{if eq .Format "cloze"}}<p class="c-question__label">Complete a lacuna.</p>{{end}}
+  <h1 class="c-question__prompt">{{.Prompt}}</h1>
+  <form class="o-stack" method="post" action="/challenges/runs/{{$run}}/answer">
+    <input type="hidden" name="position" value="{{.Pos}}">
+    {{if eq .Format "multiple_choice"}}
+    <div class="c-options">
+      {{range $i, $o := .Options}}<button class="c-option" type="submit" name="choice" value="{{$i}}"><span class="c-option__key" aria-hidden="true">{{optionKey $i}}</span> {{$o}}</button>{{end}}
+    </div>
+    {{else if eq .Format "true_false"}}
+    <div class="o-cluster">
+      <button class="c-option c-option--inline" type="submit" name="truth" value="true"><span aria-hidden="true">✓</span> Verdadeiro</button>
+      <button class="c-option c-option--inline" type="submit" name="truth" value="false"><span aria-hidden="true">✕</span> Falso</button>
+    </div>
+    {{else}}
+    <label class="c-question__label" for="cloze">A palavra que falta</label>
+    <div class="o-cluster">
+      <input id="cloze" class="c-answer c-answer--word" name="text" autocomplete="off" autofocus>
+      <button class="c-button c-button--primary" type="submit">Responder</button>
+    </div>
+    {{end}}
+  </form>
+</article>{{end}}{{end}}
+
+{{define "challengeOutcome"}}{{with .Outcome}}<section class="c-outcome o-stack{{if .Impecavel}} c-celebration c-celebration--impecavel{{else if .Completed}} c-celebration c-celebration--level{{end}}">
+  <header class="c-outcome__hero">
+    <p class="c-outcome__kicker">{{$.Topic}} · nível {{$.Level}}</p>
+    <h1 class="c-outcome__title">{{if .Impecavel}}Impecável!{{else if .Completed}}Nível concluído!{{else if .Abandoned}}Desafio abandonado{{else}}Tempo esgotado{{end}}</h1>
+    <p class="c-outcome__lede">{{if .Impecavel}}Nível 3 sem nenhum erro.{{else if .Completed}}Todas as perguntas respondidas a tempo.{{else if .Abandoned}}Sair no meio conta como tempo esgotado.{{else}}O tempo acabou antes da última pergunta.{{end}}</p>
+    <p class="o-cluster c-outcome__chips">
+      <span class="c-chip c-chip--xp">+{{.XP}} XP</span>
+      {{if .Coins}}<span class="c-chip c-chip--coins"><span aria-hidden="true">●</span> +{{.Coins}} Coins</span>{{end}}
+      {{if .NewRecord}}<span class="c-chip c-chip--level"><span aria-hidden="true">★</span> Novo recorde!</span>{{end}}
+      {{if .Unlocked}}<span class="c-chip c-chip--level"><span aria-hidden="true">▲</span> Nível {{.Unlocked}} desbloqueado</span>{{end}}
+    </p>
+    <p class="c-outcome__reason">{{.XPReason}}</p>
+  </header>
+  <dl class="c-stats">
+    <div class="c-stats__item"><dt>Corretas</dt><dd>{{.Correct}} de {{.Questions}}</dd></div>
+    <div class="c-stats__item"><dt>Combo final</dt><dd class="c-outcome__combo">{{.Combo}}</dd></div>
+    <div class="c-stats__item"><dt>Multiplicador</dt><dd>{{.Multiplier}}</dd></div>
+    {{if .Completed}}<div class="c-stats__item"><dt>Tempo restante</dt><dd>{{.TimeLeft}}</dd></div>{{else}}<div class="c-stats__item"><dt>Respondidas</dt><dd>{{.Answered}} de {{.Questions}}</dd></div>{{end}}
+  </dl>
+  {{if .Wrong}}
+  <section class="o-stack c-outcome__wrong" aria-labelledby="wrong-title">
+    <h2 id="wrong-title" class="c-outcome__subtitle">Perguntas erradas <span class="c-chip c-chip--small c-chip--info"><span aria-hidden="true">↻</span> {{len .Wrong}} Recheck na próxima Daily Review</span></h2>
+    <ul class="c-wrong">
+      {{range .Wrong}}<li class="c-wrong__item">
+        <p class="c-wrong__prompt">{{.Prompt}}</p>
+        <p class="c-wrong__line"><span class="c-chip c-chip--small c-chip--wrong"><span aria-hidden="true">✕</span> Sua resposta</span> {{if .Response}}{{.Response}}{{else}}<em>(em branco)</em>{{end}}</p>
+        <p class="c-wrong__line"><span class="c-chip c-chip--small c-chip--correct"><span aria-hidden="true">✓</span> Esperada</span> {{.Expected}}</p>
+      </li>{{end}}
+    </ul>
+  </section>
+  {{end}}
+  {{range $a := .Blockers}}<p class="c-outcome__reason"><span class="c-chip c-chip--small c-chip--info"><span aria-hidden="true">…</span> Nível {{$a.Level}} bloqueado</span> {{$a.Blocked}}</p>{{end}}
+  <div class="o-cluster">
+    {{with .Next}}{{if .Playable}}<a class="c-button c-button--primary" href="{{challengeHref $.Topic .Level}}">Jogar o nível {{.Level}}</a>{{end}}{{end}}
+    {{with .Again}}{{if .Playable}}<a class="c-button {{if $.Outcome.NextPlayable}}c-button--ghost{{else}}c-button--primary{{end}}" href="{{challengeHref $.Topic .Level}}">Jogar de novo</a>{{end}}{{end}}
+    <a class="c-button c-button--ghost" href="/challenges">Voltar aos Desafios</a>
+  </div>
+</section>{{end}}{{end}}
