@@ -255,7 +255,9 @@ func (c *continuity) step(ctx context.Context) (bool, error) {
 // that has not gone through matching, against the Claims extracted before
 // it (active and Retired) except its own Note version's. A Claim merged
 // into an older one leaves the candidates, and a Retired Claim it restores
-// takes its text and source, as the projection will do.
+// takes its text and source, as the projection will do. An old Claim that
+// a new Claim already inherited (projection.ClaimState Inherited), here
+// or in the log, is no longer a candidate: continuity is one-to-one.
 func Matchings(live []projection.ClaimState, vecs map[string][]float32, model string) []claims.Matching {
 	var out []claims.Matching
 	gone := map[string]bool{}
@@ -270,7 +272,7 @@ func Matchings(live []projection.ClaimState, vecs map[string][]float32, model st
 		}
 		var cands []claims.Candidate
 		for _, o := range state {
-			if o.Seq >= cl.Seq || gone[o.ID] || (o.NotePath == cl.NotePath && o.OriginHash == cl.OriginHash) {
+			if o.Seq >= cl.Seq || gone[o.ID] || o.Inherited || (o.NotePath == cl.NotePath && o.OriginHash == cl.OriginHash) {
 				continue
 			}
 			cands = append(cands, claims.Candidate{ID: o.ID, Vec: vecs[o.ID]})
@@ -287,9 +289,10 @@ func Matchings(live []projection.ClaimState, vecs map[string][]float32, model st
 			}
 			if m.Tier == claims.TierSame {
 				gone[cl.ID] = true
+				inherited := &state[index[best.ID]]
+				inherited.Inherited = true
 				if old.Retired {
-					restored := &state[index[best.ID]]
-					restored.Retired, restored.Claim = false, withID(cl.Claim, old.ID)
+					inherited.Retired, inherited.Claim = false, withID(cl.Claim, old.ID)
 					vecs[old.ID] = vecs[cl.ID]
 				}
 			}

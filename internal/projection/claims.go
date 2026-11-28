@@ -32,7 +32,7 @@ type Claims struct{}
 func (Claims) Name() string { return "claims" }
 
 // Version implements cache.Projector.
-func (Claims) Version() int { return 4 }
+func (Claims) Version() int { return 5 }
 
 // Migrate implements cache.Projector.
 func (Claims) Migrate(ctx context.Context, tx *sql.Tx) error {
@@ -59,7 +59,8 @@ func (Claims) Migrate(ctx context.Context, tx *sql.Tx) error {
 		retired_hash    TEXT,
 		match_tier      TEXT,
 		match_old       TEXT,
-		match_similarity REAL
+		match_similarity REAL,
+		inherited_by    TEXT
 	);
 	CREATE INDEX claims_by_note ON claims (note_path, retired_at_ns);
 	CREATE INDEX claims_by_version ON claims (note_hash);

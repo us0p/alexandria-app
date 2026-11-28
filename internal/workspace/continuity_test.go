@@ -555,3 +555,26 @@ func TestContradictionCandidatesSkipSameNoteRetiredAndJudged(t *testing.T) {
 		t.Errorf("a reworded Claim is a new pair version: %+v", got)
 	}
 }
+
+func TestMatchingsInheritAnOldClaimOnce(t *testing.T) {
+	text := "a recursão precisa de um caso base"
+	v, _ := embed.Fake{}.Embed(t.Context(), []string{text})
+	old := state("old", "r.md", "h1", 0, text)
+	old.Retired, old.RetireReason, old.Matched = true, claims.ReasonNoteRemoved, true
+	n1, n2 := state("n1", "s.md", "h2", 1, text), state("n2", "s.md", "h2", 2, text)
+	vecs := map[string][]float32{"old": v[0], "n1": v[0], "n2": v[0]}
+	ms := workspace.Matchings([]projection.ClaimState{old, n1, n2}, vecs, "m")
+	if len(ms) != 2 || ms[0].ClaimID != "n1" || ms[0].Tier != claims.TierSame || ms[0].OldClaimID != "old" {
+		t.Fatalf("matchings = %+v, want n1 to inherit old", ms)
+	}
+	if ms[1].OldClaimID == "old" {
+		t.Errorf("n2 = %+v: old was inherited by n1 already", ms[1])
+	}
+
+	// Inherited in the log (and active since): not a candidate either.
+	old.Retired, old.Inherited = false, true
+	ms = workspace.Matchings([]projection.ClaimState{old, n2}, map[string][]float32{"old": v[0], "n2": v[0]}, "m")
+	if len(ms) != 1 || ms[0].Tier != claims.TierNew || ms[0].OldClaimID != "" {
+		t.Errorf("matchings = %+v, want n2 new", ms)
+	}
+}

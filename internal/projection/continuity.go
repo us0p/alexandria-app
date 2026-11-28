@@ -28,6 +28,15 @@ import (
 // was extracted from, and grounded in, the Note as it is now). The Review
 // projector, applied after this one, moves the new Claim's Questions,
 // answers and Recheck flags to the old Claim and replays its card.
+//
+// Continuity is one-to-one: an old Claim is inherited by at most one new
+// Claim. Several new Claims can propose the same old Claim; the user is
+// offered only the best of them (highest similarity, then the earliest
+// extracted), and the next best once that one is rejected. The first match
+// applied in log order, automatic or accepted, inherits the old Claim
+// (inherited_by), and every other proposal for it closes. Only when the
+// old Claim is Retired again (its Note changed or went away since) can a
+// new Claim inherit it again.
 
 // SupersededMatched is the supersede reason of a Claim that was matched to
 // an older one and continues as it.
@@ -38,6 +47,8 @@ const (
 	MatchPending  = "pending"
 	MatchAccepted = "accepted"
 	MatchRejected = "rejected"
+	// MatchClosed: another new Claim inherited the old one first.
+	MatchClosed = "closed"
 )
 
 func applyContinuity(ctx context.Context, tx *sql.Tx, e eventlog.Event) (bool, error) {
@@ -91,7 +102,8 @@ func relocate(ctx context.Context, tx *sql.Tx, k claims.Kept) error {
 // retire retires an active Claim, unless a Claim matched to it lives in
 // the current version of another Note (its content moved there, or the
 // Note was split): it then moves there instead. retiredHash is the Note
-// version whose Revalidation retired it, or "".
+// version whose Revalidation retired it, or "". Once Retired, a new Claim
+// may inherit it again.
 func retire(ctx context.Context, tx *sql.Tx, e eventlog.Event, r claims.Retired, retiredHash string) error {
 	var (
 		k    claims.Kept
@@ -119,7 +131,7 @@ func retire(ctx context.Context, tx *sql.Tx, e eventlog.Event, r claims.Retired,
 	if retiredHash != "" {
 		hash = retiredHash
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE claims SET retired_at_ns = ?, retire_reason = ?, retired_hash = ? WHERE id = ?`,
+	_, err = tx.ExecContext(ctx, `UPDATE claims SET retired_at_ns = ?, retire_reason = ?, retired_hash = ?, inherited_by = NULL WHERE id = ?`,
 		e.At.UnixNano(), r.Reason, hash, r.ClaimID)
 	return err
 }
@@ -144,23 +156,58 @@ func CanonicalClaim(ctx context.Context, q Querier, id string) (string, error) {
 }
 
 func applyMatching(ctx context.Context, tx *sql.Tx, e eventlog.Event, m claims.Matching) error {
+	tier := m.Tier
+	if tier == claims.TierConfirm && m.Similarity < claims.MatchConfirm {
+		// Recorded under an older, lower threshold: simply a new Claim.
+		tier = claims.TierNew
+	}
 	res, err := tx.ExecContext(ctx, `UPDATE claims SET match_tier = ?, match_old = ?, match_similarity = ?
-		WHERE id = ? AND match_tier IS NULL AND superseded_by IS NULL`, m.Tier, m.OldClaimID, m.Similarity, m.ClaimID)
+		WHERE id = ? AND match_tier IS NULL AND superseded_by IS NULL`, tier, m.OldClaimID, m.Similarity, m.ClaimID)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return nil // superseded, purged or already matched (another device)
 	}
-	switch m.Tier {
+	at := e.At.UnixNano()
+	switch tier {
 	case claims.TierSame:
-		return merge(ctx, tx, m.ClaimID, m.OldClaimID)
+		merged, err := merge(ctx, tx, m.ClaimID, m.OldClaimID, at)
+		if err != nil || merged {
+			return err
+		}
+		// The old Claim is gone or another Claim inherited it first.
+		_, err = tx.ExecContext(ctx, `UPDATE claims SET match_tier = ? WHERE id = ?`, claims.TierNew, m.ClaimID)
+		return err
 	case claims.TierConfirm:
-		_, err := tx.ExecContext(ctx, `INSERT INTO claim_matches (claim_id, old_claim_id, similarity, downgraded, state, at_ns)
-			VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (claim_id) DO NOTHING`, m.ClaimID, m.OldClaimID, m.Similarity, m.Downgraded, MatchPending, e.At.UnixNano())
+		state := MatchPending
+		taken, err := inherited(ctx, tx, m.OldClaimID)
+		if err != nil {
+			return err
+		}
+		if taken {
+			state = MatchClosed
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO claim_matches (claim_id, old_claim_id, similarity, downgraded, state, at_ns)
+			VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (claim_id) DO NOTHING`, m.ClaimID, m.OldClaimID, m.Similarity, m.Downgraded, state, at)
 		return err
 	}
 	return nil
+}
+
+// inherited reports whether a new Claim already inherited the old Claim
+// (followed to the Claim it continues as) since it was last Retired.
+func inherited(ctx context.Context, tx *sql.Tx, oldID string) (bool, error) {
+	root, err := CanonicalClaim(ctx, tx, oldID)
+	if err != nil {
+		return false, err
+	}
+	var taken bool
+	err = tx.QueryRowContext(ctx, `SELECT inherited_by IS NOT NULL FROM claims WHERE id = ?`, root).Scan(&taken)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return taken, err
 }
 
 func applyResolved(ctx context.Context, tx *sql.Tx, e eventlog.Event, r claims.MatchResolved) error {
@@ -168,46 +215,56 @@ func applyResolved(ctx context.Context, tx *sql.Tx, e eventlog.Event, r claims.M
 	if r.Accept {
 		state = MatchAccepted
 	}
+	at := e.At.UnixNano()
 	res, err := tx.ExecContext(ctx, `UPDATE claim_matches SET state = ?, resolved_at_ns = ?
-		WHERE claim_id = ? AND old_claim_id = ? AND state = ?`, state, e.At.UnixNano(), r.ClaimID, r.OldClaimID, MatchPending)
+		WHERE claim_id = ? AND old_claim_id = ? AND state = ?`, state, at, r.ClaimID, r.OldClaimID, MatchPending)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 || !r.Accept {
 		return nil
 	}
-	return merge(ctx, tx, r.ClaimID, r.OldClaimID)
+	merged, err := merge(ctx, tx, r.ClaimID, r.OldClaimID, at)
+	if err != nil || merged {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE claim_matches SET state = ? WHERE claim_id = ?`, MatchClosed, r.ClaimID)
+	return err
 }
 
-// merge makes the new Claim continue as the old one.
-func merge(ctx context.Context, tx *sql.Tx, newID, oldID string) error {
+// merge makes the new Claim continue as the old one, unless the old one
+// is gone or another new Claim inherited it since it was last Retired. at
+// is when.
+func merge(ctx context.Context, tx *sql.Tx, newID, oldID string, at int64) (bool, error) {
 	root, err := CanonicalClaim(ctx, tx, oldID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	var (
 		retired   bool
 		supersede sql.NullString
+		taken     bool
 	)
-	err = tx.QueryRowContext(ctx, `SELECT retired_at_ns IS NOT NULL, superseded_by FROM claims WHERE id = ?`, root).Scan(&retired, &supersede)
+	err = tx.QueryRowContext(ctx, `SELECT retired_at_ns IS NOT NULL, superseded_by, inherited_by IS NOT NULL FROM claims WHERE id = ?`, root).
+		Scan(&retired, &supersede, &taken)
 	if errors.Is(err, sql.ErrNoRows) || root == newID {
-		return nil // the old Claim was purged
+		return false, nil // the old Claim was purged
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
-	if supersede.Valid {
-		return nil // a duplicate extraction never continues
+	if supersede.Valid || taken {
+		return false, nil // a duplicate extraction never continues; one heir only
 	}
 	var nc claims.Claim
 	err = tx.QueryRowContext(ctx, `SELECT note_path, note_id, note_hash, text, quote, start_line, end_line, section, prompt_version, model
 		FROM claims WHERE id = ? AND superseded_by IS NULL`, newID).
 		Scan(&nc.NotePath, &nc.NoteID, &nc.NoteHash, &nc.Text, &nc.Quote, &nc.StartLine, &nc.EndLine, &nc.Section, &nc.PromptVersion, &nc.Model)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	if retired {
 		// Restored at the new source, in the new wording: the new Claim
@@ -215,14 +272,22 @@ func merge(ctx context.Context, tx *sql.Tx, newID, oldID string) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE claims SET note_path = ?, note_id = ?, note_hash = ?, text = ?, quote = ?, start_line = ?, end_line = ?,
 			section = ?, prompt_version = ?, model = ?, retired_at_ns = NULL, retire_reason = NULL, retired_hash = NULL WHERE id = ?`,
 			nc.NotePath, nc.NoteID, nc.NoteHash, nc.Text, nc.Quote, nc.StartLine, nc.EndLine, nc.Section, nc.PromptVersion, nc.Model, root); err != nil {
-			return err
+			return false, err
 		}
+	}
+	// The other proposals for the old Claim close.
+	if _, err := tx.ExecContext(ctx, `UPDATE claims SET inherited_by = ? WHERE id = ?`, newID, root); err != nil {
+		return false, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE claim_matches SET state = ?, resolved_at_ns = ?
+		WHERE state = ? AND old_claim_id IN (?, ?) AND claim_id <> ?`, MatchClosed, at, MatchPending, oldID, root, newID); err != nil {
+		return false, err
 	}
 	// The new Claim, and any Claim that already continued as it, now
 	// continue as the old one.
 	_, err = tx.ExecContext(ctx, `UPDATE claims SET superseded_by = ?, supersede_reason = ?
 		WHERE id = ? OR (superseded_by = ? AND supersede_reason = ?)`, root, SupersededMatched, newID, newID, SupersededMatched)
-	return err
+	return err == nil, err
 }
 
 func applyPurged(ctx context.Context, tx *sql.Tx, e eventlog.Event, p claims.Purged) error {
