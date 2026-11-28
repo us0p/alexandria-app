@@ -12,6 +12,18 @@ var templateFuncs = template.FuncMap{
 	"topicHref":       topicHref,
 	"noteInTopicHref": notesHref,
 	"warningHref":     warningHref,
+	"claimsHref":      claimsHref,
+	"claimsPanelHref": claimsPanelHref,
+	"percent":         percent,
+	"modelOnly":       func(model string) modelsView { return modelsView{Model: model} },
+}
+
+// percent is done as a whole percentage of total, 0 when total is 0.
+func percent(done, total int) int {
+	if total <= 0 {
+		return 0
+	}
+	return min(100, done*100/total)
 }
 
 // warningHref selects the Note at path in the warnings list.

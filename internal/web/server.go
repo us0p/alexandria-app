@@ -27,21 +27,36 @@ var staticFS embed.FS
 type Options struct {
 	Picker FolderPicker
 	Opener FolderOpener
+	// Workspaces opens a Library's persisted state. Without it the applied
+	// Scan is kept in memory only.
+	Workspaces WorkspaceOpener
+	// OnOpen, when set, is told the root of every Library the user opens,
+	// so it can be reopened on the next start.
+	OnOpen func(root string)
+	// Settings backs the "Configurações" screen; without it the screen
+	// says it is unavailable.
+	Settings SettingsBackend
 }
 
 // Server is the http.Handler behind the desktop window.
 type Server struct {
-	mux    *http.ServeMux
-	views  *template.Template
-	log    *slog.Logger
-	picker FolderPicker
-	open   FolderOpener
-	notes  noteRenderer
+	mux        *http.ServeMux
+	views      *template.Template
+	log        *slog.Logger
+	picker     FolderPicker
+	open       FolderOpener
+	workspaces WorkspaceOpener
+	onOpen     func(root string)
+	settings   SettingsBackend
+	notes      noteRenderer
 
 	mu      sync.Mutex
 	theme   Theme
 	current *openLibrary // nil until a Scan is applied
 	pending *pendingScan // a Scan waiting for "Aplicar"
+	// startup explains, on the opening screen, why the Library given on
+	// the command line could not be opened.
+	startup *notice
 }
 
 // openLibrary is the Library the app is showing, as of the last applied Scan.
@@ -50,6 +65,7 @@ type openLibrary struct {
 	fsys     fs.FS
 	snapshot library.Snapshot
 	lib      *library.Library
+	ws       Workspace
 }
 
 // pendingScan is a Scan whose diff is shown but not applied yet.
@@ -57,6 +73,8 @@ type pendingScan struct {
 	root   string
 	fsys   fs.FS
 	result library.ScanResult
+	ws     Workspace
+	first  bool // no Scan of this Library was ever applied
 }
 
 // NewServer builds a Server with every route registered.
@@ -72,15 +90,24 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 	if opts.Opener == nil {
 		opts.Opener = OpenDir
 	}
+	if opts.Workspaces == nil {
+		opts.Workspaces = openMemoryWorkspace
+	}
+	if opts.OnOpen == nil {
+		opts.OnOpen = func(string) {}
+	}
 
 	s := &Server{
-		mux:    http.NewServeMux(),
-		views:  views,
-		log:    log,
-		picker: opts.Picker,
-		open:   opts.Opener,
-		notes:  newNoteRenderer(),
-		theme:  ThemeDark,
+		mux:        http.NewServeMux(),
+		views:      views,
+		log:        log,
+		picker:     opts.Picker,
+		open:       opts.Opener,
+		workspaces: opts.Workspaces,
+		onOpen:     opts.OnOpen,
+		settings:   opts.Settings,
+		notes:      newNoteRenderer(),
+		theme:      ThemeDark,
 	}
 	s.mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	s.mux.HandleFunc("GET /{$}", s.page(s.todayPage))
@@ -93,6 +120,13 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 	s.mux.HandleFunc("POST /library/scan", s.handleRescan)
 	s.mux.HandleFunc("POST /library/apply", s.handleApply)
 	s.mux.HandleFunc("POST /library/discard", s.handleDiscard)
+	s.mux.HandleFunc("GET /claims", s.handleClaimsPanel)
+	s.mux.HandleFunc("POST /claims/retry", s.handleRetryClaims)
+	s.mux.HandleFunc("GET /claims/progress", s.handleProgress)
+	s.mux.HandleFunc("GET /settings", s.page(s.settingsPage))
+	s.mux.HandleFunc("POST /settings", s.handleSaveSettings)
+	s.mux.HandleFunc("POST /settings/test", s.handleTestSettings)
+	s.mux.HandleFunc("POST /settings/models", s.handleModels)
 	return s, nil
 }
 
@@ -101,15 +135,16 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mux.ServeHTTP(w, r)
 }
 
-// appView is everything the "app" template needs. Exactly one of Today and
-// Browse is set.
+// appView is everything the "app" template needs. Exactly one of Today,
+// Browse and Settings is set.
 type appView struct {
-	Theme  Theme
-	Open   bool   // a Library is open: the top bar shows navigation
-	Screen string // "today", "notes", "gaps" or "warnings"
-	Today  *todayView
-	Browse *browseView
-	status int
+	Theme    Theme
+	Open     bool   // a Library is open: the top bar shows navigation
+	Screen   string // "today", "notes", "gaps", "warnings" or "settings"
+	Today    *todayView
+	Browse   *browseView
+	Settings *settingsView
+	status   int
 }
 
 // pageFunc builds the view of a screen from its query string.
@@ -149,6 +184,8 @@ func (s *Server) pageFor(u *url.URL) appView {
 		return s.gapsPage(u.Query())
 	case "/warnings":
 		return s.warningsPage(u.Query())
+	case "/settings":
+		return s.settingsPage(u.Query())
 	default:
 		return s.todayPage(u.Query())
 	}

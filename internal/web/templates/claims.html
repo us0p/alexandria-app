@@ -1,0 +1,43 @@
+{{define "claims"}}<section id="claims-panel" class="c-claims o-stack" aria-label="Claims da nota"
+  {{- if .Poll}} hx-get="{{claimsPanelHref .Path}}" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML"{{end}}>
+  <header class="o-cluster c-claims__header">
+    {{if .StatusLabel}}<span class="c-chip c-chip--small c-chip--{{.Status}}">Extração {{.StatusLabel}}</span>{{end}}
+    {{if eq .Status "done"}}<span class="c-claims__meta">{{len .Claims}} {{plural (len .Claims) "Claim" "Claims"}} · {{.Dropped}} {{plural .Dropped "descartada" "descartadas"}} na checagem da fonte · {{.Tokens}} tokens</span>{{end}}
+    {{if eq .Status "running"}}<span class="c-claims__meta">Lendo a nota e extraindo as Claims…</span>{{end}}
+  </header>
+  {{with .Problem}}<p class="c-notice c-notice--{{$.ProblemLevel}}" role="{{if eq $.ProblemLevel "error"}}alert{{else}}status{{end}}">
+    <span class="c-notice__label">{{if eq $.ProblemLevel "error"}}Erro{{else}}Info{{end}}</span> {{.}}{{if $.Settings}} <a class="c-notice__link" href="/settings" hx-target="#app" hx-swap="outerHTML">Abrir Configurações</a>{{end}}
+  </p>{{end}}
+  {{if .Retry}}
+  <form hx-post="/claims/retry" hx-target="#claims-panel" hx-swap="outerHTML">
+    <input type="hidden" name="path" value="{{.Path}}">
+    <button class="c-button c-button--ghost" type="submit">Tentar de novo</button>
+  </form>
+  {{end}}
+  {{if eq .Status "done"}}
+  {{if .Claims}}
+  <ol class="c-claims__list">
+    {{range .Claims}}
+    <li class="c-claim">
+      <p class="c-claim__text">{{.Text}}</p>
+      <blockquote class="c-claim__quote">{{.Quote}}</blockquote>
+      {{with .Section}}<p class="c-claim__section">Seção: {{.}}</p>{{end}}
+    </li>
+    {{end}}
+  </ol>
+  {{else}}
+  <p class="c-claims__empty">Nenhuma Claim: a nota não tem fatos para lembrar fora das seções de apoio.</p>
+  {{end}}
+  {{end}}
+</section>{{end}}
+
+{{define "claimsProgress"}}{{if .}}<section id="claims-progress" class="c-progress o-stack" aria-labelledby="claims-progress-title"
+  {{- if .Poll}} hx-get="/claims/progress" hx-trigger="every 3s" hx-target="this" hx-swap="outerHTML"{{end}}>
+  <h2 id="claims-progress-title" class="c-progress__title">Claims</h2>
+  <p class="c-progress__summary">{{.Done}} de {{.Total}} {{plural .Total "nota extraída" "notas extraídas"}}{{if .Filtered}} (filtro de desenvolvimento){{end}}{{if .Failed}} · <span class="c-chip c-chip--small c-chip--failed">{{.Failed}} {{plural .Failed "falhou" "falharam"}}</span>{{end}}</p>
+  <div class="c-progress__bar" role="progressbar" aria-valuemin="0" aria-valuemax="{{.Total}}" aria-valuenow="{{.Done}}" aria-label="Notas extraídas">
+    <span class="c-progress__fill" style="width: {{percent .Done .Total}}%"></span>
+  </div>
+  {{if .Running}}<p class="c-progress__running"><span class="c-chip c-chip--small c-chip--running">extraindo</span> {{.Running}}</p>{{end}}
+  {{with .Problem}}<p class="c-notice c-notice--info" role="status"><span class="c-notice__label">Pausada</span> {{.}}{{if $.Settings}} <a class="c-notice__link" href="/settings">Abrir Configurações</a>{{end}}</p>{{end}}
+</section>{{end}}{{end}}

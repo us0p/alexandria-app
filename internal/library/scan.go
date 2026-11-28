@@ -138,10 +138,9 @@ func Scan(fsys fs.FS, prev Snapshot) (ScanResult, error) {
 		case !seen:
 			d.Added = append(d.Added, p)
 		case before.Hash == n.Hash:
-			// Touched but not edited: keep the parsed Note, refresh what the
-			// next Scan compares against.
-			before.Size, before.ModTime = meta.Size, meta.ModTime
-			n = before
+			// Touched but not edited: not a change. Keep the freshly parsed
+			// Note, so a prev that holds only identity facts (no Body, see
+			// IdentityOnly) is filled in from the file.
 		default:
 			d.Changed = append(d.Changed, p)
 		}

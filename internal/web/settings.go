@@ -1,0 +1,315 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/us0p/alexandria-app/internal/llm"
+	"github.com/us0p/alexandria-app/internal/settings"
+)
+
+// SettingsBackend stores this machine's settings and reaches the LLM for the
+// "Configurações" screen.
+type SettingsBackend interface {
+	Load() (settings.Settings, error)
+	Save(st settings.Settings) error
+	// Getenv reads the environment, for the GEMINI_API_KEY fallback.
+	Getenv(key string) string
+	// Provider builds the provider st describes, without the Budget, for
+	// "Testar conexão" and the model list.
+	Provider(ctx context.Context, st settings.Settings) (llm.Provider, error)
+	// SpentToday returns the tokens this machine spent today.
+	SpentToday() (int, error)
+}
+
+// settingsView is the "Configurações" screen. It never holds the API key,
+// only its masked form.
+type settingsView struct {
+	Notice    *notice
+	Available bool
+	Provider  settings.ProviderKind
+	Model     string
+	// KeyMask is the masked key; KeySource says where it comes from:
+	// "saved", "env" or "" (none).
+	KeyMask          string
+	KeySource        string
+	EnvName          string
+	BaseURL          string
+	DefaultBaseURL   string
+	DailyTokenBudget int
+	NewClaimsPerDay  int
+	SpentToday       int
+}
+
+func (s *Server) settingsPage(q url.Values) appView {
+	return s.settingsScreen(nil, q.Get("provider"))
+}
+
+func (s *Server) settingsScreen(n *notice, provider string) appView {
+	v := settingsView{Notice: n, EnvName: settings.EnvAPIKey, DefaultBaseURL: llm.DefaultOpenAIBaseURL}
+	s.mu.Lock()
+	open := s.current != nil
+	s.mu.Unlock()
+	if s.settings == nil {
+		v.Notice = errorNotice("As configurações não estão disponíveis neste modo.")
+		return appView{Open: open, Screen: "settings", Settings: &v}
+	}
+	st, err := s.settings.Load()
+	if err != nil {
+		s.log.Warn("read settings", "err", err)
+		if v.Notice == nil {
+			v.Notice = errorNotice("Não foi possível ler as configurações salvas; mostrando os padrões.")
+		}
+	}
+	if p := settings.ProviderKind(provider); p.Valid() && p != st.Provider {
+		// Previewing another provider: its own defaults, nothing saved yet.
+		st.Provider, st.Model = p, ""
+		if p == settings.ProviderGemini {
+			st.Model = llm.DefaultGeminiModel
+		}
+	}
+	s.fillSettingsView(&v, st)
+	return appView{Open: open, Screen: "settings", Settings: &v}
+}
+
+func (s *Server) fillSettingsView(v *settingsView, st settings.Settings) {
+	v.Available = true
+	v.Provider, v.Model, v.BaseURL = st.Provider, st.Model, st.BaseURL
+	v.DailyTokenBudget, v.NewClaimsPerDay = st.DailyTokenBudget, st.NewClaimsPerDay
+	key, fromEnv := st.Key(s.settings.Getenv)
+	v.KeyMask = settings.Mask(key)
+	switch {
+	case key == "":
+	case fromEnv:
+		v.KeySource = "env"
+	default:
+		v.KeySource = "saved"
+	}
+	if spent, err := s.settings.SpentToday(); err == nil {
+		v.SpentToday = spent
+	}
+}
+
+// formSettings reads the settings form over the saved settings. A blank key
+// keeps the saved one; "clearKey" removes it.
+func formSettings(r *http.Request, saved settings.Settings) (settings.Settings, error) {
+	if err := r.ParseForm(); err != nil {
+		return saved, errors.New("formulário inválido")
+	}
+	st := saved
+	if p := settings.ProviderKind(r.PostFormValue("provider")); p.Valid() {
+		st.Provider = p
+	}
+	st.Model = strings.TrimSpace(r.PostFormValue("model"))
+	st.BaseURL = strings.TrimSpace(r.PostFormValue("baseUrl"))
+	if k := strings.TrimSpace(r.PostFormValue("apiKey")); k != "" {
+		st.APIKey = k
+	}
+	if r.PostFormValue("clearKey") != "" {
+		st.APIKey = ""
+	}
+	var err error
+	if st.DailyTokenBudget, err = positive(r.PostFormValue("dailyTokenBudget")); err != nil {
+		return st, fmt.Errorf("orçamento diário: %w", err)
+	}
+	if st.NewClaimsPerDay, err = positive(r.PostFormValue("newClaimsPerDay")); err != nil {
+		return st, fmt.Errorf("novas Claims por dia: %w", err)
+	}
+	if st.Provider == settings.ProviderOpenAI {
+		if st.Model == "" {
+			return st, errors.New("informe o modelo")
+		}
+		if st.BaseURL != "" {
+			u, err := url.Parse(st.BaseURL)
+			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+				return st, errors.New("a URL base precisa começar com http:// ou https://")
+			}
+		}
+	}
+	return st, nil
+}
+
+func positive(s string) (int, error) {
+	n, err := strconv.Atoi(strings.TrimSpace(s))
+	if err != nil || n <= 0 {
+		return 0, errors.New("use um número inteiro maior que zero")
+	}
+	return n, nil
+}
+
+func (s *Server) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
+	if s.settings == nil {
+		s.show(w, r, s.settingsScreen(nil, ""))
+		return
+	}
+	saved, _ := s.settings.Load()
+	st, err := formSettings(r, saved)
+	if err != nil {
+		v := s.settingsScreen(errorNotice("Não foi possível salvar: %v.", err), "")
+		s.fillSettingsView(v.Settings, st)
+		v.Settings.KeyMask, v.Settings.KeySource = maskOf(s, saved)
+		s.show(w, r, v)
+		return
+	}
+	if err := s.settings.Save(st); err != nil {
+		s.log.Error("save settings", "err", err)
+		s.show(w, r, s.settingsScreen(errorNotice("Não foi possível salvar as configurações: %v", err), ""))
+		return
+	}
+	if ws := s.currentWorkspace(); ws != nil {
+		ws.WakeExtraction()
+	}
+	s.show(w, r, s.settingsScreen(infoNotice("Configurações salvas."), ""))
+}
+
+func maskOf(s *Server, st settings.Settings) (mask, source string) {
+	key, fromEnv := st.Key(s.settings.Getenv)
+	switch {
+	case key == "":
+		return "", ""
+	case fromEnv:
+		return settings.Mask(key), "env"
+	default:
+		return settings.Mask(key), "saved"
+	}
+}
+
+// testTimeout bounds "Testar conexão".
+const testTimeout = 30 * time.Second
+
+func (s *Server) handleTestSettings(w http.ResponseWriter, r *http.Request) {
+	n := s.testConnection(r)
+	s.render(w, http.StatusOK, "settingsTest", n)
+}
+
+func (s *Server) testConnection(r *http.Request) *notice {
+	if s.settings == nil {
+		return errorNotice("As configurações não estão disponíveis neste modo.")
+	}
+	saved, _ := s.settings.Load()
+	st, err := formSettings(r, saved)
+	if err != nil {
+		return errorNotice("Confira o formulário: %v.", err)
+	}
+	p, err := s.settings.Provider(r.Context(), st)
+	if err != nil {
+		return errorNotice("%s", describeLLMError(err))
+	}
+	c := llm.NewClient(p, llm.Options{Timeout: testTimeout, Attempts: 1})
+	resp, err := c.Generate(r.Context(), llm.Request{User: "Responda apenas com a palavra: ok", MaxTokens: 16})
+	if err != nil {
+		s.log.Warn("test connection", "provider", st.Provider, "kind", llm.KindOf(err))
+		return errorNotice("%s", describeLLMError(err))
+	}
+	model := resp.Model
+	if model == "" {
+		model = st.Model
+	}
+	return infoNotice("Conexão funcionando: %s respondeu (%d tokens).", model, resp.Usage.Total)
+}
+
+// modelsView is the model field of the settings form.
+type modelsView struct {
+	Model   string
+	Models  []llm.Model
+	Problem string
+}
+
+func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
+	v := modelsView{Model: strings.TrimSpace(r.FormValue("model"))}
+	if s.settings == nil {
+		v.Problem = "Lista de modelos indisponível neste modo."
+		s.render(w, http.StatusOK, "modelField", v)
+		return
+	}
+	saved, _ := s.settings.Load()
+	st, err := formSettings(r, saved)
+	if err != nil && st.Provider != settings.ProviderOpenAI {
+		v.Problem = err.Error()
+	}
+	if v.Model == "" && st.Provider == settings.ProviderGemini {
+		v.Model = llm.DefaultGeminiModel
+	}
+	if v.Problem == "" {
+		v.Models, v.Problem = s.listModels(r.Context(), st)
+	}
+	if len(v.Models) > 0 && !containsModel(v.Models, v.Model) && v.Model != "" {
+		v.Models = append([]llm.Model{{ID: v.Model, Name: v.Model + " (atual)"}}, v.Models...)
+	}
+	s.render(w, http.StatusOK, "modelField", v)
+}
+
+func (s *Server) listModels(ctx context.Context, st settings.Settings) ([]llm.Model, string) {
+	p, err := s.settings.Provider(ctx, st)
+	if err != nil {
+		return nil, describeLLMError(err)
+	}
+	lister, ok := p.(llm.ModelLister)
+	if !ok {
+		return nil, "Este provedor não lista modelos; digite o nome."
+	}
+	ctx, cancel := context.WithTimeout(ctx, testTimeout)
+	defer cancel()
+	models, err := lister.Models(ctx)
+	if err != nil {
+		return nil, "Não foi possível listar os modelos: " + describeLLMError(err)
+	}
+	if len(models) == 0 {
+		return nil, "O provedor não informou nenhum modelo; digite o nome."
+	}
+	return models, ""
+}
+
+func containsModel(ms []llm.Model, id string) bool {
+	for _, m := range ms {
+		if m.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// describeLLMError says in Portuguese what went wrong with the LLM and what
+// the user can do. It never includes the API key: provider messages do not
+// carry it.
+func describeLLMError(err error) string {
+	var e *llm.Error
+	msg := ""
+	if errors.As(err, &e) && e.Message != "" {
+		msg = strings.TrimRight(strings.TrimSpace(e.Message), ".")
+	}
+	withMsg := func(s string) string {
+		if msg == "" {
+			return s + "."
+		}
+		return s + ": " + msg + "."
+	}
+	switch llm.KindOf(err) {
+	case llm.KindNotConfigured:
+		return withMsg("Falta configurar o provedor de LLM em Configurações")
+	case llm.KindAuth:
+		return "A chave da API foi recusada pelo provedor. Confira a chave em Configurações."
+	case llm.KindQuota:
+		return "O provedor limitou as chamadas ou a cota da conta acabou (HTTP 429). A extração tenta de novo sozinha em alguns minutos."
+	case llm.KindBudget:
+		return withMsg("O orçamento diário de tokens deste computador acabou. A extração continua amanhã, ou aumente o orçamento em Configurações")
+	case llm.KindNetwork:
+		return "Não foi possível falar com o provedor. Confira a conexão com a internet ou a URL base."
+	case llm.KindTimeout:
+		return "O provedor demorou demais para responder."
+	case llm.KindServer:
+		return "O provedor falhou ao responder (erro do servidor). Tente de novo mais tarde."
+	case llm.KindBadRequest:
+		return withMsg("O provedor recusou o pedido. Confira o modelo")
+	case llm.KindInvalidResponse:
+		return withMsg("A resposta do modelo veio num formato inesperado")
+	default:
+		return "Erro inesperado: " + err.Error()
+	}
+}

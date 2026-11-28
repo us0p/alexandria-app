@@ -1,0 +1,64 @@
+package library
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+func TestNewScanAppliedCarriesIdentityFactsOnly(t *testing.T) {
+	m := fstest.MapFS{
+		"keep.md": file(note("keep", "Keep"), t0),
+		"edit.md": file(note("edit", "Edit"), t0),
+		"gone.md": file(note("gone", "Gone"), t0),
+		"old.md":  file(note("mv", "Moved"), t0),
+	}
+	prev := mustScan(t, m, Snapshot{}).Snapshot
+	later := t0.Add(1)
+	delete(m, "gone.md")
+	delete(m, "old.md")
+	m["edit.md"] = file(note("edit", "Edited")+"secret body text\n", later)
+	m["new.md"] = file(note("new", "New"), later)
+	m["moved.md"] = file(note("mv", "Moved"), t0)
+
+	ev := NewScanApplied(mustScan(t, m, prev))
+
+	var paths []string
+	for _, f := range ev.Notes {
+		paths = append(paths, f.Path)
+		if f.Hash == "" || f.Title == "" || len(f.Topics) == 0 || f.Size <= 0 {
+			t.Errorf("%s: incomplete facts %+v", f.Path, f)
+		}
+	}
+	if want := []string{"edit.md", "moved.md", "new.md"}; !slices.Equal(paths, want) {
+		t.Errorf("notes = %v, want %v", paths, want)
+	}
+	if !slices.Equal(ev.Removed, []string{"gone.md"}) || len(ev.Renamed) != 1 || ev.Renamed[0].From != "old.md" {
+		t.Errorf("removed %v renamed %+v", ev.Removed, ev.Renamed)
+	}
+	draft, err := ScanAppliedKind.Draft(ev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := string(draft.Data); strings.Contains(s, "secret body text") || strings.Contains(s, `"body"`) {
+		t.Errorf("event carries a Note body: %s", s)
+	}
+}
+
+func TestIdentityOnlyPrevIsReadAgainAndFilledIn(t *testing.T) {
+	m := fstest.MapFS{"a.md": file(note("a", "A")+"body\n", t0)}
+	full := mustScan(t, m, Snapshot{}).Snapshot
+	prev := Snapshot{Notes: []Note{full.Notes[0].Facts().IdentityOnly()}}
+	if prev.Notes[0].Body != "" {
+		t.Fatal("IdentityOnly kept a body")
+	}
+
+	res := mustScan(t, m, prev)
+	if !res.Diff.Empty() {
+		t.Errorf("diff = %+v, want none: the content is the same", res.Diff)
+	}
+	if got := res.Snapshot.Notes[0]; got.Body != full.Notes[0].Body || got.Size != full.Notes[0].Size {
+		t.Errorf("note = %+v, want the body and size read again", got)
+	}
+}

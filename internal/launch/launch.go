@@ -12,9 +12,15 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
+	"github.com/us0p/alexandria-app/internal/llm"
+	"github.com/us0p/alexandria-app/internal/settings"
 	"github.com/us0p/alexandria-app/internal/web"
+	"github.com/us0p/alexandria-app/internal/workspace"
 )
 
 // Config is what the command line asks for.
@@ -24,6 +30,13 @@ type Config struct {
 	// Serve is an address to serve the UI on over plain HTTP instead of
 	// opening a window, or "".
 	Serve string
+	// ConfigDir and CacheDir override the per-machine directories
+	// (os.UserConfigDir and os.UserCacheDir), for development and tests.
+	ConfigDir string
+	CacheDir  string
+	// ExtractOnly, a comma-separated list of Note paths, limits Claim
+	// extraction to those Notes: a development aid to keep a run cheap.
+	ExtractOnly string
 }
 
 // ParseFlags reads the command line (without the program name).
@@ -33,6 +46,9 @@ func ParseFlags(args []string, output io.Writer) (Config, error) {
 	fs.SetOutput(output)
 	fs.StringVar(&c.Library, "library", "", "open the Library at this folder on startup")
 	fs.StringVar(&c.Serve, "serve", "", "serve the UI over HTTP at this address (e.g. 127.0.0.1:8765) instead of opening a window")
+	fs.StringVar(&c.ConfigDir, "config-dir", "", "per-machine config directory (default: the user config directory); for development")
+	fs.StringVar(&c.CacheDir, "cache-dir", "", "per-machine cache directory (default: the user cache directory); for development")
+	fs.StringVar(&c.ExtractOnly, "extract-only", "", "extract Claims only from these comma-separated Note paths; for development")
 	if err := fs.Parse(args); err != nil {
 		return Config{}, err
 	}
@@ -42,22 +58,80 @@ func ParseFlags(args []string, output io.Writer) (Config, error) {
 	return c, nil
 }
 
-// NewServer builds the web Server and opens the Library from the config. A
-// Library that cannot be opened is logged, not fatal: the user can still
-// choose another folder.
+// NewServer builds the web Server and opens a Library: the one from the
+// config or, without one, the last Library opened on this machine. A Library
+// that cannot be opened is logged, not fatal: the opening screen explains
+// why and the user can choose another folder.
 func NewServer(log *slog.Logger, c Config, opts web.Options) (*web.Server, error) {
+	dirs, err := c.machineDirs()
+	if err != nil {
+		return nil, err
+	}
+	store := &settings.Store{ConfigDir: dirs.ConfigDir}
+	st, err := store.Load()
+	if err != nil {
+		log.Warn("read settings, using defaults", "err", err)
+	}
+	backend := &settingsBackend{store: store, ledger: &llm.FileLedger{Path: filepath.Join(dirs.ConfigDir, "alexandria", "usage.json")}}
+	if opts.Settings == nil {
+		opts.Settings = backend
+	}
+	dirs.Extraction = workspace.ExtractionConfig{NewExtractor: backend.extractor, Only: c.extractOnly(), Log: log}
+	if opts.Workspaces == nil {
+		opts.Workspaces = func(ctx context.Context, root string) (web.Workspace, error) {
+			return workspace.Open(ctx, root, dirs)
+		}
+	}
+	if opts.OnOpen == nil {
+		opts.OnOpen = func(root string) {
+			if _, err := store.Update(func(s *settings.Settings) { s.LastLibrary = root }); err != nil {
+				log.Warn("remember last library", "err", err)
+			}
+		}
+	}
 	srv, err := web.NewServer(log, opts)
 	if err != nil {
 		return nil, err
 	}
-	if c.Library != "" {
-		if err := srv.OpenLibrary(c.Library); err != nil {
-			log.Error("open library", "path", c.Library, "err", err)
+	root := c.Library
+	if root == "" {
+		root = st.LastLibrary
+	}
+	if root != "" {
+		if err := srv.OpenLibrary(root); err != nil {
+			log.Error("open library", "path", root, "err", err)
 		} else {
-			log.Info("library opened", "path", c.Library)
+			log.Info("library opened", "path", root)
 		}
 	}
 	return srv, nil
+}
+
+func (c Config) extractOnly() []string {
+	var out []string
+	for _, p := range strings.Split(c.ExtractOnly, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// machineDirs resolves the per-machine directories.
+func (c Config) machineDirs() (workspace.Config, error) {
+	cfg := workspace.Config{ConfigDir: c.ConfigDir, CacheDir: c.CacheDir}
+	var err error
+	if cfg.ConfigDir == "" {
+		if cfg.ConfigDir, err = os.UserConfigDir(); err != nil {
+			return cfg, fmt.Errorf("find the config directory: %w", err)
+		}
+	}
+	if cfg.CacheDir == "" {
+		if cfg.CacheDir, err = os.UserCacheDir(); err != nil {
+			return cfg, fmt.Errorf("find the cache directory: %w", err)
+		}
+	}
+	return cfg, nil
 }
 
 // Serve serves h on l until ctx is done, then shuts down gracefully.
