@@ -51,12 +51,15 @@ type Retired struct {
 
 // Retirement reasons.
 const (
-	// ReasonNoteChanged: the Note was edited, so its Claims for the old
-	// version retire and the new version is extracted again. This is the
-	// temporary rule until Revalidation (M7).
+	// ReasonNoteChanged: the Note was edited and its Claims retired with
+	// the old version. It was the temporary rule before Revalidation (M7)
+	// and is only found in older logs.
 	ReasonNoteChanged = "note-changed"
 	// ReasonNoteRemoved: the Note is no longer in the Library.
 	ReasonNoteRemoved = "note-removed"
+	// ReasonFailedRevalidation: the Note changed and its new text no
+	// longer supports the Claim.
+	ReasonFailedRevalidation = "failed-revalidation"
 )
 
 // SupersededDuplicate says why a Claim never became active: two devices
@@ -84,13 +87,25 @@ type NoteExtracted struct {
 	PromptVersion int       `json:"promptVersion"`
 	Model         string    `json:"model,omitempty"`
 	Usage         llm.Usage `json:"usage"`
+	// Kept are the Claims of earlier versions of the Note that this
+	// version still supports (Revalidation): they keep their identity and
+	// history and move to their new lines. Retired are the ones it no
+	// longer supports, retired with ReasonFailedRevalidation. Both apply
+	// only when this record is the version's extraction (see
+	// projection.Claims), so every device agrees. Version 1 records have
+	// neither.
+	Kept    []Kept    `json:"kept,omitempty"`
+	Retired []Retired `json:"retired,omitempty"`
+	// Revalidation is the LLM usage of revalidating, apart from Usage.
+	RevalidationUsage llm.Usage `json:"revalidationUsage"`
 }
 
 // The claim events.
 var (
-	ExtractedKind     = eventlog.NewKind[Claim]("claim.extracted", 1)
-	RetiredKind       = eventlog.NewKind[Retired]("claim.retired", 1)
-	NoteExtractedKind = eventlog.NewKind[NoteExtracted]("claim.note_extracted", 1)
+	ExtractedKind = eventlog.NewKind[Claim]("claim.extracted", 1)
+	RetiredKind   = eventlog.NewKind[Retired]("claim.retired", 1)
+	// NoteExtractedKind v2 adds Kept and Retired (Revalidation).
+	NoteExtractedKind = eventlog.NewKind[NoteExtracted]("claim.note_extracted", 2)
 )
 
 // claimID derives a stable id from the Note version and the Claim, so the
@@ -111,24 +126,19 @@ type Active struct {
 	NoteHash string
 }
 
-// Retirements applies the temporary rule (until Revalidation in M7) to the
-// current Note versions: the active Claims of a Note that changed retire
-// with ReasonNoteChanged, and those of a Note that is gone retire with
-// ReasonNoteRemoved. A renamed Note keeps its Claims: they follow it to the
-// new path when the Scan is projected.
-func Retirements(current []library.NoteFacts, active []Active) []Retired {
-	hashOf := make(map[string]string, len(current))
+// Removals returns the active Claims whose Note is no longer among the
+// current Notes. A renamed Note keeps its Claims: they follow it to the new
+// path when the Scan is projected. A changed Note keeps them too, until its
+// new version goes through Revalidation.
+func Removals(current []library.NoteFacts, active []Active) []Active {
+	present := make(map[string]bool, len(current))
 	for _, n := range current {
-		hashOf[n.Path] = n.Hash
+		present[n.Path] = true
 	}
-	var out []Retired
+	var out []Active
 	for _, c := range active {
-		hash, ok := hashOf[c.NotePath]
-		switch {
-		case !ok:
-			out = append(out, Retired{ClaimID: c.ID, Reason: ReasonNoteRemoved})
-		case hash != c.NoteHash:
-			out = append(out, Retired{ClaimID: c.ID, Reason: ReasonNoteChanged})
+		if !present[c.NotePath] {
+			out = append(out, c)
 		}
 	}
 	return out

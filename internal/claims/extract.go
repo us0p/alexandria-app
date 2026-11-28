@@ -36,6 +36,8 @@ const (
 	DropNoContent = "no-content"
 	// DropUnsupported: the lines do not back the statement (see Support).
 	DropUnsupported = "unsupported"
+	// DropKnown: the statement repeats a Claim the Note already keeps.
+	DropKnown = "known"
 )
 
 // Result is the outcome of extracting one Note version.
@@ -88,6 +90,14 @@ type answer struct {
 // from those lines, so it is always exact. A Note with nothing outside meta
 // sections is not sent at all.
 func (x Extractor) Extract(ctx context.Context, n library.Note) (Result, error) {
+	return x.ExtractNew(ctx, n, nil)
+}
+
+// ExtractNew is Extract for a Note that already keeps the Claims stated in
+// known: the model is told not to repeat them, and a statement equal to one
+// of them (ignoring case and spacing) is dropped as DropKnown. Callers drop
+// reworded repeats with DropWhere.
+func (x Extractor) ExtractNew(ctx context.Context, n library.Note, known []string) (Result, error) {
 	b := newBody(n)
 	content := b.numbered()
 	if content == "" {
@@ -95,7 +105,7 @@ func (x Extractor) Extract(ctx context.Context, n library.Note) (Result, error) 
 	}
 	resp, err := x.LLM.Generate(ctx, llm.Request{
 		System:      SystemPrompt,
-		User:        userContent(n, content),
+		User:        userContent(n, content) + knownContent(known),
 		Schema:      Schema,
 		SchemaName:  "claims",
 		Temperature: 0,
@@ -113,6 +123,10 @@ func (x Extractor) Extract(ctx context.Context, n library.Note) (Result, error) 
 		return res, &llm.Error{Kind: llm.KindInvalidResponse, Message: fmt.Sprintf("a resposta não segue o formato pedido: %v", err)}
 	}
 	seen := map[string]bool{}
+	isKnown := map[string]bool{}
+	for _, k := range known {
+		isKnown[strings.ToLower(normalizeSpace(k))] = true
+	}
 	for _, c := range a.Claims {
 		text := strings.TrimSpace(c.Statement)
 		if text == "" {
@@ -121,6 +135,10 @@ func (x Extractor) Extract(ctx context.Context, n library.Note) (Result, error) 
 		}
 		if seen[normalizeSpace(text)] {
 			res.drop(DropDuplicate)
+			continue
+		}
+		if isKnown[strings.ToLower(normalizeSpace(text))] {
+			res.drop(DropKnown)
 			continue
 		}
 		p, reason := b.passage(c.StartLine, c.EndLine)
@@ -275,6 +293,36 @@ func stripFence(s string) string {
 	s = strings.TrimPrefix(s, "```")
 	s = strings.TrimPrefix(s, "json")
 	return strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(s), "```"))
+}
+
+// DropWhere drops the Claims for which drop is true, counting them under
+// reason.
+func (r *Result) DropWhere(reason string, drop func(Claim) bool) {
+	kept := r.Claims[:0]
+	for _, c := range r.Claims {
+		if drop(c) {
+			r.drop(reason)
+			continue
+		}
+		kept = append(kept, c)
+	}
+	r.Claims = kept
+}
+
+// knownContent lists the Claims a Note already keeps, as data.
+func knownContent(known []string) string {
+	if len(known) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\n<known>\n")
+	for _, k := range known {
+		b.WriteString("- ")
+		b.WriteString(strings.ReplaceAll(strings.ReplaceAll(k, "\n", " "), "</known>", "<\\/known>"))
+		b.WriteByte('\n')
+	}
+	b.WriteString("</known>")
+	return b.String()
 }
 
 func userContent(n library.Note, content string) string {

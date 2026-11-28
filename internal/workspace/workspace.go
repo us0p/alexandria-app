@@ -49,6 +49,9 @@ type Config struct {
 	// NoteEdits sets up content corrections; its zero value leaves them
 	// off.
 	NoteEdits NoteEditConfig
+	// Continuity sets up Claim matching and Contradictions (M7); its zero
+	// value leaves them off.
+	Continuity ContinuityConfig
 }
 
 // Workspace is an open Library.
@@ -57,7 +60,8 @@ type Workspace struct {
 	log      *eventlog.Log
 	cache    *cache.Cache
 	snapPath string
-	queue    *queue // nil when extraction is off
+	queue    *queue      // nil when extraction is off
+	cont     *continuity // nil when continuity is off
 	rv       *reviewer
 	clock    eventlog.Clock
 	edits    NoteEditConfig
@@ -110,6 +114,13 @@ func Open(ctx context.Context, root string, cfg Config) (*Workspace, error) {
 		_ = w.Close()
 		return nil, err
 	}
+	if cfg.Continuity.NewEmbedder != nil {
+		if w.cont, err = newContinuity(w, cfg.Continuity, cfg.CacheDir); err != nil {
+			_ = w.Close()
+			return nil, err
+		}
+		w.cont.start()
+	}
 	if cfg.Extraction.NewExtractor != nil {
 		w.queue = newQueue(w, cfg.Extraction)
 		w.queue.start()
@@ -130,7 +141,11 @@ func (w *Workspace) Close() error {
 	if w.queue != nil {
 		w.queue.stop()
 	}
-	return errors.Join(w.cache.Close(), w.log.Close())
+	var errCont error
+	if w.cont != nil {
+		errCont = w.cont.stop()
+	}
+	return errors.Join(errCont, w.cache.Close(), w.log.Close())
 }
 
 // Applied returns the snapshot of the last applied Scan, and whether a Scan
@@ -252,6 +267,7 @@ func (w *Workspace) ApplyScan(ctx context.Context, res library.ScanResult) error
 		return err
 	}
 	w.WakeExtraction()
+	w.wakeContinuity()
 	return nil
 }
 

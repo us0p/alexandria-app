@@ -54,6 +54,11 @@ type fakeLLM struct {
 	// fixes counts content corrections; lastFix is the last one asked.
 	fixes   int
 	lastFix string
+	// extractions are the user contents of extraction requests;
+	// revalidations and judgements count those calls.
+	extractions   []string
+	revalidations int
+	judgements    int
 }
 
 var (
@@ -66,7 +71,14 @@ func (f *fakeLLM) Generate(_ context.Context, req llm.Request) (llm.Response, er
 	defer f.mu.Unlock()
 	switch req.System {
 	case claims.SystemPrompt:
+		f.extractions = append(f.extractions, req.User)
 		return quoting(req)
+	case claims.RevalidationPrompt:
+		f.revalidations++
+		return revalidating(req)
+	case claims.ContradictionPrompt:
+		f.judgements++
+		return judging(req)
 	case questions.SystemPrompt:
 		if f.fail != nil {
 			return llm.Response{}, f.fail

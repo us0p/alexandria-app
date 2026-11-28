@@ -127,7 +127,7 @@ func TestApplyingAScanExtractsClaimsInTheBackground(t *testing.T) {
 	}
 }
 
-func TestChangedNoteRetiresOldClaimsAndExtractsAgain(t *testing.T) {
+func TestChangedNoteRevalidatesThenExtractsWhatIsNew(t *testing.T) {
 	root, m := newLibrary(t), newMachine(t)
 	fake := &llmtest.Fake{Func: quoting}
 	w := openWith(t, root, extracting(m, fake))
@@ -161,8 +161,10 @@ func TestChangedNoteRetiresOldClaimsAndExtractsAgain(t *testing.T) {
 	if moved := noteClaims(t, w, "notes/pilha.md"); len(moved) != 1 || moved[0].ID != stackClaims[0].ID {
 		t.Errorf("renamed Note claims = %+v, want the same Claim as before", moved)
 	}
-	if len(fake.Calls()) != 3 {
-		t.Errorf("calls = %d, want 3: the rename is not extracted again", len(fake.Calls()))
+	// Two first extractions, then Revalidation (the fake supports nothing)
+	// and extraction of the changed Note; the rename costs nothing.
+	if len(fake.Calls()) != 4 || fake.Calls()[2].System != claims.RevalidationPrompt {
+		t.Errorf("calls = %d, want 4: the rename is not extracted again", len(fake.Calls()))
 	}
 
 	if err := os.Remove(filepath.Join(root, "notes/pilha.md")); err != nil {

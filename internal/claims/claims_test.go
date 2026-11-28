@@ -203,7 +203,7 @@ func TestExtractKeepsGroundedClaimsAndCountsDropsByReason(t *testing.T) {
 		t.Errorf("usage = %+v", res.Usage)
 	}
 	ev := res.Event(shortNote())
-	if ev.Claims != 3 || ev.Dropped != 11 || !maps.Equal(ev.Drops, wantDrops) || ev.Usage.Total != 380 || ev.NoteHash != "h1" || ev.PromptVersion != 2 {
+	if ev.Claims != 3 || ev.Dropped != 11 || !maps.Equal(ev.Drops, wantDrops) || ev.Usage.Total != 380 || ev.NoteHash != "h1" || ev.PromptVersion != 3 {
 		t.Errorf("event = %+v", ev)
 	}
 
@@ -302,7 +302,7 @@ func TestSchemaAsksForLineRanges(t *testing.T) {
 	if !slices.Equal(req, []any{"statement", "start_line", "end_line"}) {
 		t.Errorf("required = %v", req)
 	}
-	if claims.PromptVersion != 2 {
+	if claims.PromptVersion != 3 {
 		t.Errorf("PromptVersion = %d", claims.PromptVersion)
 	}
 }
@@ -350,7 +350,7 @@ func TestRangeSpanningAHeadingBelongsToWhereItsTextStarts(t *testing.T) {
 	}
 }
 
-func TestRetirements(t *testing.T) {
+func TestRemovals(t *testing.T) {
 	current := []library.NoteFacts{{Path: "same.md", Hash: "h1"}, {Path: "edited.md", Hash: "h2"}, {Path: "renamed-to.md", Hash: "h1"}}
 	active := []claims.Active{
 		{ID: "c1", NotePath: "same.md", NoteHash: "h1"},
@@ -358,12 +358,11 @@ func TestRetirements(t *testing.T) {
 		{ID: "c3", NotePath: "gone.md", NoteHash: "h1"},
 		{ID: "c4", NotePath: "renamed-to.md", NoteHash: "h1"},
 	}
-	got := claims.Retirements(current, active)
-	want := []claims.Retired{{ClaimID: "c2", Reason: claims.ReasonNoteChanged}, {ClaimID: "c3", Reason: claims.ReasonNoteRemoved}}
-	if !slices.Equal(got, want) {
-		t.Errorf("Retirements = %+v, want %+v", got, want)
+	got := claims.Removals(current, active)
+	if len(got) != 1 || got[0].ID != "c3" {
+		t.Errorf("Removals = %+v, want only the Claim of the removed Note (an edited Note goes through Revalidation)", got)
 	}
-	if got := claims.Retirements(nil, nil); len(got) != 0 {
+	if got := claims.Removals(nil, nil); len(got) != 0 {
 		t.Errorf("nothing to retire: %+v", got)
 	}
 }
