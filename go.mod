@@ -3,6 +3,7 @@ module github.com/us0p/alexandria-app
 go 1.26.8
 
 require (
+	github.com/gofrs/flock v0.13.2
 	github.com/wailsapp/wails/v3 v3.1.0
 	modernc.org/sqlite v1.63.0
 )

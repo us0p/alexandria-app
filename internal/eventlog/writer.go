@@ -16,7 +16,8 @@ import (
 var ErrClosed = errors.New("eventlog: writer is closed")
 
 // Writer appends events to this device's own log. It is safe for concurrent
-// use within one process. Only one process per device may write at a time.
+// use within one process. Only one Writer per device may write at a time;
+// Open enforces that with a lock (see ErrLibraryInUse).
 type Writer struct {
 	mu      sync.Mutex
 	dir     string

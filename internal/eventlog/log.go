@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+
+	"github.com/gofrs/flock"
 )
 
 // Config locates a Library's log and this machine's identity.
@@ -26,11 +28,17 @@ type Log struct {
 	library   string
 	libraryID string
 	w         *Writer
+	lock      *flock.Flock
 }
 
-// Open loads or creates the Library id and this machine's device id, opens the
-// device's Writer and reads the merged log once, so Appends sort after every
-// event already in it (see Writer.Append).
+// Open loads or creates the Library id and this machine's device id, takes the
+// device's lock on the Library, opens the device's Writer and reads the merged
+// log once, so Appends sort after every event already in it (see
+// Writer.Append).
+//
+// The lock is an advisory file lock in ConfigDir, never in the Library. If
+// another Log already holds it (a second app instance on this machine), Open
+// returns ErrLibraryInUse. Close releases it.
 func Open(cfg Config) (*Log, error) {
 	if cfg.Library == "" || cfg.ConfigDir == "" {
 		return nil, errors.New("eventlog: Library and ConfigDir are required")
@@ -52,16 +60,21 @@ func Open(cfg Config) (*Log, error) {
 	if err != nil {
 		return nil, err
 	}
+	lock, err := lockLibrary(cfg.ConfigDir, libraryID, device)
+	if err != nil {
+		return nil, err
+	}
 	w, err := OpenWriter(cfg.Library, device, cfg.Clock, cfg.Entropy)
 	if err != nil {
+		_ = lock.Unlock()
 		return nil, fmt.Errorf("open writer: %w", err)
 	}
-	l := &Log{library: cfg.Library, libraryID: libraryID, w: w}
+	l := &Log{library: cfg.Library, libraryID: libraryID, w: w, lock: lock}
 	// Observe the whole merged log once, so the first Append after a restart
 	// already sorts after every device's events (see Writer.Append), even
 	// when the caller's first ReadSince resumes from saved positions.
 	if _, err := l.ReadSince(nil); err != nil {
-		_ = w.Close()
+		_ = l.Close()
 		return nil, err
 	}
 	return l, nil
@@ -89,5 +102,8 @@ func (l *Log) ReadSince(from Positions) (Batch, error) {
 	return b, nil
 }
 
-// Close closes the Writer.
-func (l *Log) Close() error { return l.w.Close() }
+// Close closes the Writer and releases the Library lock. It is safe to call
+// more than once.
+func (l *Log) Close() error {
+	return errors.Join(l.w.Close(), l.lock.Unlock())
+}
