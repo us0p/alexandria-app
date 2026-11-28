@@ -101,11 +101,15 @@ type ReviewToday struct {
 	// Queue counts the Claims waiting to enter review after today.
 	Queue       int
 	BlocksToday int
-	XPToday     int
-	XPTotal     int
-	Streak      progress.Streak
-	InReview    int
-	Mature      int
+	// XPToday and XPTotal count the XP of Daily Review blocks and of
+	// Challenges.
+	XPToday int
+	XPTotal int
+	// Coins is the Coin balance.
+	Coins    int
+	Streak   progress.Streak
+	InReview int
+	Mature   int
 }
 
 // plan builds today's Daily Review.
@@ -195,6 +199,18 @@ func (w *Workspace) ReviewToday(ctx context.Context) (ReviewToday, error) {
 	}
 	t.BlocksToday, t.XPToday = totals.BlocksCompleted, totals.XP
 	if t.XPTotal, err = projection.TotalXP(ctx, db); err != nil {
+		return t, err
+	}
+	challengeXP, err := projection.ChallengeXPOn(ctx, db, string(today))
+	if err != nil {
+		return t, err
+	}
+	challengeTotal, err := projection.ChallengeXPTotal(ctx, db)
+	if err != nil {
+		return t, err
+	}
+	t.XPToday, t.XPTotal = t.XPToday+challengeXP, t.XPTotal+challengeTotal
+	if t.Coins, err = projection.CoinBalance(ctx, db); err != nil {
 		return t, err
 	}
 	t.Streak, err = w.streak(ctx, today, len(plan) > 0)

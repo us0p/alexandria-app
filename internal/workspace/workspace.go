@@ -49,6 +49,9 @@ type Config struct {
 	// NoteEdits sets up content corrections; its zero value leaves them
 	// off.
 	NoteEdits NoteEditConfig
+	// Challenges sets up the Timed Challenge; its zero value draws with a
+	// random seed.
+	Challenges ChallengeConfig
 }
 
 // Workspace is an open Library.
@@ -59,6 +62,7 @@ type Workspace struct {
 	snapPath string
 	queue    *queue // nil when extraction is off
 	rv       *reviewer
+	ch       *challenger
 	clock    eventlog.Clock
 	edits    NoteEditConfig
 
@@ -95,7 +99,7 @@ func Open(ctx context.Context, root string, cfg Config) (*Workspace, error) {
 	}
 	w := &Workspace{
 		root: root, log: log, cache: c, snapPath: filepath.Join(filepath.Dir(c.Path()), snapshotFile),
-		clock: cfg.Clock, edits: cfg.NoteEdits, rv: newReviewer(cfg),
+		clock: cfg.Clock, edits: cfg.NoteEdits, rv: newReviewer(cfg), ch: newChallenger(cfg.Challenges),
 	}
 	if err := w.loadApplied(ctx); err != nil {
 		_ = w.Close()
