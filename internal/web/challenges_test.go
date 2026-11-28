@@ -1,0 +1,260 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/us0p/alexandria-app/internal/challenge"
+	"github.com/us0p/alexandria-app/internal/llm"
+	"github.com/us0p/alexandria-app/internal/projection"
+	"github.com/us0p/alexandria-app/internal/questions"
+	"github.com/us0p/alexandria-app/internal/workspace"
+)
+
+// challengeLLM is reviewLLM with multiple-choice Questions that have
+// options.
+func challengeLLM(ctx context.Context, req llm.Request) (llm.Response, error) {
+	if req.System != questions.SystemPrompt || !strings.Contains(req.User, `kind="multiple_choice"`) {
+		return reviewLLM(ctx, req)
+	}
+	var items []map[string]any
+	for _, m := range reviewClaimTag.FindAllStringSubmatch(req.User, -1) {
+		n, _ := strconv.Atoi(m[1])
+		it := map[string]any{"claim": n, "prompt": "Pergunta sobre: " + m[4], "answer": m[4], "options": []string{}, "correct_index": 0}
+		if m[2] == "multiple_choice" {
+			it["prompt"], it["options"], it["correct_index"] = "Qual destas é verdadeira?", []string{"errada A", m[4], "errada B", "errada C"}, 1
+		}
+		items = append(items, it)
+	}
+	data, _ := json.Marshal(map[string]any{"questions": items})
+	return llm.Response{Text: string(data), Usage: llm.Usage{Total: 10}}, nil
+}
+
+// seenServer is a Library of n Claims in Topic "recursao", all answered
+// once in the Daily Review.
+func seenServer(t *testing.T, n int) (*Server, *workspace.Workspace) {
+	t.Helper()
+	srv, ws := reviewServerWith(t, n, llm.ProviderFunc(challengeLLM))
+	for answered := 0; answered < n; {
+		b, err := ws.StartBlock(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range b.Items {
+			if _, err := ws.Answer(t.Context(), b.ID, i, "certo"); err != nil {
+				t.Fatal(err)
+			}
+			answered++
+		}
+	}
+	return srv, ws
+}
+
+// answerForm is the form a right (or wrong) answer to q posts.
+func answerForm(q questions.Stored, pos int, right bool) url.Values {
+	f := url.Values{"position": {strconv.Itoa(pos)}}
+	switch q.Format {
+	case questions.FormatMultipleChoice:
+		c := q.Correct
+		if !right {
+			c = (c + 1) % len(q.Options)
+		}
+		f.Set("choice", strconv.Itoa(c))
+	case questions.FormatTrueFalse:
+		f.Set("truth", strconv.FormatBool(*q.Truth == right))
+	default:
+		f.Set("text", q.Answer)
+		if !right {
+			f.Set("text", "outra coisa")
+		}
+	}
+	return f
+}
+
+func TestChallengesScreenShowsLevelStates(t *testing.T) {
+	srv, ws := reviewServerWith(t, 10, llm.ProviderFunc(challengeLLM))
+	body := do(t, srv, http.MethodGet, "/challenges").Body.String()
+	mustContain(t, body, `href="/challenges" aria-current="page">Desafios`, "recursao", "0 de 10 Claims vistas",
+		"faltam 10 perguntas vistas", "Trancado", "Conclua o nível anterior.", "10 perguntas · 30 XP · 100% do tempo")
+	mustNotContain(t, body, "/challenges/prepare")
+	mustContain(t, post(t, srv, "/challenges/start", url.Values{"topic": {"recursao"}, "level": {"1"}}).Body.String(),
+		"O nível 1 de recursao está bloqueado: faltam 10 perguntas vistas.")
+
+	b, _ := ws.StartBlock(t.Context())
+	for i := range b.Items {
+		if _, err := ws.Answer(t.Context(), b.ID, i, "certo"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body = do(t, srv, http.MethodGet, "/challenges").Body.String()
+	mustContain(t, body, "10 de 10 Claims vistas", "Desbloqueado", `href="/challenges/prepare?level=1&amp;topic=recursao">Jogar`)
+	mustContain(t, post(t, srv, "/challenges/start", url.Values{"topic": {"recursao"}, "level": {"2"}}).Body.String(),
+		"Conclua o nível 1 de recursao para desbloquear o nível 2.")
+	mustContain(t, post(t, srv, "/challenges/start", url.Values{"topic": {"recursao"}, "level": {"9"}}).Body.String(), "Desafio inválido.")
+	mustContain(t, do(t, srv, http.MethodGet, "/challenges/prepare?topic=recursao").Body.String(), "Desafio inválido.")
+	mustContain(t, do(t, srv, http.MethodGet, "/challenges/runs/nope").Body.String(), "Desafio não encontrado.")
+}
+
+func TestChallengesWithoutALibrary(t *testing.T) {
+	srv := newTestServer(t)
+	for _, rec := range []*httptest.ResponseRecorder{
+		do(t, srv, http.MethodGet, "/challenges"),
+		do(t, srv, http.MethodGet, "/challenges/prepare?topic=x&level=1"),
+		post(t, srv, "/challenges/start", url.Values{"topic": {"x"}, "level": {"1"}}),
+		do(t, srv, http.MethodGet, "/challenges/runs/x"),
+		post(t, srv, "/challenges/runs/x/answer", nil),
+		post(t, srv, "/challenges/runs/x/leave", nil),
+	} {
+		mustContain(t, rec.Body.String(), "Abra uma Library para jogar os Desafios.")
+	}
+}
+
+func TestChallengeRunInFocusMode(t *testing.T) {
+	srv, ws := seenServer(t, 10)
+
+	body := do(t, srv, http.MethodGet, "/challenges/prepare?topic=recursao&level=1").Body.String()
+	mustContain(t, body, "o-app--focus", "Preparando o desafio…", `hx-post="/challenges/start"`, `hx-trigger="load, submit"`,
+		`name="topic" value="recursao"`, `name="level" value="1"`, "O tempo só começa quando todas estiverem prontas.")
+	mustNotContain(t, body, "c-topbar", "data-countdown")
+
+	rec := post(t, srv, "/challenges/start", url.Values{"topic": {"recursao"}, "level": {"1"}})
+	open, ok, err := ws.OpenChallenge(t.Context())
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if got := rec.Header().Get("HX-Push-Url"); got != "/challenges/runs/"+open.ID {
+		t.Errorf("push url = %q", got)
+	}
+	body = rec.Body.String()
+	mustContain(t, body, "o-app--focus", "Desafio · recursao · nível 1", "Tempo", `role="timer" data-countdown`,
+		`data-expire-href="/challenges/runs/`+open.ID+`"`, `<span class="c-hud__value">1/10</span>`, "Combo",
+		`action="/challenges/runs/`+open.ID+`/leave"`, `action="/challenges/runs/`+open.ID+`/answer"`)
+	mustNotContain(t, body, "c-topbar")
+
+	// Each format has its own controls.
+	formats := map[questions.Format]bool{}
+	for pos, q := range open.Questions {
+		formats[q.Format] = true
+		body = do(t, srv, http.MethodGet, "/challenges/runs/"+open.ID).Body.String()
+		switch q.Format {
+		case questions.FormatMultipleChoice:
+			mustContain(t, body, `name="choice" value="0"`, "Qual destas é verdadeira?", `c-option__key" aria-hidden="true">D`)
+		case questions.FormatTrueFalse:
+			mustContain(t, body, "Verdadeiro ou falso?", `name="truth" value="true"`, `name="truth" value="false"`)
+		case questions.FormatCloze:
+			mustContain(t, body, "Complete a lacuna.", `name="text"`, questions.Blank)
+		}
+		// The 3rd answer is wrong; the next screen says so.
+		body = post(t, srv, "/challenges/runs/"+open.ID+"/answer", answerForm(q, pos, pos != 2)).Body.String()
+		if pos == 2 {
+			mustContain(t, body, "✕</span> Errado", "Resposta: ", `c-hud__value c-hud__combo">0`)
+		}
+		if pos == 3 {
+			mustContain(t, body, "✓</span> Correto", `c-hud__value c-hud__combo">1`, `<span class="c-hud__value">5/10</span>`)
+		}
+	}
+	if len(formats) != 3 {
+		t.Errorf("formats = %v", formats)
+	}
+	mustContain(t, body, "c-celebration c-celebration--level", "Nível concluído!", "+51 XP", "+50 Coins", "Novo recorde!",
+		"Nível 2 desbloqueado", "primeira conclusão do nível", "Combo final", "1,70×", "Perguntas erradas", "1 Recheck na próxima Daily Review",
+		"Sua resposta", "Esperada", `href="/challenges/prepare?level=2&amp;topic=recursao">Jogar o nível 2`)
+	mustNotContain(t, body, "c-celebration--impecavel", "data-countdown")
+
+	// The dashboard shows the Coins and counts the Challenge XP today.
+	body = do(t, srv, http.MethodGet, "/").Body.String()
+	mustContain(t, body, `c-chip c-chip--coins"><span aria-hidden="true">●</span> 50`, "+71 XP")
+	body = do(t, srv, http.MethodGet, "/challenges").Body.String()
+	mustContain(t, body, "Concluído", "Recorde <strong>1,70×</strong>", "Jogar de novo")
+}
+
+func TestLeavingAChallengeEndsItAsATimeout(t *testing.T) {
+	srv, ws := seenServer(t, 10)
+	post(t, srv, "/challenges/start", url.Values{"topic": {"recursao"}, "level": {"1"}})
+	open, _, _ := ws.OpenChallenge(t.Context())
+	mustContain(t, do(t, srv, http.MethodGet, "/challenges").Body.String(), "Desafio em andamento: recursao, nível 1.", "/challenges/runs/"+open.ID)
+	post(t, srv, "/challenges/runs/"+open.ID+"/answer", answerForm(open.Questions[0], 0, true))
+
+	rec := post(t, srv, "/challenges/runs/"+open.ID+"/leave", nil)
+	if rec.Header().Get("HX-Push-Url") != "/challenges" {
+		t.Errorf("push url = %q", rec.Header().Get("HX-Push-Url"))
+	}
+	mustContain(t, rec.Body.String(), "Desafio abandonado: conta como tempo esgotado e rendeu 3 XP.")
+	mustNotContain(t, rec.Body.String(), "Desafio em andamento")
+	body := do(t, srv, http.MethodGet, "/challenges/runs/"+open.ID).Body.String()
+	mustContain(t, body, "Desafio abandonado", "Sair no meio conta como tempo esgotado.", "XP parcial: 1 de 10 respondidas", "Respondidas")
+	mustNotContain(t, body, "c-celebration")
+	// Leaving again changes nothing.
+	mustContain(t, post(t, srv, "/challenges/runs/"+open.ID+"/leave", nil).Body.String(), "rendeu 3 XP.")
+}
+
+func TestOutcomeScreens(t *testing.T) {
+	srv := newTestServer(t)
+	run := func(level challenge.Level, correct bool, completed bool) workspace.ChallengeRun {
+		ch := challenge.Challenge{Kind: challenge.KindTimed, Topic: "go", Level: level}
+		truth := true
+		q := questions.Stored{Question: questions.Question{ID: "q1", Format: questions.FormatTrueFalse, Prompt: "Go tem GC.", Answer: "Go tem GC.", Truth: &truth}}
+		o := challenge.Outcome{Challenge: ch, Completed: completed, Questions: 1, Answered: 1, Multiplier: 1, Flawless: correct && completed}
+		if correct {
+			o.Correct, o.Combo, o.Multiplier = 1, 1, 2
+		}
+		return workspace.ChallengeRun{
+			ChallengeRun: projection.ChallengeRun{
+				ID: "r", Challenge: ch, Status: challenge.StatusCompleted,
+				Items:   []challenge.Item{{ClaimID: "c1", QuestionID: "q1"}},
+				Answers: []projection.ChallengeAnswer{{QuestionID: "q1", Response: "Falso", Correct: correct, At: time.Second}},
+				Outcome: &o, Reward: &challenge.Reward{XP: 180},
+			},
+			Questions: []questions.Stored{q},
+		}
+	}
+	render := func(r workspace.ChallengeRun) string {
+		rec := httptest.NewRecorder()
+		srv.render(rec, http.StatusOK, "app", appView{Open: true, Focus: true, Challenge: challengeScreen(r)})
+		return rec.Body.String()
+	}
+	body := render(run(challenge.Level3, true, true))
+	mustContain(t, body, "c-celebration c-celebration--impecavel", "Impecável!", "Nível 3 sem nenhum erro.", "2,00×")
+	mustNotContain(t, body, "c-celebration--level", "Perguntas erradas")
+
+	body = render(run(challenge.Level3, false, true))
+	mustContain(t, body, "c-celebration--level", "Nível concluído!", "sem XP: o recorde não foi superado", "Go tem GC.", "Falso", "Esperada</span> Verdadeiro")
+	mustNotContain(t, body, "impecavel")
+
+	body = render(run(challenge.Level1, true, false))
+	mustContain(t, body, "Tempo esgotado", "O tempo acabou antes da última pergunta.", "XP parcial")
+	mustNotContain(t, body, "c-celebration")
+}
+
+func TestCountdownAndMultiplierFormats(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		0: "0:00", -time.Second: "0:00", time.Millisecond: "0:01", time.Second: "0:01",
+		122 * time.Second: "2:02", 122*time.Second + time.Millisecond: "2:03",
+	} {
+		if got := countdown(d); got != want {
+			t.Errorf("countdown(%v) = %q, want %q", d, got, want)
+		}
+	}
+	for m, want := range map[float64]string{1: "1,00×", 2: "2,00×", 1 + 5.0/15: "1,33×", 1.7: "1,70×"} {
+		if got := multiplier(m); got != want {
+			t.Errorf("multiplier(%v) = %q, want %q", m, got, want)
+		}
+	}
+}
+
+func TestThemeToggleKeepsTheChallengesScreen(t *testing.T) {
+	srv, _ := reviewServerWith(t, 1, llm.ProviderFunc(challengeLLM))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/theme", http.NoBody)
+	req.Header.Set("HX-Request", "true")
+	req.Header.Set("HX-Current-URL", "http://localhost/challenges")
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	mustContain(t, rec.Body.String(), `data-theme="light"`, "c-challenges", "recursao")
+}

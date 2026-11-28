@@ -130,6 +130,7 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 	s.mux.HandleFunc("POST /settings/models", s.handleModels)
 	s.registerReview()
 	s.registerNoteEdits()
+	s.registerChallenges()
 	return s, nil
 }
 
@@ -139,7 +140,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // appView is everything the "app" template needs. Exactly one of Today,
-// Browse, Settings, Review and Edits is set.
+// Browse, Settings, Review, Edits, Challenges and Challenge is set.
 type appView struct {
 	Theme    Theme
 	Open     bool   // a Library is open: the top bar shows navigation
@@ -154,6 +155,10 @@ type appView struct {
 	// Edits is a Note Edits screen: the Change Review, Edit Conflicts or
 	// Note History.
 	Edits *editsView
+	// Challenges is the "Desafios" screen, and Challenge a Challenge run
+	// in full-screen focus mode.
+	Challenges *challengesView
+	Challenge  *challengeView
 	// Badge counts the pending Change Review items and Edit Conflicts; it
 	// is left out in focus mode.
 	Badge  *editBadge
@@ -214,6 +219,8 @@ func (s *Server) pageFor(u *url.URL) appView {
 		return s.conflictsPage(u.Query())
 	case "/history":
 		return s.historyPage(u.Query())
+	case "/challenges":
+		return s.challengesPage(u.Query())
 	default:
 		return s.todayPage(u.Query())
 	}
