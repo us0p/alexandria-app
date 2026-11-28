@@ -22,6 +22,7 @@ Flags of `cmd/alexandria`:
 - `--library <folder>` opens that Library at startup. Without it, the app reopens the last Library used on this machine.
 - `--serve <addr>` serves the same UI over plain HTTP instead of opening a window, so it can be tested with a browser or curl. For example, `go run ./cmd/alexandria --serve 127.0.0.1:8765 --library ~/notes`. The native folder picker is not available in this mode.
 - `--config-dir <dir>` and `--cache-dir <dir>` replace the per-machine config and cache directories (by default the user's, for example `~/.config/alexandria` and `~/.cache/alexandria`), so a development run does not touch the real ones.
+- `--extract-only <path,path>` limits Claim extraction to those Note paths (relative to the Library), to keep a development run cheap.
 
 ## Quality gates
 

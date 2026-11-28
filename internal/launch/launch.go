@@ -13,8 +13,11 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
+	"github.com/us0p/alexandria-app/internal/llm"
 	"github.com/us0p/alexandria-app/internal/settings"
 	"github.com/us0p/alexandria-app/internal/web"
 	"github.com/us0p/alexandria-app/internal/workspace"
@@ -31,6 +34,9 @@ type Config struct {
 	// (os.UserConfigDir and os.UserCacheDir), for development and tests.
 	ConfigDir string
 	CacheDir  string
+	// ExtractOnly, a comma-separated list of Note paths, limits Claim
+	// extraction to those Notes: a development aid to keep a run cheap.
+	ExtractOnly string
 }
 
 // ParseFlags reads the command line (without the program name).
@@ -42,6 +48,7 @@ func ParseFlags(args []string, output io.Writer) (Config, error) {
 	fs.StringVar(&c.Serve, "serve", "", "serve the UI over HTTP at this address (e.g. 127.0.0.1:8765) instead of opening a window")
 	fs.StringVar(&c.ConfigDir, "config-dir", "", "per-machine config directory (default: the user config directory); for development")
 	fs.StringVar(&c.CacheDir, "cache-dir", "", "per-machine cache directory (default: the user cache directory); for development")
+	fs.StringVar(&c.ExtractOnly, "extract-only", "", "extract Claims only from these comma-separated Note paths; for development")
 	if err := fs.Parse(args); err != nil {
 		return Config{}, err
 	}
@@ -65,6 +72,11 @@ func NewServer(log *slog.Logger, c Config, opts web.Options) (*web.Server, error
 	if err != nil {
 		log.Warn("read settings, using defaults", "err", err)
 	}
+	backend := &settingsBackend{store: store, ledger: &llm.FileLedger{Path: filepath.Join(dirs.ConfigDir, "alexandria", "usage.json")}}
+	if opts.Settings == nil {
+		opts.Settings = backend
+	}
+	dirs.Extraction = workspace.ExtractionConfig{NewExtractor: backend.extractor, Only: c.extractOnly(), Log: log}
 	if opts.Workspaces == nil {
 		opts.Workspaces = func(ctx context.Context, root string) (web.Workspace, error) {
 			return workspace.Open(ctx, root, dirs)
@@ -93,6 +105,16 @@ func NewServer(log *slog.Logger, c Config, opts web.Options) (*web.Server, error
 		}
 	}
 	return srv, nil
+}
+
+func (c Config) extractOnly() []string {
+	var out []string
+	for _, p := range strings.Split(c.ExtractOnly, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // machineDirs resolves the per-machine directories.
