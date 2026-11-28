@@ -90,3 +90,10 @@ func (b *settingsBackend) correctionLLM(ctx context.Context) (llm.Provider, erro
 	c, _, err := b.client(ctx)
 	return c, err
 }
+
+// judge builds the Contradiction judge from the current settings, behind
+// the same retrying, budgeted Client as extraction.
+func (b *settingsBackend) judge(ctx context.Context) (claims.Judge, error) {
+	c, model, err := b.client(ctx)
+	return claims.Judge{LLM: c, Model: model}, err
+}

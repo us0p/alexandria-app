@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/us0p/alexandria-app/internal/cache"
+	"github.com/us0p/alexandria-app/internal/claims"
 	"github.com/us0p/alexandria-app/internal/eventlog"
 	"github.com/us0p/alexandria-app/internal/library"
 	"github.com/us0p/alexandria-app/internal/questions"
@@ -25,13 +26,20 @@ import (
 //
 // It also records when each Note path was first seen in a Scan, which
 // orders the queue of new Claims (oldest Note first).
+//
+// When a new Claim is matched to an older one (claim.matching,
+// claim.match_resolved), its Questions, answers and Recheck flags move to
+// the older Claim and that card is replayed, so the review history
+// continues as one. Rows that arrive later for the new Claim follow it
+// there too. A purged Claim's Questions, card and flags are dropped. Both
+// read the claims table, so this projector must come after Claims.
 type Review struct{}
 
 // Name implements cache.Projector.
 func (Review) Name() string { return "review" }
 
 // Version implements cache.Projector.
-func (Review) Version() int { return 1 }
+func (Review) Version() int { return 2 }
 
 // Migrate implements cache.Projector.
 func (Review) Migrate(ctx context.Context, tx *sql.Tx) error {
@@ -183,9 +191,31 @@ func (Review) Apply(ctx context.Context, tx *sql.Tx, e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
+		claimID, err := CanonicalClaim(ctx, tx, r.ClaimID)
+		if err != nil {
+			return err
+		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO review_rechecks (event_id, claim_id, question_id, source, flagged_at_ns) VALUES (?, ?, ?, ?, ?)
-			ON CONFLICT (event_id) DO NOTHING`, e.ID, r.ClaimID, r.QuestionID, r.Source, e.At.UnixNano())
+			ON CONFLICT (event_id) DO NOTHING`, e.ID, claimID, r.QuestionID, r.Source, e.At.UnixNano())
 		return err
+	}
+	if m, ok, err := claims.MatchingKind.Decode(e); err != nil || ok {
+		if err != nil {
+			return err
+		}
+		return moveMatched(ctx, tx, m.ClaimID)
+	}
+	if m, ok, err := claims.MatchResolvedKind.Decode(e); err != nil || ok {
+		if err != nil {
+			return err
+		}
+		return moveMatched(ctx, tx, m.ClaimID)
+	}
+	if p, ok, err := claims.PurgedKind.Decode(e); err != nil || ok {
+		if err != nil {
+			return err
+		}
+		return dropPurged(ctx, tx, p)
 	}
 	scan, ok, err := library.ScanAppliedKind.Decode(e)
 	if err != nil || !ok {
@@ -216,11 +246,15 @@ func applyGenerated(ctx context.Context, tx *sql.Tx, e eventlog.Event, q questio
 	if q.Truth != nil {
 		truth = *q.Truth
 	}
+	claimID, err := CanonicalClaim(ctx, tx, q.ClaimID)
+	if err != nil {
+		return err
+	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO questions
 		(id, claim_id, format, tier, prompt, answer, options, correct, truth, prompt_version, model, input_tokens, output_tokens, total_tokens, generated_at_ns, seq)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COUNT(*) FROM questions))
 		ON CONFLICT (id) DO NOTHING`,
-		q.ID, q.ClaimID, q.Format, q.Tier, q.Prompt, q.Answer, string(options), q.Correct, truth, q.PromptVersion, q.Model,
+		q.ID, claimID, q.Format, q.Tier, q.Prompt, q.Answer, string(options), q.Correct, truth, q.PromptVersion, q.Model,
 		q.Usage.Input, q.Usage.Output, q.Usage.Total, e.At.UnixNano())
 	return err
 }
@@ -261,8 +295,12 @@ func applyBlockStarted(ctx context.Context, tx *sql.Tx, e eventlog.Event, b revi
 		return nil
 	}
 	for i, it := range b.Items {
+		claimID, err := CanonicalClaim(ctx, tx, it.ClaimID)
+		if err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO review_block_items (block_id, position, claim_id, question_id, kind, recheck) VALUES (?, ?, ?, ?, ?, ?)`,
-			e.ID, i, it.ClaimID, it.QuestionID, it.Kind, it.Recheck); err != nil {
+			e.ID, i, claimID, it.QuestionID, it.Kind, it.Recheck); err != nil {
 			return err
 		}
 	}
@@ -286,6 +324,9 @@ func applyAnswered(ctx context.Context, tx *sql.Tx, e eventlog.Event, a review.A
 	}
 	if exists > 0 {
 		return nil
+	}
+	if a.ClaimID, err = CanonicalClaim(ctx, tx, a.ClaimID); err != nil {
+		return err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO review_answers
 		(id, block_id, position, claim_id, question_id, kind, answer, verdict, explanation, prompt_version, model, input_tokens, output_tokens, total_tokens, day, at_ns, seq)
@@ -320,6 +361,60 @@ func applyDisputed(ctx context.Context, tx *sql.Tx, e eventlog.Event, d review.D
 		return err
 	}
 	return replayCard(ctx, tx, claimID)
+}
+
+// moveMatched moves the review rows of a Claim that now continues as an
+// older one (see Claims) to that Claim, and replays its card.
+func moveMatched(ctx context.Context, tx *sql.Tx, from string) error {
+	to, err := CanonicalClaim(ctx, tx, from)
+	if err != nil || to == from {
+		return err
+	}
+	for _, stmt := range []string{
+		`UPDATE questions SET claim_id = ? WHERE claim_id = ?`,
+		`UPDATE review_answers SET claim_id = ? WHERE claim_id = ?`,
+		`UPDATE review_block_items SET claim_id = ? WHERE claim_id = ?`,
+		`UPDATE review_rechecks SET claim_id = ? WHERE claim_id = ?`,
+	} {
+		if _, err := tx.ExecContext(ctx, stmt, to, from); err != nil {
+			return fmt.Errorf("move matched claim: %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM review_cards WHERE claim_id = ?`, from); err != nil {
+		return err
+	}
+	var answered int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM review_answers WHERE claim_id = ?`, to).Scan(&answered); err != nil {
+		return err
+	}
+	if answered == 0 {
+		return nil
+	}
+	return replayCard(ctx, tx, to)
+}
+
+// dropPurged drops the Questions, card and Recheck flags of the purged
+// Claims. Answers stay: they are the history of past days and blocks.
+func dropPurged(ctx context.Context, tx *sql.Tx, p claims.Purged) error {
+	for _, id := range p.ClaimIDs {
+		var purged int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM claim_purges WHERE claim_id = ?`, id).Scan(&purged); err != nil {
+			return err
+		}
+		if purged == 0 {
+			continue
+		}
+		for _, stmt := range []string{
+			`DELETE FROM questions WHERE claim_id = ?`,
+			`DELETE FROM review_cards WHERE claim_id = ?`,
+			`DELETE FROM review_rechecks WHERE claim_id = ?`,
+		} {
+			if _, err := tx.ExecContext(ctx, stmt, id); err != nil {
+				return fmt.Errorf("purge claim: %w", err)
+			}
+		}
+	}
+	return nil
 }
 
 // replayCard recomputes a Claim's card from all its answers.

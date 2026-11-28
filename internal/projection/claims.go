@@ -32,7 +32,7 @@ type Claims struct{}
 func (Claims) Name() string { return "claims" }
 
 // Version implements cache.Projector.
-func (Claims) Version() int { return 3 }
+func (Claims) Version() int { return 5 }
 
 // Migrate implements cache.Projector.
 func (Claims) Migrate(ctx context.Context, tx *sql.Tx) error {
@@ -54,10 +54,49 @@ func (Claims) Migrate(ctx context.Context, tx *sql.Tx) error {
 		retired_at_ns   INTEGER,
 		retire_reason   TEXT,
 		superseded_by   TEXT,
-		supersede_reason TEXT
+		supersede_reason TEXT,
+		origin_hash     TEXT NOT NULL,
+		retired_hash    TEXT,
+		match_tier      TEXT,
+		match_old       TEXT,
+		match_similarity REAL,
+		inherited_by    TEXT
 	);
 	CREATE INDEX claims_by_note ON claims (note_path, retired_at_ns);
 	CREATE INDEX claims_by_version ON claims (note_hash);
+	CREATE INDEX claims_by_origin ON claims (origin_hash);
+	CREATE INDEX claims_by_superseder ON claims (superseded_by);
+	CREATE TABLE claim_matches (
+		claim_id       TEXT PRIMARY KEY,
+		old_claim_id   TEXT NOT NULL,
+		similarity     REAL NOT NULL,
+		downgraded     INTEGER NOT NULL,
+		state          TEXT NOT NULL,
+		at_ns          INTEGER NOT NULL,
+		resolved_at_ns INTEGER
+	);
+	CREATE TABLE claim_purges (
+		claim_id TEXT PRIMARY KEY,
+		at_ns    INTEGER NOT NULL
+	);
+	CREATE TABLE claim_note_meta (
+		path   TEXT PRIMARY KEY,
+		title  TEXT NOT NULL,
+		topics TEXT NOT NULL
+	);
+	CREATE TABLE contradictions (
+		pair_key    TEXT PRIMARY KEY,
+		claim_a     TEXT NOT NULL,
+		claim_b     TEXT NOT NULL,
+		similarity  REAL NOT NULL,
+		contradicts INTEGER NOT NULL,
+		wrong       TEXT NOT NULL,
+		explanation TEXT NOT NULL,
+		model       TEXT NOT NULL,
+		total_tokens INTEGER NOT NULL,
+		at_ns       INTEGER NOT NULL,
+		event_id    TEXT NOT NULL
+	);
 	CREATE TABLE claim_extractions (
 		note_path      TEXT NOT NULL,
 		note_hash      TEXT NOT NULL,
@@ -94,20 +133,21 @@ func (Claims) Apply(ctx context.Context, tx *sql.Tx, e eventlog.Event) error {
 		if found {
 			by, reason = winner, claims.SupersededDuplicate
 		}
+		if purged, err := isPurged(ctx, tx, c.ID); err != nil || purged {
+			return err
+		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO claims
-			(id, note_path, note_id, note_hash, text, quote, start_line, end_line, section, prompt_version, model, extracted_at_ns, seq, superseded_by, supersede_reason)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COUNT(*) FROM claims), ?, ?)
+			(id, note_path, note_id, note_hash, text, quote, start_line, end_line, section, prompt_version, model, extracted_at_ns, seq, superseded_by, supersede_reason, origin_hash)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(seq), -1) + 1 FROM claims), ?, ?, ?)
 			ON CONFLICT (id) DO NOTHING`,
-			c.ID, c.NotePath, c.NoteID, c.NoteHash, c.Text, c.Quote, c.StartLine, c.EndLine, c.Section, c.PromptVersion, c.Model, e.At.UnixNano(), by, reason)
+			c.ID, c.NotePath, c.NoteID, c.NoteHash, c.Text, c.Quote, c.StartLine, c.EndLine, c.Section, c.PromptVersion, c.Model, e.At.UnixNano(), by, reason, c.NoteHash)
 		return err
 	}
 	if r, ok, err := claims.RetiredKind.Decode(e); err != nil || ok {
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE claims SET retired_at_ns = ?, retire_reason = ? WHERE id = ? AND retired_at_ns IS NULL`,
-			e.At.UnixNano(), r.Reason, r.ClaimID)
-		return err
+		return retire(ctx, tx, e, r, "")
 	}
 	if x, ok, err := claims.NoteExtractedKind.Decode(e); err != nil || ok {
 		if err != nil {
@@ -115,8 +155,14 @@ func (Claims) Apply(ctx context.Context, tx *sql.Tx, e eventlog.Event) error {
 		}
 		return applyExtraction(ctx, tx, e, x)
 	}
+	if handled, err := applyContinuity(ctx, tx, e); handled || err != nil {
+		return err
+	}
 	scan, ok, err := library.ScanAppliedKind.Decode(e)
 	if err != nil || !ok {
+		return err
+	}
+	if err := applyNoteMeta(ctx, tx, scan); err != nil {
 		return err
 	}
 	for _, r := range scan.Renamed {
@@ -153,6 +199,26 @@ func applyExtraction(ctx context.Context, tx *sql.Tx, e eventlog.Event, x claims
 	if _, found, err := extractionOf(ctx, tx, x.NotePath, x.NoteID, x.NoteHash); err != nil || found {
 		return err
 	}
+	if err := supersedeLosers(ctx, tx, e, x); err != nil {
+		return err
+	}
+	// Revalidation: the outcome for the Claims of earlier versions.
+	for _, k := range x.Kept {
+		if err := relocate(ctx, tx, k); err != nil {
+			return err
+		}
+	}
+	for _, r := range x.Retired {
+		if err := retire(ctx, tx, e, r, x.NoteHash); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// supersedeLosers records x as the extraction of its version and
+// supersedes the version's Claims it did not keep.
+func supersedeLosers(ctx context.Context, tx *sql.Tx, e eventlog.Event, x claims.NoteExtracted) error {
 	drops, err := json.Marshal(x.Drops)
 	if err != nil {
 		return err
@@ -175,7 +241,7 @@ func applyExtraction(ctx context.Context, tx *sql.Tx, e eventlog.Event, x claims
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE claims SET superseded_by = ?, supersede_reason = ?
-		WHERE note_hash = ? AND (note_path = ? OR (note_id <> '' AND note_id = ?))
+		WHERE origin_hash = ? AND (note_path = ? OR (note_id <> '' AND note_id = ?))
 			AND superseded_by IS NULL AND id NOT IN (SELECT value FROM json_each(?))`,
 		e.ID, claims.SupersededDuplicate, x.NoteHash, x.NotePath, x.NoteID, string(kept))
 	return err

@@ -209,15 +209,15 @@ func TestSupersededClaimsAreNotRetiredAgainAndStayOut(t *testing.T) {
 	if got := activeIDs(t, c.DB()); !slices.Equal(got, []string{"a1"}) {
 		t.Fatalf("active = %v", got)
 	}
-	// The Note changes: only the active Claim retires.
-	src.deliver(event(a, 30, library.ScanAppliedKind, library.ScanApplied{Notes: []library.NoteFacts{facts("a.md", "h2")}}))
+	// The Note is removed: only the active Claim retires.
+	src.deliver(event(a, 30, library.ScanAppliedKind, library.ScanApplied{Removed: []string{"a.md"}}))
 	if _, err := c.CatchUp(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	current, _ := projection.CurrentNotes(t.Context(), c.DB())
 	active, _ := projection.ActiveClaims(t.Context(), c.DB())
-	if got := claims.Retirements(current, active); len(got) != 1 || got[0].ClaimID != "a1" {
-		t.Errorf("retirements = %+v, want only a1", got)
+	if got := claims.Removals(current, active); len(got) != 1 || got[0].ID != "a1" {
+		t.Errorf("removals = %+v, want only a1", got)
 	}
 }
 

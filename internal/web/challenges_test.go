@@ -6,12 +6,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/us0p/alexandria-app/internal/challenge"
+	"github.com/us0p/alexandria-app/internal/library"
 	"github.com/us0p/alexandria-app/internal/llm"
 	"github.com/us0p/alexandria-app/internal/projection"
 	"github.com/us0p/alexandria-app/internal/questions"
@@ -316,4 +319,82 @@ func TestThemeToggleKeepsTheChallengesScreen(t *testing.T) {
 	rec := httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
 	mustContain(t, rec.Body.String(), `data-theme="light"`, "c-challenges", "recursao")
+}
+
+// A Purge drops the Questions a finished run asked; the run keeps its
+// history and still renders, its purged Questions named as such.
+func TestChallengeRunRendersAfterItsClaimsArePurged(t *testing.T) {
+	srv, ws := seenServer(t, 10)
+	post(t, srv, "/challenges/start", url.Values{"topic": {"recursao"}, "level": {"1"}})
+	open, _, _ := ws.OpenChallenge(t.Context())
+	for pos, q := range open.Questions {
+		post(t, srv, "/challenges/runs/"+open.ID+"/answer", answerForm(q, pos, pos != 2))
+	}
+
+	if err := os.Remove(filepath.Join(ws.Root(), "recursion.md")); err != nil {
+		t.Fatal(err)
+	}
+	applied, _ := ws.Applied()
+	res, err := library.Scan(os.DirFS(ws.Root()), applied)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.ApplyScan(t.Context(), res); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := ws.Purge(t.Context(), nil, []string{"recursao"}); err != nil || n != 10 {
+		t.Fatalf("purged %d: %v", n, err)
+	}
+
+	r, err := ws.ChallengeRun(t.Context(), open.ID)
+	if err != nil || len(r.Items) != 10 || len(r.Answers) != 10 || r.Reward == nil || r.Reward.Coins != challenge.FirstCompletionCoins {
+		t.Fatalf("run after the purge = %+v, %v", r.ChallengeRun, err)
+	}
+	if _, err := r.Run(); err != nil {
+		t.Errorf("the run no longer replays: %v", err)
+	}
+	body := do(t, srv, http.MethodGet, "/challenges/runs/"+open.ID).Body.String()
+	mustContain(t, body, "Nível concluído!", "9 de 10", "Perguntas erradas", purgedPrompt, "Esperada</span> —")
+	mustContain(t, do(t, srv, http.MethodGet, "/challenges").Body.String(), "Desafios")
+	mustContain(t, do(t, srv, http.MethodGet, "/retired").Body.String(), "Aposentadas")
+	if td, err := ws.ReviewToday(t.Context()); err != nil || td.Rechecks != 0 {
+		t.Errorf("Rechecks after the purge = %+v, %v", td.Rechecks, err)
+	}
+}
+
+// The top bar links every screen of M5 and M7 on the normal screens, marks
+// the current one, and is gone in focus mode.
+func TestTopBarLinksDesafiosAndContinuidade(t *testing.T) {
+	srv, ws := seenServer(t, 10)
+	links := []string{`>Hoje</a>`, `href="/notes"`, `href="/challenges"`, `href="/edits"`, `href="/continuity"`, `href="/settings"`}
+	for path, current := range map[string]string{
+		"/":                `href="/" aria-current="page">Hoje`,
+		"/notes":           `href="/notes" aria-current="page">Notas`,
+		"/challenges":      `href="/challenges" aria-current="page">Desafios`,
+		"/edits":           `href="/edits" aria-current="page">Revisão`,
+		"/continuity":      `href="/continuity" aria-current="page">Continuidade`,
+		"/retired":         `href="/continuity" aria-current="page">Continuidade`,
+		"/settings":        `href="/settings" aria-current="page">Configurações`,
+		"/edits/conflicts": `href="/edits" aria-current="page">Revisão`,
+	} {
+		body := do(t, srv, http.MethodGet, path).Body.String()
+		_, bar, _ := strings.Cut(body, `<header class="c-topbar">`)
+		bar, _, _ = strings.Cut(bar, "</header>")
+		mustContain(t, bar, links...)
+		mustContain(t, bar, current)
+		if n := strings.Count(bar, `aria-current="page"`); n != 1 {
+			t.Errorf("%s: %d current links in the top bar", path, n)
+		}
+	}
+
+	post(t, srv, "/challenges/start", url.Values{"topic": {"recursao"}, "level": {"1"}})
+	open, _, _ := ws.OpenChallenge(t.Context())
+	body := do(t, srv, http.MethodGet, "/challenges/runs/"+open.ID).Body.String()
+	mustContain(t, body, "o-app--focus")
+	mustNotContain(t, body, "c-topbar", `href="/continuity"`, `href="/challenges"`)
+	post(t, srv, "/challenges/runs/"+open.ID+"/leave", nil)
+
+	body = post(t, srv, "/review/start", nil).Body.String()
+	mustContain(t, body, "o-app--focus")
+	mustNotContain(t, body, "c-topbar", `href="/continuity"`, `href="/challenges"`)
 }

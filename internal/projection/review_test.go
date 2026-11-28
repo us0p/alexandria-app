@@ -80,12 +80,17 @@ func put[T any](h *reviewHarness, k eventlog.Kind[T], payload T) string {
 
 func (h *reviewHarness) db() *sql.DB { return h.cache.DB() }
 
-// dump renders every review and Note Edit table, so two caches can be
-// compared.
+// reviewTables are the Review and Note Edits tables; with the Claim tables
+// (continuityDump) and challengeTables they are every table a workspace
+// projects, which TestHarnessDumpsEveryProjectedTable keeps true.
+var reviewTables = []string{"questions", "question_feedback", "review_blocks", "review_block_items", "review_answers", "review_cards", "review_rechecks", "review_note_age", "note_edits", "note_history"}
+
+// dump renders every review, Note Edit and Challenge table, so two caches
+// can be compared.
 func dump(t *testing.T, db *sql.DB) string {
 	t.Helper()
 	var sb strings.Builder
-	for _, table := range []string{"questions", "question_feedback", "review_blocks", "review_block_items", "review_answers", "review_cards", "review_rechecks", "review_note_age", "note_edits", "note_history"} {
+	for _, table := range slices.Concat(reviewTables, challengeTables) {
 		fmt.Fprintf(&sb, "## %s\n", table)
 		dumpTable(t, db, table, &sb)
 	}
@@ -119,7 +124,7 @@ func dumpTable(t *testing.T, db *sql.DB, table string, sb *strings.Builder) {
 func (h *reviewHarness) checkRebuild(step string) {
 	h.t.Helper()
 	fresh := h.openCache()
-	if got, want := dump(h.t, h.db()), dump(h.t, fresh.DB()); got != want {
+	if got, want := continuityDump(h.t, h.db()), continuityDump(h.t, fresh.DB()); got != want {
 		h.t.Fatalf("after %s, incremental != full rebuild:\n--- incremental\n%s\n--- rebuild\n%s", step, got, want)
 	}
 }

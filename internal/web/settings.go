@@ -45,6 +45,8 @@ type settingsView struct {
 	DailyTokenBudget int
 	NewClaimsPerDay  int
 	SpentToday       int
+	// Similarity is the similarity model section.
+	Similarity *modelView
 }
 
 func (s *Server) settingsPage(q url.Values) appView {
@@ -52,7 +54,7 @@ func (s *Server) settingsPage(q url.Values) appView {
 }
 
 func (s *Server) settingsScreen(n *notice, provider string) appView {
-	v := settingsView{Notice: n, EnvName: settings.EnvAPIKey, DefaultBaseURL: llm.DefaultOpenAIBaseURL}
+	v := settingsView{Notice: n, EnvName: settings.EnvAPIKey, DefaultBaseURL: llm.DefaultOpenAIBaseURL, Similarity: s.modelView()}
 	s.mu.Lock()
 	open := s.current != nil
 	s.mu.Unlock()

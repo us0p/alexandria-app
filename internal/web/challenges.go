@@ -221,8 +221,23 @@ func multiplier(m float64) string {
 	return strings.Replace(strconv.FormatFloat(math.Round(m*100)/100, 'f', 2, 64), ".", ",", 1) + "×"
 }
 
+// purgedPrompt stands in for a Question purged with its Claim: a run keeps
+// its history after a Purge, but not the Question's text.
+const purgedPrompt = "Pergunta apagada junto com a Claim (Aposentadas)."
+
+// prompt is the Question's text, or purgedPrompt when it was purged.
+func prompt(q questions.Stored) string {
+	if q.ID == "" {
+		return purgedPrompt
+	}
+	return q.Prompt
+}
+
 // expected says the right answer to a Question in words.
 func expected(q questions.Stored) string {
+	if q.ID == "" {
+		return "—"
+	}
 	if q.Format == questions.FormatTrueFalse && q.Truth != nil {
 		if *q.Truth {
 			return "Verdadeiro"
@@ -251,7 +266,7 @@ func challengeScreen(r workspace.ChallengeRun) *challengeView {
 	q := r.Questions[pos]
 	v.Screen, v.Position = "question", pos+1
 	v.Remaining, v.RemainingMS = countdown(r.Remaining), r.Remaining.Milliseconds()
-	v.Question = &challengeQuestion{Pos: pos, Prompt: q.Prompt, Format: q.Format, Tier: q.Tier, Options: q.Options}
+	v.Question = &challengeQuestion{Pos: pos, Prompt: prompt(q), Format: q.Format, Tier: q.Tier, Options: q.Options}
 	return v
 }
 
@@ -279,16 +294,12 @@ func outcomeOf(r workspace.ChallengeRun) *outcomeView {
 	default:
 		v.XPReason = "sem XP"
 	}
-	byID := make(map[string]questions.Stored, len(r.Questions))
-	for _, q := range r.Questions {
-		byID[q.ID] = q
-	}
 	for _, a := range r.Answers {
-		if a.Correct {
+		if a.Correct || a.Position < 0 || a.Position >= len(r.Questions) {
 			continue
 		}
-		q := byID[a.QuestionID]
-		v.Wrong = append(v.Wrong, wrongAnswer{Prompt: q.Prompt, Response: a.Response, Expected: expected(q)})
+		q := r.Questions[a.Position]
+		v.Wrong = append(v.Wrong, wrongAnswer{Prompt: prompt(q), Response: a.Response, Expected: expected(q)})
 	}
 	return v
 }

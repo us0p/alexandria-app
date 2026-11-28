@@ -641,8 +641,22 @@ func (w *Workspace) finish(ctx context.Context, r projection.ChallengeRun, live 
 	for _, it := range r.Items {
 		claimOf[it.QuestionID] = it.ClaimID
 	}
+	db := w.cache.DB()
 	for _, qid := range o.Rechecks {
-		if err := w.FlagRecheck(ctx, claimOf[qid], qid, RecheckSourceChallenge); err != nil {
+		// The Recheck goes to the Claim the Question's Claim continues as
+		// (it may have been matched during the run). A Question purged
+		// with its Claim meanwhile leaves nothing to recheck.
+		if _, ok, err := projection.QuestionByID(ctx, db, qid); err != nil || !ok {
+			if err != nil {
+				return err
+			}
+			continue
+		}
+		claimID, err := projection.CanonicalClaim(ctx, db, claimOf[qid])
+		if err != nil {
+			return err
+		}
+		if err := w.FlagRecheck(ctx, claimID, qid, RecheckSourceChallenge); err != nil {
 			return err
 		}
 	}

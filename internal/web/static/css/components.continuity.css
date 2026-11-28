@@ -1,0 +1,59 @@
+/* Continuity: Claims recognized across Note changes, and Retired Claims. */
+
+.c-match-group__title {
+  margin: 0;
+}
+
+.c-match {
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.c-match__sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--space-3);
+}
+
+.c-match__side {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+}
+
+/* The new Claim is the one the user confirms: info accent. */
+.c-match__side--new {
+  box-shadow: inset 3px 0 0 var(--maya-blue);
+}
+
+.c-match__label {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.c-match__text,
+.c-retired__text {
+  margin: var(--space-1) 0 0;
+  font-family: var(--font-read);
+}
+
+.c-match__footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.c-retired .c-review-edit__header {
+  align-items: flex-start;
+}
+
+.c-retired__questions {
+  color: var(--text-muted);
+}
+
+.c-retired__questions ul {
+  margin: var(--space-2) 0 0;
+}

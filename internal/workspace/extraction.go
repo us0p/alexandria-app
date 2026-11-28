@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/us0p/alexandria-app/internal/claims"
+	"github.com/us0p/alexandria-app/internal/eventlog"
 	"github.com/us0p/alexandria-app/internal/library"
 	"github.com/us0p/alexandria-app/internal/llm"
 	"github.com/us0p/alexandria-app/internal/projection"
@@ -241,10 +242,7 @@ func (q *queue) step(ctx context.Context) bool {
 	q.mu.Lock()
 	q.running = n.Path
 	q.mu.Unlock()
-	res, err := x.Extract(ctx, n)
-	if err == nil {
-		err = q.w.recordExtraction(ctx, n, res)
-	}
+	err = q.w.processVersion(ctx, x, n)
 	q.mu.Lock()
 	q.running = ""
 	q.mu.Unlock()
@@ -315,9 +313,73 @@ func (q *queue) state(path, hash string) NoteExtraction {
 	return NoteExtraction{Status: StatusPending, Err: q.paused, Excluded: q.only != nil && !q.only[path]}
 }
 
+// processVersion runs a new Note version through Revalidation and
+// extraction (M7), replacing the temporary rule that retired every Claim
+// of a changed Note:
+//
+//  1. Claims of earlier versions whose quoted lines are still in the Note,
+//     word for word, keep their identity and history and move to their
+//     new lines (claims.Carry).
+//  2. The LLM decides whether the new text still supports the others
+//     (claims.Revalidator). Supported ones are kept the same way; the rest
+//     retire with claims.ReasonFailedRevalidation, taking their Questions
+//     with them (or, when a Claim matched to one lives in another Note,
+//     the projection moves it there: see projection.Claims).
+//  3. Extraction then looks only for what is new: the kept Claims go to
+//     the model as "do not repeat", and a new statement that still matches
+//     a kept Claim is dropped (claims.DropKnown).
+//
+// Everything is recorded in the version's claim.note_extracted, so every
+// device agrees on the outcome.
+func (w *Workspace) processVersion(ctx context.Context, x claims.Extractor, n library.Note) error {
+	db := w.cache.DB()
+	current, err := projection.NoteClaims(ctx, db, n.Path)
+	if err != nil {
+		return err
+	}
+	var old []claims.Claim
+	for _, c := range current {
+		if c.NoteHash != n.Hash {
+			old = append(old, c)
+		}
+	}
+	kept, rest := claims.Carry(n, old)
+	rv, err := claims.Revalidator(x).Revalidate(ctx, n, rest)
+	if err != nil {
+		return err
+	}
+	kept = append(kept, rv.Kept...)
+	var retired []claims.Retired
+	for _, c := range rv.Failed {
+		retired = append(retired, claims.Retired{ClaimID: c.ID, Reason: claims.ReasonFailedRevalidation})
+	}
+	byID := map[string]claims.Claim{}
+	for _, c := range old {
+		byID[c.ID] = c
+	}
+	var known []string
+	for _, k := range kept {
+		known = append(known, byID[k.ClaimID].Text)
+	}
+	res, err := x.ExtractNew(ctx, n, known)
+	if err != nil {
+		return err
+	}
+	if len(known) > 0 && len(res.Claims) > 0 {
+		w.dropKnown(ctx, &res, known)
+	}
+	ev := res.Event(n)
+	ev.Kept, ev.Retired, ev.RevalidationUsage = kept, retired, rv.Usage
+	if err := w.recordExtraction(ctx, res, ev); err != nil {
+		return err
+	}
+	w.wakeContinuity()
+	return nil
+}
+
 // recordExtraction appends the Claims of one Note version and its
 // extraction record, then projects them.
-func (w *Workspace) recordExtraction(ctx context.Context, n library.Note, res claims.Result) error {
+func (w *Workspace) recordExtraction(ctx context.Context, res claims.Result, ev claims.NoteExtracted) error {
 	w.writeMu.Lock()
 	defer w.writeMu.Unlock()
 	for _, c := range res.Claims {
@@ -329,7 +391,7 @@ func (w *Workspace) recordExtraction(ctx context.Context, n library.Note, res cl
 			return fmt.Errorf("record claim: %w", err)
 		}
 	}
-	d, err := claims.NoteExtractedKind.Draft(res.Event(n))
+	d, err := claims.NoteExtractedKind.Draft(ev)
 	if err != nil {
 		return err
 	}
@@ -342,8 +404,10 @@ func (w *Workspace) recordExtraction(ctx context.Context, n library.Note, res cl
 	return nil
 }
 
-// retireClaims applies the temporary rule (until Revalidation in M7) to the
-// current Notes. The caller holds writeMu.
+// retireClaims retires the active Claims whose Note was removed (the
+// projection moves one to another Note instead when a Claim matched to it
+// lives there). Changed Notes keep their Claims until their new version
+// goes through Revalidation. The caller holds writeMu.
 func (w *Workspace) retireClaims(ctx context.Context) error {
 	db := w.cache.DB()
 	current, err := projection.CurrentNotes(ctx, db)
@@ -354,15 +418,17 @@ func (w *Workspace) retireClaims(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	retire := claims.Retirements(current, active)
-	if len(retire) == 0 {
+	gone := claims.Removals(current, active)
+	if len(gone) == 0 {
 		return nil
 	}
-	for _, r := range retire {
-		d, err := claims.RetiredKind.Draft(r)
-		if err != nil {
+	var drafts []eventlog.Draft
+	for _, c := range gone {
+		if err := draft(claims.RetiredKind, claims.Retired{ClaimID: c.ID, Reason: claims.ReasonNoteRemoved}, &drafts); err != nil {
 			return err
 		}
+	}
+	for _, d := range drafts {
 		if _, err := w.log.Append(d); err != nil {
 			return fmt.Errorf("retire claim: %w", err)
 		}

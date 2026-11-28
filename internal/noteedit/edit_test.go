@@ -47,10 +47,28 @@ func TestApplyEdits(t *testing.T) {
 			t.Error("the second entry should start where the first ended")
 		}
 	})
-	t.Run("user changed the file", func(t *testing.T) {
+	t.Run("user changed the file elsewhere: clean merge", func(t *testing.T) {
 		o := ApplyEdits([]byte(userEdited), []Edit{idEdit})
-		if o.Changed() || string(o.Text) != userEdited || len(o.Conflicts) != 1 {
-			t.Fatalf("outcome = %+v", o)
+		want := strings.Replace(withID, "End.", "The end.", 1)
+		if !o.Changed() || string(o.Text) != want || len(o.Conflicts) != 0 || len(o.Applied) != 1 {
+			t.Fatalf("outcome = %q %+v", o.Text, o)
+		}
+		if a := o.Applied[0]; a.Patch.From != Hash([]byte(userEdited)) || a.Patch.To != Hash([]byte(want)) {
+			t.Errorf("history entry = %+v, want the change from the user's version", a)
+		}
+	})
+	t.Run("user changed the same lines: Edit Conflict", func(t *testing.T) {
+		overlapping := strings.Replace(note, "---\ntags", "---\nid: mine\ntags", 1)
+		o := ApplyEdits([]byte(overlapping), []Edit{idEdit})
+		if o.Changed() || string(o.Text) != overlapping || len(o.Conflicts) != 1 {
+			t.Fatalf("outcome = %q %+v", o.Text, o)
+		}
+	})
+	t.Run("a later edit merges over the user's change and the earlier edit", func(t *testing.T) {
+		o := ApplyEdits([]byte(userEdited), []Edit{idEdit, linkEdit})
+		want := strings.Replace(strings.Replace(withID, "lists.md", "linked_lists.md", 1), "End.", "The end.", 1)
+		if string(o.Text) != want || len(o.Applied) != 2 || len(o.Conflicts) != 0 {
+			t.Fatalf("outcome = %q %+v", o.Text, o)
 		}
 	})
 	t.Run("same-file edits that collide", func(t *testing.T) {

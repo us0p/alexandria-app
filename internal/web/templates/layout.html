@@ -21,12 +21,13 @@
     <nav class="c-topbar__nav" aria-label="Principal">
       <a class="c-topbar__link{{if eq .Screen "today"}} is-active{{end}}" href="/"{{if eq .Screen "today"}} aria-current="page"{{end}}>Hoje</a>
       {{- if .Open}}
-      {{- $browsing := and (ne .Screen "today") (ne .Screen "settings") (ne .Screen "edits") (ne .Screen "challenges")}}
+      {{- $browsing := and (ne .Screen "today") (ne .Screen "settings") (ne .Screen "edits") (ne .Screen "challenges") (ne .Screen "continuity")}}
       <a class="c-topbar__link{{if $browsing}} is-active{{end}}" href="/notes"{{if $browsing}} aria-current="page"{{end}}>Notas</a>
       <a class="c-topbar__link{{if eq .Screen "challenges"}} is-active{{end}}" href="/challenges"{{if eq .Screen "challenges"}} aria-current="page"{{end}}>Desafios</a>
       {{- with .Badge}}
       <a class="c-topbar__link{{if eq $.Screen "edits"}} is-active{{end}}" href="/edits"{{if eq $.Screen "edits"}} aria-current="page"{{end}}>Revisão {{template "editBadge" .}}</a>
       {{- end}}
+      <a class="c-topbar__link{{if eq .Screen "continuity"}} is-active{{end}}" href="/continuity"{{if eq .Screen "continuity"}} aria-current="page"{{end}}>Continuidade{{if .MatchBadge}} <span class="c-chip c-chip--info c-chip--small" title="Claims reconhecidas esperando confirmação">{{.MatchBadge}}</span>{{end}}</a>
       {{- end}}
       <a class="c-topbar__link{{if eq .Screen "settings"}} is-active{{end}}" href="/settings"{{if eq .Screen "settings"}} aria-current="page"{{end}}>Configurações</a>
     </nav>
@@ -38,6 +39,7 @@
   {{if .Settings}}{{template "settings" .Settings}}{{end}}
   {{if .Edits}}{{template "edits" .Edits}}{{end}}
   {{if .Challenges}}{{template "challenges" .Challenges}}{{end}}
+  {{if .Continuity}}{{template "continuity" .Continuity}}{{end}}
   {{end}}
 </div>{{end}}
 

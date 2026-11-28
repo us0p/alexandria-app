@@ -19,17 +19,7 @@ var challengeTables = []string{"challenge_runs", "challenge_run_items", "challen
 
 func (h *reviewHarness) checkChallengeRebuild(step string) {
 	h.t.Helper()
-	fresh := h.openCache()
-	var got, want strings.Builder
-	for _, table := range challengeTables {
-		got.WriteString("## " + table + "\n")
-		dumpTable(h.t, h.db(), table, &got)
-		want.WriteString("## " + table + "\n")
-		dumpTable(h.t, fresh.DB(), table, &want)
-	}
-	if got.String() != want.String() {
-		h.t.Fatalf("after %s, incremental != full rebuild:\n--- incremental\n%s\n--- rebuild\n%s", step, got.String(), want.String())
-	}
+	h.checkRebuild(step)
 }
 
 func level1(topic string) challenge.Challenge {

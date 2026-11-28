@@ -15,6 +15,7 @@ import (
 	"github.com/us0p/alexandria-app/internal/claims"
 	"github.com/us0p/alexandria-app/internal/llm"
 	"github.com/us0p/alexandria-app/internal/llm/llmtest"
+	"github.com/us0p/alexandria-app/internal/noteedit"
 	"github.com/us0p/alexandria-app/internal/workspace"
 )
 
@@ -142,6 +143,9 @@ func TestHistoryShowsAndRevertsEdits(t *testing.T) {
 	}
 	body = post(t, srv, "/history/revert", url.Values{"id": {m[1]}, "path": {"loose.md"}}).Body.String()
 	mustContain(t, body, "Edição desfeita na nota.", "Desfeita", "Desfazer")
+	if strings.Contains(body, "Desfaz:") {
+		t.Error("the revert's reason repeats the verb: Desfazer: Desfaz: …")
+	}
 	if got := readFile(t, root, "loose.md"); got != original {
 		t.Errorf("loose.md = %q, want the original", got)
 	}
@@ -199,26 +203,46 @@ func TestRevertConflictIsResolvedInTheEditor(t *testing.T) {
 	mustContain(t, hist, "conflito resolvido", "Desfazer")
 }
 
-func TestApproveConflictCanBeDismissed(t *testing.T) {
+func TestApproveMergesCleanChangesAndConflictsOnOverlaps(t *testing.T) {
 	root := editLibrary(t)
 	srv := editServer(t, root, workspace.Config{})
 	body := post(t, srv, "/edits/ids", nil).Body.String()
+	var looseID, recursionID string
 	ids := editIDs.FindAllStringSubmatch(body, -1)
+	files := regexp.MustCompile(`name="file" value="([^"]+)"`).FindAllStringSubmatch(body, -1)
+	if len(ids) != 2 || len(files) != 2 {
+		t.Fatalf("ids %v files %v", ids, files)
+	}
+	for i, f := range files {
+		switch f[1] {
+		case "loose.md":
+			looseID = ids[i][1]
+		case "notes/recursion.md":
+			recursionID = ids[i][1]
+		}
+	}
+	// The user changed loose.md away from the id, and the very lines the
+	// id goes into in recursion.md.
 	mine := "# Loose\n\nEdited by me first.\n"
 	if err := os.WriteFile(filepath.Join(root, "loose.md"), []byte(mine), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	body = post(t, srv, "/edits/approve", url.Values{"file": {"loose.md"}, "edit": {ids[0][1]}}).Body.String()
-	mustContain(t, body, "0 edições escritas nas notas", "1 ficou em conflito com mudanças suas")
+	overlap := "---\nid: mine\ntags: [algorithms]\n---\n# Recursion\n\nA function that calls itself.\n"
+	if err := os.WriteFile(filepath.Join(root, "notes/recursion.md"), []byte(overlap), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	body = post(t, srv, "/edits/approve", url.Values{"file": {"loose.md", "notes/recursion.md"}, "edit": {looseID, recursionID}}).Body.String()
+	mustContain(t, body, "1 edição escrita nas notas", "1 ficou em conflito com mudanças suas")
+	if got := readFile(t, root, "loose.md"); !strings.HasPrefix(got, "---\nid: ") || !strings.HasSuffix(got, "# Loose\n\nEdited by me first.\n") {
+		t.Errorf("loose.md = %q, want the id merged over the user's change", got)
+	}
 
 	body = do(t, srv, http.MethodGet, "/edits/conflicts").Body.String()
-	// The user's change does not touch the id: the merge is clean, but
-	// the file changed after the review, so the user confirms it.
-	mustContain(t, body, "Conflitos", "c-chip--conflict", "loose.md", "Nenhum trecho em conflito", "Edited by me first.", `name="conflicts" value="0"`)
+	mustContain(t, body, "Conflitos", "c-chip--conflict", "notes/recursion.md")
 	id := conflictID.FindStringSubmatch(body)[1]
 	body = post(t, srv, "/edits/conflicts/dismiss", url.Values{"id": {id}}).Body.String()
 	mustContain(t, body, "Edição descartada", "Nenhum conflito para resolver.")
-	if readFile(t, root, "loose.md") != mine {
+	if readFile(t, root, "notes/recursion.md") != overlap {
 		t.Error("dismissing must leave the file alone")
 	}
 }
@@ -280,19 +304,11 @@ func TestNoteEditScreensWithoutEditor(t *testing.T) {
 	}
 }
 
-func TestCleanMergeOfAChangedFileIsConfirmed(t *testing.T) {
-	root := editLibrary(t)
-	srv := editServer(t, root, workspace.Config{})
-	ids := editIDs.FindAllStringSubmatch(post(t, srv, "/edits/ids", nil).Body.String(), -1)
-	if err := os.WriteFile(filepath.Join(root, "loose.md"), []byte("# Loose\n\nEdited by me first.\n"), 0o600); err != nil {
-		t.Fatal(err)
+func TestEditReasonDropsTheLegacyRevertVerb(t *testing.T) {
+	if got := editReason(noteedit.KindRevert, "Desfaz: Adiciona o id."); got != "Adiciona o id." {
+		t.Errorf("legacy revert reason = %q", got)
 	}
-	post(t, srv, "/edits/approve", url.Values{"file": {"loose.md"}, "edit": {ids[0][1]}})
-	body := do(t, srv, http.MethodGet, "/edits/conflicts").Body.String()
-	hash, id := conflictHash.FindStringSubmatch(body)[1], conflictID.FindStringSubmatch(body)[1]
-	body = post(t, srv, "/edits/conflicts/resolve", url.Values{"id": {id}, "hash": {hash}, "path": {"loose.md"}, "conflicts": {"0"}}).Body.String()
-	mustContain(t, body, "Conflito resolvido e nota salva.")
-	if got := readFile(t, root, "loose.md"); got != "---\nid: 20261128-loose\n---\n# Loose\n\nEdited by me first.\n" {
-		t.Errorf("loose.md = %q", got)
+	if got := editReason(noteedit.KindCorrection, "Desfaz: algo"); got != "Desfaz: algo" {
+		t.Errorf("only reverts are rewritten: %q", got)
 	}
 }
