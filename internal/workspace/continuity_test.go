@@ -234,7 +234,7 @@ func TestRevalidationKeepsIdentityAndExtractsOnlyWhatIsNew(t *testing.T) {
 
 	// (a) line one is kept as is but moves down; (b) the base case line is
 	// reworded, and line three is gone; (c) one new fact.
-	e.write("recursion.md", "---\ntags: [recursao]\n---\n# Recursão\n\nUma introdução.\nO fato um é verdadeiro.\nToda recursão precisa de um caso base sempre.\nUm fato novo apareceu aqui.\n")
+	e.write("recursion.md", "---\ntags: [recursao]\n---\n# Recursão\n\nUma introdução.\nO fato um é verdadeiro.\nA recursão precisa de um caso base sempre.\nUm fato novo apareceu aqui.\n")
 	e.rescan()
 
 	now := e.claimsOf("recursion.md")
@@ -246,7 +246,7 @@ func TestRevalidationKeepsIdentityAndExtractsOnlyWhatIsNew(t *testing.T) {
 		t.Errorf("(a) the kept Claim lost its history: %+v vs %+v", after, card)
 	}
 	base, ok := byText(now, v1[1].Text)
-	if !ok || base.ID != v1[1].ID || base.StartLine != 5 || base.Quote != "Toda recursão precisa de um caso base sempre." {
+	if !ok || base.ID != v1[1].ID || base.StartLine != 5 || base.Quote != "A recursão precisa de um caso base sempre." {
 		t.Errorf("(b) revalidated Claim = %+v", base)
 	}
 	_, intro := byText(now, "Uma introdução.")

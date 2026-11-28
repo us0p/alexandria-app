@@ -9,8 +9,11 @@ import (
 // Library: see docs/research/claim-matching-calibration.md.
 const (
 	// MatchSame and above: the new Claim states the same fact as the old
-	// one and inherits its identity automatically.
-	MatchSame = 0.80
+	// one and inherits its identity automatically. The plan started at
+	// 0.80, but real Claims stating different facts in the same shape
+	// ("A Kilobyte is 1024 Bytes" / "A Megabyte is 1024 Kilobytes") score
+	// up to 0.90, so anything below goes to the user.
+	MatchSame = 0.90
 	// MatchConfirm up to MatchSame: probably the same fact, but embeddings
 	// cannot tell a fact from its contradiction, so the user confirms.
 	MatchConfirm = 0.55
