@@ -70,7 +70,7 @@ func (u Usage) Add(o Usage) Usage {
 
 // Model is a model a provider offers.
 type Model struct {
-	// ID is what a Request is sent to, for example "gemini-2.5-flash-lite".
+	// ID is what a Request is sent to, for example "gemini-3.5-flash-lite".
 	ID string
 	// Name is the human-readable name, or the ID.
 	Name string

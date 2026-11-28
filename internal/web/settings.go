@@ -282,7 +282,7 @@ func describeLLMError(err error) string {
 	var e *llm.Error
 	msg := ""
 	if errors.As(err, &e) && e.Message != "" {
-		msg = e.Message
+		msg = strings.TrimRight(strings.TrimSpace(e.Message), ".")
 	}
 	withMsg := func(s string) string {
 		if msg == "" {

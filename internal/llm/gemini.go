@@ -11,8 +11,8 @@ import (
 )
 
 // DefaultGeminiModel is a fast, inexpensive Gemini model that supports
-// structured output and does not spend tokens on reasoning by default.
-const DefaultGeminiModel = "gemini-2.5-flash-lite"
+// structured output. The 2.5 generation is closed to new API keys.
+const DefaultGeminiModel = "gemini-3.5-flash-lite"
 
 // GeminiConfig configures the Gemini provider.
 type GeminiConfig struct {

@@ -71,7 +71,7 @@ func postForm(t *testing.T, h http.Handler, path string, form url.Values) *httpt
 }
 
 func validForm() url.Values {
-	return url.Values{"provider": {"gemini"}, "model": {"gemini-2.5-flash-lite"}, "dailyTokenBudget": {"50000"}, "newClaimsPerDay": {"10"}}
+	return url.Values{"provider": {"gemini"}, "model": {"gemini-3.5-flash-lite"}, "dailyTokenBudget": {"50000"}, "newClaimsPerDay": {"10"}}
 }
 
 func TestSettingsScreenNeverRendersTheKey(t *testing.T) {
@@ -194,12 +194,12 @@ func TestTestConnection(t *testing.T) {
 }
 
 func TestModelsListOnlyFromTheProvider(t *testing.T) {
-	l := &lister{models: []llm.Model{{ID: "gemini-a", Name: "Gemini A"}, {ID: "gemini-2.5-flash-lite", Name: "Flash-Lite"}}}
+	l := &lister{models: []llm.Model{{ID: "gemini-a", Name: "Gemini A"}, {ID: "gemini-3.5-flash-lite", Name: "Flash-Lite"}}}
 	fs := &fakeSettings{st: settings.Defaults(), provider: l}
 	srv := newServerWith(t, Options{Settings: fs})
 
 	body := postForm(t, srv, "/settings/models", validForm()).Body.String()
-	mustContain(t, body, "<select", `<option value="gemini-2.5-flash-lite" selected>`, "Gemini A (gemini-a)")
+	mustContain(t, body, "<select", `<option value="gemini-3.5-flash-lite" selected>`, "Gemini A (gemini-a)")
 
 	form := validForm()
 	form.Set("model", "gemini-old")
@@ -207,7 +207,7 @@ func TestModelsListOnlyFromTheProvider(t *testing.T) {
 
 	l.err = &llm.Error{Kind: llm.KindNetwork}
 	body = postForm(t, srv, "/settings/models", validForm()).Body.String()
-	mustContain(t, body, `type="text" name="model" value="gemini-2.5-flash-lite"`, "Não foi possível listar os modelos")
+	mustContain(t, body, `type="text" name="model" value="gemini-3.5-flash-lite"`, "Não foi possível listar os modelos")
 
 	fs.provider = &llmtest.Fake{}
 	mustContain(t, postForm(t, srv, "/settings/models", validForm()).Body.String(), "não lista modelos")
