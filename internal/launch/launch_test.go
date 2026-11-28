@@ -1,0 +1,153 @@
+package launch
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"flag"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/us0p/alexandria-app/internal/web"
+)
+
+func TestParseFlags(t *testing.T) {
+	tests := []struct {
+		name    string
+		args    []string
+		want    Config
+		wantErr bool
+	}{
+		{name: "no flags opens a window with no Library", args: nil, want: Config{}},
+		{name: "library", args: []string{"--library", "/notes"}, want: Config{Library: "/notes"}},
+		{name: "serve", args: []string{"-serve=127.0.0.1:8765"}, want: Config{Serve: "127.0.0.1:8765"}},
+		{name: "both", args: []string{"--serve", ":0", "--library", "/n"}, want: Config{Library: "/n", Serve: ":0"}},
+		{name: "unknown flag", args: []string{"--nope"}, wantErr: true},
+		{name: "stray argument", args: []string{"/notes"}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ParseFlags(tt.args, io.Discard)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
+			}
+			if got != tt.want {
+				t.Errorf("Config = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseFlagsHelp(t *testing.T) {
+	var out bytes.Buffer
+	if _, err := ParseFlags([]string{"-h"}, &out); !errors.Is(err, flag.ErrHelp) {
+		t.Errorf("err = %v, want flag.ErrHelp", err)
+	}
+	if !strings.Contains(out.String(), "-library") || !strings.Contains(out.String(), "-serve") {
+		t.Errorf("usage does not list the flags:\n%s", out.String())
+	}
+}
+
+func testLog(buf *bytes.Buffer) *slog.Logger { return slog.New(slog.NewTextHandler(buf, nil)) }
+
+func get(t *testing.T, h http.Handler, path string) string {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, http.NoBody))
+	return rec.Body.String()
+}
+
+func TestNewServerOpensTheLibrary(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.md"), []byte("---\nid: a\ntags: [x]\n---\n# Alpha\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	srv, err := NewServer(testLog(&logs), Config{Library: dir}, web.Options{})
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	if body := get(t, srv, "/notes"); !strings.Contains(body, "Alpha") {
+		t.Error("the --library folder was not opened")
+	}
+	if !strings.Contains(logs.String(), "library opened") {
+		t.Errorf("logs = %s", logs.String())
+	}
+}
+
+func TestNewServerSurvivesABadLibrary(t *testing.T) {
+	var logs bytes.Buffer
+	srv, err := NewServer(testLog(&logs), Config{Library: filepath.Join(t.TempDir(), "missing")}, web.Options{})
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	if body := get(t, srv, "/"); !strings.Contains(body, "Escolher pasta") {
+		t.Error("a bad --library should leave the opening screen usable")
+	}
+	if !strings.Contains(logs.String(), "open library") {
+		t.Errorf("the failure was not logged: %s", logs.String())
+	}
+}
+
+func TestServeUntilCancelled(t *testing.T) {
+	var lc net.ListenConfig
+	l, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	h := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") })
+	done := make(chan error, 1)
+	var logs bytes.Buffer
+	go func() { done <- Serve(ctx, testLog(&logs), l, h) }()
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+l.Addr().String()+"/", http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("GET: %v", err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if string(body) != "ok" {
+		t.Errorf("body = %q", body)
+	}
+
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("Serve returned %v after shutdown, want nil", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Serve did not stop after the context was canceled")
+	}
+}
+
+func TestServeReportsAClosedListener(t *testing.T) {
+	var lc net.ListenConfig
+	l, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = l.Close()
+	if err := Serve(t.Context(), testLog(&bytes.Buffer{}), l, http.NotFoundHandler()); err == nil {
+		t.Error("Serve on a closed listener succeeded")
+	}
+}
+
+func TestListenAndServeBadAddress(t *testing.T) {
+	if err := ListenAndServe(t.Context(), testLog(&bytes.Buffer{}), "not-an-address", http.NotFoundHandler()); err == nil {
+		t.Error("ListenAndServe accepted a bad address")
+	}
+}
