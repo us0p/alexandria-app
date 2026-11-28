@@ -34,7 +34,7 @@ func newHarness(t *testing.T) *harness {
 	t.Cleanup(func() { _ = log.Close() })
 	c, _, err := cache.Open(t.Context(), cache.Config{
 		BaseDir: t.TempDir(), Library: lib, LibraryID: log.LibraryID(), Source: log,
-		Projectors: []cache.Projector{projection.Notes{}, projection.Claims{}},
+		Projectors: []cache.Projector{projection.Notes{}, projection.Claims{}, projection.NoteEdits{}},
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -43,6 +43,9 @@ type Config struct {
 	// Extraction runs Claim extraction in the background; its zero value
 	// leaves it off.
 	Extraction ExtractionConfig
+	// NoteEdits sets up content corrections; its zero value leaves them
+	// off.
+	NoteEdits NoteEditConfig
 }
 
 // Workspace is an open Library.
@@ -52,6 +55,8 @@ type Workspace struct {
 	cache    *cache.Cache
 	snapPath string
 	queue    *queue // nil when extraction is off
+	clock    eventlog.Clock
+	edits    NoteEditConfig
 
 	// writeMu serializes appending events and projecting them.
 	writeMu sync.Mutex
@@ -84,7 +89,10 @@ func Open(ctx context.Context, root string, cfg Config) (*Workspace, error) {
 		_ = log.Close()
 		return nil, fmt.Errorf("open cache: %w", err)
 	}
-	w := &Workspace{root: root, log: log, cache: c, snapPath: filepath.Join(filepath.Dir(c.Path()), snapshotFile)}
+	w := &Workspace{
+		root: root, log: log, cache: c, snapPath: filepath.Join(filepath.Dir(c.Path()), snapshotFile),
+		clock: cfg.Clock, edits: cfg.NoteEdits,
+	}
 	if err := w.loadApplied(ctx); err != nil {
 		_ = w.Close()
 		return nil, err
@@ -107,7 +115,7 @@ func Open(ctx context.Context, root string, cfg Config) (*Workspace, error) {
 
 // Projectors are the cache tables of a workspace.
 func Projectors() []cache.Projector {
-	return []cache.Projector{projection.Notes{}, projection.Claims{}}
+	return []cache.Projector{projection.Notes{}, projection.Claims{}, projection.NoteEdits{}}
 }
 
 // Root returns the Library folder.
@@ -211,7 +219,8 @@ func (w *Workspace) Observe(res library.ScanResult) (library.Snapshot, error) {
 
 // ApplyScan records the Scan as a scan.applied event, projects it and makes
 // its snapshot the applied one. It then retires the Claims of changed and
-// removed Notes and wakes extraction for the new versions.
+// removed Notes, proposes Note Edits for the Links its renames broke, and
+// wakes extraction for the new versions.
 func (w *Workspace) ApplyScan(ctx context.Context, res library.ScanResult) error {
 	draft, err := library.ScanAppliedKind.Draft(library.NewScanApplied(res))
 	if err != nil {
@@ -226,12 +235,16 @@ func (w *Workspace) ApplyScan(ctx context.Context, res library.ScanResult) error
 		return fmt.Errorf("project scan: %w", err)
 	}
 	w.mu.Lock()
+	before := w.applied
 	w.applied, w.hasState = res.Snapshot, true
 	w.mu.Unlock()
 	if err := w.writeSnapshotFile(res.Snapshot); err != nil {
 		return err
 	}
 	if err := w.retireClaims(ctx); err != nil {
+		return err
+	}
+	if err := w.proposeLinkUpdates(ctx, before, res); err != nil {
 		return err
 	}
 	w.WakeExtraction()
