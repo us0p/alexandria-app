@@ -1,0 +1,499 @@
+package projection
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	fsrs "github.com/open-spaced-repetition/go-fsrs/v4"
+
+	"github.com/us0p/alexandria-app/internal/claims"
+	"github.com/us0p/alexandria-app/internal/llm"
+	"github.com/us0p/alexandria-app/internal/questions"
+	"github.com/us0p/alexandria-app/internal/review"
+)
+
+const activeClaim = `c.retired_at_ns IS NULL AND c.superseded_by IS NULL`
+
+const questionColumns = `q.id, q.claim_id, q.format, q.tier, q.prompt, q.answer, q.options, q.correct, q.truth, q.prompt_version, q.model,
+	q.input_tokens, q.output_tokens, q.total_tokens, q.seq, q.disputes, q.removed_at_ns IS NOT NULL,
+	(SELECT COUNT(*) FROM review_answers a WHERE a.question_id = q.id)`
+
+func scanQuestion(rows interface{ Scan(dest ...any) error }) (questions.Stored, error) {
+	var (
+		s       questions.Stored
+		options string
+		truth   sql.NullBool
+	)
+	err := rows.Scan(&s.ID, &s.ClaimID, &s.Format, &s.Tier, &s.Prompt, &s.Answer, &options, &s.Correct, &truth, &s.PromptVersion, &s.Model,
+		&s.Usage.Input, &s.Usage.Output, &s.Usage.Total, &s.Seq, &s.Disputes, &s.Removed, &s.Uses)
+	if err != nil {
+		return s, err
+	}
+	if truth.Valid {
+		t := truth.Bool
+		s.Truth = &t
+	}
+	if err := json.Unmarshal([]byte(options), &s.Options); err != nil {
+		return s, fmt.Errorf("options of question %s: %w", s.ID, err)
+	}
+	return s, nil
+}
+
+// QuestionPool returns every Question of a Claim, removed ones included, in
+// generation order.
+func QuestionPool(ctx context.Context, q Querier, claimID string) ([]questions.Stored, error) {
+	rows, err := q.QueryContext(ctx, `SELECT `+questionColumns+` FROM questions q WHERE q.claim_id = ? ORDER BY q.seq`, claimID)
+	if err != nil {
+		return nil, fmt.Errorf("read question pool: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []questions.Stored
+	for rows.Next() {
+		s, err := scanQuestion(rows)
+		if err != nil {
+			return nil, fmt.Errorf("read question pool: %w", err)
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// QuestionByID returns a stored Question.
+func QuestionByID(ctx context.Context, q Querier, id string) (questions.Stored, bool, error) {
+	s, err := scanQuestion(q.QueryRowContext(ctx, `SELECT `+questionColumns+` FROM questions q WHERE q.id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return s, false, nil
+	}
+	if err != nil {
+		return s, false, fmt.Errorf("read question: %w", err)
+	}
+	return s, true, nil
+}
+
+// LastQuestion returns the Question of a Claim's latest answer, or "".
+func LastQuestion(ctx context.Context, q Querier, claimID string) (string, error) {
+	var id string
+	err := q.QueryRowContext(ctx, `SELECT question_id FROM review_answers WHERE claim_id = ? ORDER BY seq DESC LIMIT 1`, claimID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read last question: %w", err)
+	}
+	return id, nil
+}
+
+// ClaimByID returns a Claim, active or not.
+func ClaimByID(ctx context.Context, q Querier, id string) (claims.Claim, bool, error) {
+	var c claims.Claim
+	err := q.QueryRowContext(ctx, `SELECT id, note_path, note_id, note_hash, text, quote, start_line, end_line, section, prompt_version, model
+		FROM claims WHERE id = ?`, id).
+		Scan(&c.ID, &c.NotePath, &c.NoteID, &c.NoteHash, &c.Text, &c.Quote, &c.StartLine, &c.EndLine, &c.Section, &c.PromptVersion, &c.Model)
+	if errors.Is(err, sql.ErrNoRows) {
+		return c, false, nil
+	}
+	if err != nil {
+		return c, false, fmt.Errorf("read claim: %w", err)
+	}
+	return c, true, nil
+}
+
+const cardColumns = `k.claim_id, k.due_ns, k.stability, k.difficulty, k.state, k.reps, k.lapses, k.scheduled_days, k.last_review_ns`
+
+func scanCard(row interface{ Scan(dest ...any) error }) (review.InReview, error) {
+	var (
+		r                   review.InReview
+		due, last           int64
+		state               int
+		reps, lapses, sched int64
+	)
+	if err := row.Scan(&r.ClaimID, &due, &r.Card.Stability, &r.Card.Difficulty, &state, &reps, &lapses, &sched, &last); err != nil {
+		return r, err
+	}
+	r.Card.Due, r.Card.LastReview = fromUnixNano(due), fromUnixNano(last)
+	r.Card.State = fsrs.State(state) //nolint:gosec // stored from an fsrs.State
+
+	r.Card.Reps, r.Card.Lapses, r.Card.ScheduledDays = uint64(reps), uint64(lapses), uint64(sched) //nolint:gosec // stored from uint64
+	return r, nil
+}
+
+// ReviewCards returns the cards of the active Claims that have entered
+// review.
+func ReviewCards(ctx context.Context, q Querier) ([]review.InReview, error) {
+	rows, err := q.QueryContext(ctx, `SELECT `+cardColumns+` FROM review_cards k JOIN claims c ON c.id = k.claim_id WHERE `+activeClaim+` ORDER BY c.seq`)
+	if err != nil {
+		return nil, fmt.Errorf("read cards: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []review.InReview
+	for rows.Next() {
+		r, err := scanCard(rows)
+		if err != nil {
+			return nil, fmt.Errorf("read cards: %w", err)
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// CardOf returns the card of a Claim, or a new card when it has not
+// entered review.
+func CardOf(ctx context.Context, q Querier, claimID string) (review.Card, error) {
+	r, err := scanCard(q.QueryRowContext(ctx, `SELECT `+cardColumns+` FROM review_cards k WHERE k.claim_id = ?`, claimID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return review.Replay(nil), nil
+	}
+	if err != nil {
+		return review.Card{}, fmt.Errorf("read card: %w", err)
+	}
+	return r.Card, nil
+}
+
+// ReviewQueue returns the active Claims that have not entered review, oldest
+// Note first (by when its path was first seen in a Scan), then in
+// extraction order.
+func ReviewQueue(ctx context.Context, q Querier) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT c.id FROM claims c LEFT JOIN review_note_age n ON n.path = c.note_path
+		WHERE `+activeClaim+` AND NOT EXISTS (SELECT 1 FROM review_answers a WHERE a.claim_id = c.id)
+		ORDER BY COALESCE(n.first_seen_ns, 9223372036854775807), c.note_path, c.seq`)
+	if err != nil {
+		return nil, fmt.Errorf("read review queue: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("read review queue: %w", err)
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// Recheck is an open Recheck flag.
+type Recheck struct {
+	ClaimID    string
+	QuestionID string
+}
+
+// OpenRechecks returns the Recheck flags not cleared yet, on active Claims,
+// oldest first, one per Claim.
+func OpenRechecks(ctx context.Context, q Querier) ([]Recheck, error) {
+	rows, err := q.QueryContext(ctx, `SELECT r.claim_id, r.question_id FROM review_rechecks r JOIN claims c ON c.id = r.claim_id
+		WHERE r.cleared_at_ns IS NULL AND `+activeClaim+` ORDER BY r.flagged_at_ns, r.event_id`)
+	if err != nil {
+		return nil, fmt.Errorf("read rechecks: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Recheck
+	seen := map[string]bool{}
+	for rows.Next() {
+		var r Recheck
+		if err := rows.Scan(&r.ClaimID, &r.QuestionID); err != nil {
+			return nil, fmt.Errorf("read rechecks: %w", err)
+		}
+		if !seen[r.ClaimID] {
+			seen[r.ClaimID] = true
+			out = append(out, r)
+		}
+	}
+	return out, rows.Err()
+}
+
+// IntroducedOn counts the Claims whose first answer was given in a block of
+// day d: the Claims that entered review that day.
+func IntroducedOn(ctx context.Context, q Querier, d review.Day) (int, error) {
+	var n int
+	err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM review_answers a
+		WHERE a.day = ? AND a.seq = (SELECT MIN(b.seq) FROM review_answers b WHERE b.claim_id = a.claim_id)`, string(d)).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("count introduced claims: %w", err)
+	}
+	return n, nil
+}
+
+// AnswerRecord is a recorded answer and its Correction.
+type AnswerRecord struct {
+	ID          string
+	BlockID     string
+	Position    int
+	ClaimID     string
+	QuestionID  string
+	Kind        review.ItemKind
+	Answer      string
+	Verdict     review.Verdict
+	Explanation string
+	Model       string
+	Usage       llm.Usage
+	At          time.Time
+	Disputed    bool
+	Voided      bool
+}
+
+// Effective is the verdict that counts: correct after a Dispute.
+func (a AnswerRecord) Effective() review.Verdict {
+	if a.Disputed {
+		return review.Correct
+	}
+	return a.Verdict
+}
+
+const answerColumns = `id, block_id, position, claim_id, question_id, kind, answer, verdict, explanation, model,
+	input_tokens, output_tokens, total_tokens, at_ns, disputed_at_ns IS NOT NULL, voided_at_ns IS NOT NULL`
+
+func scanAnswer(row interface{ Scan(dest ...any) error }) (AnswerRecord, error) {
+	var (
+		a  AnswerRecord
+		ns int64
+	)
+	err := row.Scan(&a.ID, &a.BlockID, &a.Position, &a.ClaimID, &a.QuestionID, &a.Kind, &a.Answer, &a.Verdict, &a.Explanation, &a.Model,
+		&a.Usage.Input, &a.Usage.Output, &a.Usage.Total, &ns, &a.Disputed, &a.Voided)
+	a.At = fromUnixNano(ns)
+	return a, err
+}
+
+// AnswerByID returns a recorded answer.
+func AnswerByID(ctx context.Context, q Querier, id string) (AnswerRecord, bool, error) {
+	a, err := scanAnswer(q.QueryRowContext(ctx, `SELECT `+answerColumns+` FROM review_answers WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return a, false, nil
+	}
+	if err != nil {
+		return a, false, fmt.Errorf("read answer: %w", err)
+	}
+	return a, true, nil
+}
+
+// Block is a block of the Daily Review with its answers so far.
+type Block struct {
+	ID        string
+	Day       review.Day
+	Items     []review.BlockItem
+	Answers   []*AnswerRecord // aligned with Items; nil when unanswered
+	Completed bool
+	XP        int
+	// Rated counts the Question Feedback given after the block.
+	Rated int
+}
+
+// Answered counts the answered items.
+func (b Block) Answered() int {
+	n := 0
+	for _, a := range b.Answers {
+		if a != nil {
+			n++
+		}
+	}
+	return n
+}
+
+// Next returns the position of the first unanswered item, or -1.
+func (b Block) Next() int {
+	for i, a := range b.Answers {
+		if a == nil {
+			return i
+		}
+	}
+	return -1
+}
+
+// BlockByID returns a block with its items and answers.
+func BlockByID(ctx context.Context, q Querier, id string) (Block, bool, error) {
+	var (
+		b         Block
+		day       string
+		completed sql.NullInt64
+	)
+	err := q.QueryRowContext(ctx, `SELECT id, day, completed_at_ns, xp, (SELECT COUNT(*) FROM question_feedback f WHERE f.block_id = review_blocks.id)
+		FROM review_blocks WHERE id = ?`, id).Scan(&b.ID, &day, &completed, &b.XP, &b.Rated)
+	if errors.Is(err, sql.ErrNoRows) {
+		return b, false, nil
+	}
+	if err != nil {
+		return b, false, fmt.Errorf("read block: %w", err)
+	}
+	b.Day, b.Completed = review.Day(day), completed.Valid
+	if err := blockItems(ctx, q, &b); err != nil {
+		return b, false, err
+	}
+	return b, true, nil
+}
+
+func blockItems(ctx context.Context, q Querier, b *Block) error {
+	rows, err := q.QueryContext(ctx, `SELECT claim_id, question_id, kind, recheck FROM review_block_items WHERE block_id = ? ORDER BY position`, b.ID)
+	if err != nil {
+		return fmt.Errorf("read block items: %w", err)
+	}
+	for rows.Next() {
+		var it review.BlockItem
+		if err := rows.Scan(&it.ClaimID, &it.QuestionID, &it.Kind, &it.Recheck); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("read block items: %w", err)
+		}
+		b.Items = append(b.Items, it)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return fmt.Errorf("read block items: %w", err)
+	}
+	b.Answers = make([]*AnswerRecord, len(b.Items))
+	rows, err = q.QueryContext(ctx, `SELECT `+answerColumns+` FROM review_answers WHERE block_id = ? ORDER BY position`, b.ID)
+	if err != nil {
+		return fmt.Errorf("read block answers: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		a, err := scanAnswer(rows)
+		if err != nil {
+			return fmt.Errorf("read block answers: %w", err)
+		}
+		if a.Position >= 0 && a.Position < len(b.Answers) {
+			b.Answers[a.Position] = &a
+		}
+	}
+	return rows.Err()
+}
+
+// OpenBlock returns the latest block of day d that is not completed.
+func OpenBlock(ctx context.Context, q Querier, d review.Day) (Block, bool, error) {
+	var id string
+	err := q.QueryRowContext(ctx, `SELECT id FROM review_blocks WHERE day = ? AND completed_at_ns IS NULL ORDER BY seq DESC LIMIT 1`, string(d)).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Block{}, false, nil
+	}
+	if err != nil {
+		return Block{}, false, fmt.Errorf("read open block: %w", err)
+	}
+	return BlockByID(ctx, q, id)
+}
+
+// DayTotals are the Daily Review totals of a day.
+type DayTotals struct {
+	BlocksCompleted int
+	XP              int
+	// Answered counts the answers given in the day's blocks.
+	Answered int
+}
+
+// TotalsOn returns the totals of day d.
+func TotalsOn(ctx context.Context, q Querier, d review.Day) (DayTotals, error) {
+	var t DayTotals
+	err := q.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(xp), 0) FROM review_blocks WHERE day = ? AND completed_at_ns IS NOT NULL`, string(d)).
+		Scan(&t.BlocksCompleted, &t.XP)
+	if err != nil {
+		return t, fmt.Errorf("read day totals: %w", err)
+	}
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM review_answers WHERE day = ?`, string(d)).Scan(&t.Answered); err != nil {
+		return t, fmt.Errorf("read day totals: %w", err)
+	}
+	return t, nil
+}
+
+// TotalXP returns the XP of every completed block.
+func TotalXP(ctx context.Context, q Querier) (int, error) {
+	var xp int
+	if err := q.QueryRowContext(ctx, `SELECT COALESCE(SUM(xp), 0) FROM review_blocks WHERE completed_at_ns IS NOT NULL`).Scan(&xp); err != nil {
+		return 0, fmt.Errorf("read xp: %w", err)
+	}
+	return xp, nil
+}
+
+// CompletedDays returns the days with at least one completed block, and the
+// first day any block was started ("" when none).
+func CompletedDays(ctx context.Context, q Querier) (map[review.Day]bool, review.Day, error) {
+	rows, err := q.QueryContext(ctx, `SELECT DISTINCT day FROM review_blocks WHERE completed_at_ns IS NOT NULL`)
+	if err != nil {
+		return nil, "", fmt.Errorf("read completed days: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[review.Day]bool{}
+	for rows.Next() {
+		var d string
+		if err := rows.Scan(&d); err != nil {
+			return nil, "", fmt.Errorf("read completed days: %w", err)
+		}
+		out[review.Day(d)] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, "", fmt.Errorf("read completed days: %w", err)
+	}
+	var first sql.NullString
+	if err := q.QueryRowContext(ctx, `SELECT MIN(day) FROM review_blocks`).Scan(&first); err != nil {
+		return nil, "", fmt.Errorf("read first day: %w", err)
+	}
+	return out, review.Day(first.String), nil
+}
+
+// ClaimHistories returns, for every Claim that ever became active, when it
+// was active, its answers and its Recheck flags: what decides whether a
+// past day had anything due.
+func ClaimHistories(ctx context.Context, q Querier) ([]review.ClaimHistory, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, extracted_at_ns, COALESCE(retired_at_ns, 0) FROM claims WHERE superseded_by IS NULL ORDER BY seq`)
+	if err != nil {
+		return nil, fmt.Errorf("read claim histories: %w", err)
+	}
+	var out []review.ClaimHistory
+	index := map[string]int{}
+	for rows.Next() {
+		var (
+			h         review.ClaimHistory
+			from, end int64
+		)
+		if err := rows.Scan(&h.ClaimID, &from, &end); err != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("read claim histories: %w", err)
+		}
+		h.Active = review.Span{From: fromUnixNano(from), Until: fromUnixNano(end)}
+		index[h.ClaimID] = len(out)
+		out = append(out, h)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, fmt.Errorf("read claim histories: %w", err)
+	}
+
+	rows, err = q.QueryContext(ctx, `SELECT claim_id, id, at_ns, kind, verdict, disputed_at_ns IS NOT NULL, voided_at_ns IS NOT NULL FROM review_answers ORDER BY seq`)
+	if err != nil {
+		return nil, fmt.Errorf("read claim histories: %w", err)
+	}
+	for rows.Next() {
+		var (
+			claimID string
+			a       review.Answer
+			ns      int64
+		)
+		if err := rows.Scan(&claimID, &a.ID, &ns, &a.Kind, &a.Verdict, &a.Disputed, &a.Voided); err != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("read claim histories: %w", err)
+		}
+		a.At = fromUnixNano(ns)
+		if i, ok := index[claimID]; ok {
+			out[i].Answers = append(out[i].Answers, a)
+		}
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, fmt.Errorf("read claim histories: %w", err)
+	}
+
+	rows, err = q.QueryContext(ctx, `SELECT claim_id, flagged_at_ns, COALESCE(cleared_at_ns, 0) FROM review_rechecks ORDER BY flagged_at_ns`)
+	if err != nil {
+		return nil, fmt.Errorf("read claim histories: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var (
+			claimID   string
+			from, end int64
+		)
+		if err := rows.Scan(&claimID, &from, &end); err != nil {
+			return nil, fmt.Errorf("read claim histories: %w", err)
+		}
+		if i, ok := index[claimID]; ok {
+			out[i].Rechecks = append(out[i].Rechecks, review.Span{From: fromUnixNano(from), Until: fromUnixNano(end)})
+		}
+	}
+	return out, rows.Err()
+}
