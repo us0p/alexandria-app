@@ -2,7 +2,11 @@ module github.com/us0p/alexandria-app
 
 go 1.26.8
 
-require github.com/wailsapp/wails/v3 v3.1.0
+require (
+	github.com/wailsapp/wails/v3 v3.1.0
+	github.com/yuin/goldmark v1.8.6
+	gopkg.in/yaml.v3 v3.0.1
+)
 
 require (
 	github.com/coder/websocket v1.8.14 // indirect
