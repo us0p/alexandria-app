@@ -146,3 +146,7 @@ var stopWords = func() map[string]bool {
 	}
 	return m
 }()
+
+// IsStopWord reports whether w is an English or Portuguese function word,
+// one that says nothing about a statement's subject.
+func IsStopWord(w string) bool { return stopWords[foldAccents(strings.ToLower(w))] }
