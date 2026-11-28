@@ -15,8 +15,11 @@ const (
 	// up to 0.90, so anything below goes to the user.
 	MatchSame = 0.90
 	// MatchConfirm up to MatchSame: probably the same fact, but embeddings
-	// cannot tell a fact from its contradiction, so the user confirms.
-	MatchConfirm = 0.55
+	// cannot tell a fact from its contradiction, and rewordings (0.84 and
+	// up) overlap sibling facts of one Note (0.90), so the user confirms.
+	// Below it the Claim is new: different facts sit there (0.58 for
+	// "A Byte is 8 bits" / "The binary system uses Bits").
+	MatchConfirm = 0.80
 	// ContradictionCandidate and above: two active Claims from different
 	// Notes are close enough to be worth asking the LLM whether they
 	// contradict each other.

@@ -202,8 +202,8 @@ func TestConfirmFlowAndPurge(t *testing.T) {
 		put(h, claims.RetiredKind, claims.Retired{ClaimID: id, Reason: claims.ReasonNoteRemoved})
 	}
 	extracted(h, "b.md", "h2", cclaim("b1", "b.md", "h2", "x'"), cclaim("b2", "b.md", "h2", "y'"))
-	put(h, claims.MatchingKind, claims.Matching{ClaimID: "b1", OldClaimID: "a1", Similarity: 0.7, Tier: claims.TierConfirm})
-	put(h, claims.MatchingKind, claims.Matching{ClaimID: "b2", OldClaimID: "a2", Similarity: 0.6, Tier: claims.TierConfirm, Downgraded: true})
+	put(h, claims.MatchingKind, claims.Matching{ClaimID: "b1", OldClaimID: "a1", Similarity: 0.85, Tier: claims.TierConfirm})
+	put(h, claims.MatchingKind, claims.Matching{ClaimID: "b2", OldClaimID: "a2", Similarity: 0.92, Tier: claims.TierConfirm, Downgraded: true})
 	ps, err := projection.PendingMatches(t.Context(), h.db())
 	if err != nil || len(ps) != 2 || ps[0].New.ID != "b1" || ps[0].Old.ID != "a1" || !ps[0].OldRetired || !ps[0].OldNote.Gone || ps[0].OldNote.Title != "A" || !ps[1].Downgraded {
 		t.Fatalf("pending = %+v %v", ps, err)

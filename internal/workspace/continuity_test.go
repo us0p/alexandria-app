@@ -305,7 +305,7 @@ func TestMediumMatchWaitsForConfirmation(t *testing.T) {
 	e := newContEnv(t, map[string]string{"a.md": "# A\n\nSlices em Go são visões sobre um array subjacente.\nMaps não aceitam escrita concorrente.\n"}, false, 1)
 	old := e.claimsOf("a.md")
 	e.remove("a.md")
-	e.write("b.md", "# B\n\nSlices em Go são visões leves de memória contígua.\nMaps em Go não aceitam escrita concorrente sem trava alguma.\n")
+	e.write("b.md", "# B\n\nSlices em Go são visões de um array subjacente comum.\nMaps em Go não aceitam escrita concorrente.\n")
 	e.rescan()
 	ps, err := e.w.MatchProposals(t.Context())
 	if err != nil || len(ps) != 2 {
@@ -482,7 +482,7 @@ func TestMatchingsTiersDowngradeAndSiblings(t *testing.T) {
 		"sib":     "a recursão precisa de um caso base", // same Note version as new: never a candidate
 		"new":     "a recursão precisa de um caso base",
 		"medium":  "slices em go são visões sobre arrays",
-		"medium2": "slices em go são visões leves",
+		"medium2": "slices em go são visões de arrays",
 		"far":     "fotossíntese acontece nas folhas",
 	}
 	vecs := map[string][]float32{}

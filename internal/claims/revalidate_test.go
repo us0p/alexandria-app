@@ -161,7 +161,7 @@ func TestMatchTiersAndNearest(t *testing.T) {
 	for _, tt := range []struct {
 		sim  float64
 		want claims.MatchTier
-	}{{0.95, claims.TierSame}, {claims.MatchSame, claims.TierSame}, {0.7, claims.TierConfirm}, {claims.MatchConfirm, claims.TierConfirm}, {0.3, claims.TierNew}, {-1, claims.TierNew}} {
+	}{{0.95, claims.TierSame}, {claims.MatchSame, claims.TierSame}, {0.85, claims.TierConfirm}, {0.79, claims.TierNew}, {0.58, claims.TierNew}, {claims.MatchConfirm, claims.TierConfirm}, {0.3, claims.TierNew}, {-1, claims.TierNew}} {
 		if got := claims.TierOf(tt.sim); got != tt.want {
 			t.Errorf("TierOf(%v) = %s, want %s", tt.sim, got, tt.want)
 		}
