@@ -41,15 +41,20 @@ type Answered struct {
 	At       time.Duration `json:"at"`
 }
 
-// Finished records the end of a run: its Outcome and the Reward it earned
-// under the Progress rules when it ended. Day is the local day the XP counts
-// on. Abandoned is a run the user left, or that was still open when the app
-// closed: it always ends as a timeout.
+// Finished records the end of a run: its Outcome. Day is the local day the
+// XP counts on. Abandoned is a run the user left, or that was still open
+// when the app closed: it always ends as a timeout.
+//
+// The Reward (XP, Coins, new record, unlock) is not recorded. The
+// projection derives it by applying the Outcomes to Progress.Apply in log
+// order, so the Reward is a function of the merged log: when two devices
+// first-complete the same level offline, only the run that sorts first is
+// the first completion once they sync. Events written before this rule
+// carry a "reward" field, which is ignored.
 type Finished struct {
 	RunID     string  `json:"runId"`
 	Day       string  `json:"day"`
 	Outcome   Outcome `json:"outcome"`
-	Reward    Reward  `json:"reward"`
 	Abandoned bool    `json:"abandoned,omitempty"`
 }
 

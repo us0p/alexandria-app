@@ -18,18 +18,23 @@ import (
 //
 // A run's id is the id of its challenge.started event. Only the first
 // answer to a position and the first challenge.finished of a run count.
-// Progress is never stored as truth: each challenge.finished applies its
-// Outcome to the Topic's Progress with challenge.Progress.Apply, in log
-// order, so applying the log incrementally and rebuilding it give the same
-// Progress. The XP and Coins a run earned are the Reward recorded with it:
-// what the user was shown when the run ended.
+//
+// Progress and Rewards are never recorded, only derived: each
+// challenge.finished applies its Outcome to the Topic's Progress with
+// challenge.Progress.Apply, and the Reward that returns (XP, Coins, new
+// record, unlock) is what the run earned. The cache applies events in
+// eventlog.Compare order and rebuilds when a sync delivers an event that
+// sorts before one already applied, so the Rewards are a deterministic
+// function of the merged log: when two devices first-complete a level
+// offline, only the run that sorts first is the first completion, and the
+// level's Coins are credited once. The Coins of a run count in CoinBalance.
 type Challenges struct{}
 
 // Name implements cache.Projector.
 func (Challenges) Name() string { return "challenges" }
 
 // Version implements cache.Projector.
-func (Challenges) Version() int { return 1 }
+func (Challenges) Version() int { return 2 }
 
 // Migrate implements cache.Projector.
 func (Challenges) Migrate(ctx context.Context, tx *sql.Tx) error {
@@ -164,8 +169,36 @@ func applyChallengeAnswered(ctx context.Context, tx *sql.Tx, e eventlog.Event, a
 	return err
 }
 
+// applyChallengeFinished ends a run and derives its Reward from the
+// Topic's Progress as it stands at this point of the log.
 func applyChallengeFinished(ctx context.Context, tx *sql.Tx, e eventlog.Event, f challenge.Finished) error {
 	o := f.Outcome
+	var (
+		kind, topic string
+		level       int
+		finished    sql.NullString
+	)
+	err := tx.QueryRowContext(ctx, `SELECT kind, topic, level, finished_event FROM challenge_runs WHERE id = ?`, f.RunID).Scan(&kind, &topic, &level, &finished)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("%w: end of unknown challenge run %s", cache.ErrSkipEvent, f.RunID)
+	}
+	if err != nil || finished.Valid {
+		return err // already finished: the first end counts
+	}
+	if kind != string(o.Challenge.Kind) || topic != o.Challenge.Topic || challenge.Level(level) != o.Challenge.Level {
+		return fmt.Errorf("%w: outcome of %s/%s level %d for a %s/%s level %d run", cache.ErrSkipEvent,
+			o.Challenge.Kind, o.Challenge.Topic, o.Challenge.Level, kind, topic, level)
+	}
+	p, err := ChallengeProgress(ctx, tx, o.Challenge.Kind, o.Challenge.Topic)
+	if err != nil {
+		return err
+	}
+	// A run the rules refuse (a locked level, which no device starts) still
+	// ends: it earns nothing and leaves the Progress as it is.
+	next, reward, err := p.Apply(o)
+	if err != nil {
+		next, reward = p, challenge.Reward{}
+	}
 	status := challenge.StatusTimedOut
 	if o.Completed {
 		status = challenge.StatusCompleted
@@ -174,40 +207,17 @@ func applyChallengeFinished(ctx context.Context, tx *sql.Tx, e eventlog.Event, f
 	if err != nil {
 		return err
 	}
-	reward, err := jsonText(f.Reward)
+	rewardText, err := jsonText(reward)
 	if err != nil {
 		return err
 	}
-	var kind, topic string
-	err = tx.QueryRowContext(ctx, `UPDATE challenge_runs SET status = ?, finished_event = ?, finished_at_ns = ?, day = ?, abandoned = ?,
+	if _, err := tx.ExecContext(ctx, `UPDATE challenge_runs SET status = ?, finished_event = ?, finished_at_ns = ?, day = ?, abandoned = ?,
 			outcome = ?, reward = ?, xp = ?, coins = ?
-		WHERE id = ? AND finished_event IS NULL RETURNING kind, topic`,
-		status, e.ID, e.At.UnixNano(), f.Day, f.Abandoned, outcome, reward, f.Reward.XP, f.Reward.Coins, f.RunID).Scan(&kind, &topic)
-	if errors.Is(err, sql.ErrNoRows) {
-		var exists int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM challenge_runs WHERE id = ?`, f.RunID).Scan(&exists); err != nil {
-			return err
-		}
-		if exists == 0 {
-			return fmt.Errorf("%w: end of unknown challenge run %s", cache.ErrSkipEvent, f.RunID)
-		}
-		return nil // already finished: the first end counts
-	}
-	if err != nil {
+		WHERE id = ?`,
+		status, e.ID, e.At.UnixNano(), f.Day, f.Abandoned, outcome, rewardText, reward.XP, reward.Coins, f.RunID); err != nil {
 		return err
 	}
-	if kind != string(o.Challenge.Kind) || topic != o.Challenge.Topic {
-		return fmt.Errorf("%w: outcome of %s/%s for a %s/%s run", cache.ErrSkipEvent, o.Challenge.Kind, o.Challenge.Topic, kind, topic)
-	}
-	p, err := ChallengeProgress(ctx, tx, o.Challenge.Kind, o.Challenge.Topic)
-	if err != nil {
-		return err
-	}
-	p, _, err = p.Apply(o)
-	if err != nil {
-		return fmt.Errorf("%w: %w", cache.ErrSkipEvent, err)
-	}
-	return saveProgress(ctx, tx, p)
+	return saveProgress(ctx, tx, next)
 }
 
 func saveProgress(ctx context.Context, tx *sql.Tx, p challenge.Progress) error {

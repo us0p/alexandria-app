@@ -1,12 +1,15 @@
 package projection_test
 
 import (
+	"database/sql"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/us0p/alexandria-app/internal/cache"
 	"github.com/us0p/alexandria-app/internal/challenge"
+	"github.com/us0p/alexandria-app/internal/eventlog"
 	"github.com/us0p/alexandria-app/internal/progress"
 	"github.com/us0p/alexandria-app/internal/projection"
 	"github.com/us0p/alexandria-app/internal/review"
@@ -65,16 +68,12 @@ func finish(t *testing.T, h *reviewHarness, id string, wrong ...int) challenge.R
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := projection.ChallengeProgress(t.Context(), h.db(), challenge.KindTimed, r.Challenge.Topic)
-	if err != nil {
-		t.Fatal(err)
+	put(h, challenge.FinishedKind, challenge.Finished{RunID: id, Day: "2026-11-02", Outcome: o})
+	r, _, err = projection.ChallengeRunByID(t.Context(), h.db(), id)
+	if err != nil || r.Reward == nil {
+		t.Fatalf("run %s has no Reward: %v", id, err)
 	}
-	_, reward, err := p.Apply(o)
-	if err != nil {
-		t.Fatal(err)
-	}
-	put(h, challenge.FinishedKind, challenge.Finished{RunID: id, Day: "2026-11-02", Outcome: o, Reward: reward})
-	return reward
+	return *r.Reward
 }
 
 func TestChallengeProjectionIncrementalEqualsRebuild(t *testing.T) {
@@ -92,8 +91,13 @@ func TestChallengeProjectionIncrementalEqualsRebuild(t *testing.T) {
 	if !reward.FirstCompletion || reward.Coins != challenge.FirstCompletionCoins || reward.Unlocked != challenge.Level2 {
 		t.Fatalf("reward = %+v", reward)
 	}
+	// A coins.earned for the run, as older versions recorded it, is not
+	// counted again: the run's Coins are derived from its end.
 	put(h, progress.CoinsEarnedKind, progress.CoinsEarned{Amount: reward.Coins, Source: progress.CoinSourceChallenge, Ref: run, Day: "2026-11-02"})
 	h.checkChallengeRebuild("a completed run")
+	if coins, _ := projection.CoinBalance(ctx, db); coins != challenge.FirstCompletionCoins {
+		t.Errorf("coins after the first completion = %d", coins)
+	}
 
 	r, ok, err := projection.ChallengeRunByID(ctx, db, run)
 	if err != nil || !ok || r.Status != challenge.StatusCompleted || r.Outcome == nil || r.Outcome.Combo != 6 || r.Reward.XP != reward.XP || len(r.Answers) != 10 || r.Answers[3].Correct {
@@ -126,13 +130,13 @@ func TestChallengeProjectionIncrementalEqualsRebuild(t *testing.T) {
 	live, _ := rr.Run()
 	_ = live.Timeout()
 	o, _ := live.Outcome()
-	put(h, challenge.FinishedKind, challenge.Finished{RunID: l2, Day: "2026-11-03", Outcome: o, Reward: challenge.Reward{XP: o.RunXP}, Abandoned: true})
+	put(h, challenge.FinishedKind, challenge.Finished{RunID: l2, Day: "2026-11-03", Outcome: o, Abandoned: true})
 	h.checkChallengeRebuild("an abandoned run")
 	if rr, _, _ := projection.ChallengeRunByID(ctx, db, l2); rr.Status != challenge.StatusTimedOut || !rr.Abandoned || rr.Reward.XP != 4 {
 		t.Errorf("timed-out run = %+v", rr)
 	}
 	// A second end, or an answer after the end, changes nothing.
-	put(h, challenge.FinishedKind, challenge.Finished{RunID: l2, Day: "2026-11-03", Outcome: challenge.Outcome{Challenge: o.Challenge, Completed: true}, Reward: challenge.Reward{XP: 999}})
+	put(h, challenge.FinishedKind, challenge.Finished{RunID: l2, Day: "2026-11-03", Outcome: challenge.Outcome{Challenge: o.Challenge, Completed: true, RunXP: 999}})
 	put(h, challenge.AnsweredKind, challenge.Answered{RunID: l2, Position: 1, ClaimID: "b1", QuestionID: "qb", Correct: true, At: 2 * time.Second})
 	if rr, _, _ := projection.ChallengeRunByID(ctx, db, l2); rr.Reward.XP != 4 || len(rr.Answers) != 1 {
 		t.Errorf("after a second end = %+v", rr)
@@ -212,4 +216,126 @@ func TestChallengeTopicsCountSeenClaims(t *testing.T) {
 			t.Errorf("%s: %+v", tc.Topic, tc)
 		}
 	}
+}
+
+// offlineFirstCompletion is the events a device writes when it plays level
+// 1 of "go" from start to end, at the seconds given: one challenge.started
+// and one challenge.finished, with no coins.earned.
+func offlineFirstCompletion(d *device, start, end int) (run string, events []eventlog.Event) {
+	started := event(d, start, challenge.StartedKind, challenge.Started{
+		Challenge: level1("go"), Items: []challenge.Item{{ClaimID: "c1", QuestionID: "q1"}}, Budget: time.Minute, StartedAt: epoch,
+	})
+	o := challenge.Outcome{
+		Challenge: level1("go"), Completed: true, Questions: 10, Answered: 10, Correct: 10, Combo: 10, Multiplier: 2,
+		RunXP: challenge.CompletionXP(30, 10, 10), TimeLeft: 30 * time.Second,
+	}
+	finished := event(d, end, challenge.FinishedKind, challenge.Finished{RunID: started.ID, Day: "2026-11-01", Outcome: o})
+	return started.ID, []eventlog.Event{started, finished}
+}
+
+func challengeState(t *testing.T, db *sql.DB) string {
+	t.Helper()
+	var sb strings.Builder
+	for _, table := range challengeTables {
+		sb.WriteString("## " + table + "\n")
+		dumpTable(t, db, table, &sb)
+	}
+	return sb.String()
+}
+
+func TestTwoDevicesFirstCompletingALevelOfflineEarnItsCoinsOnce(t *testing.T) {
+	for _, c := range []struct {
+		name         string
+		aStart, aEnd int
+		bStart, bEnd int
+		firstIsA     bool
+	}{
+		{"A ends first", 10, 40, 20, 50, true},
+		{"B ends first", 10, 60, 20, 50, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a, b := &device{t: t, name: "dev-a"}, &device{t: t, name: "dev-b"}
+			runA, fromA := offlineFirstCompletion(a, c.aStart, c.aEnd)
+			runB, fromB := offlineFirstCompletion(b, c.bStart, c.bEnd)
+			first, second := runA, runB
+			if !c.firstIsA {
+				first, second = runB, runA
+			}
+			open := func(src cache.Source) *cache.Cache {
+				cc, _, err := cache.Open(t.Context(), cache.Config{
+					BaseDir: t.TempDir(), LibraryID: "0194b3a0-0000-7000-8000-000000000002", Source: src, Projectors: allProjectors(),
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = cc.Close() })
+				return cc
+			}
+
+			// Each device alone: its own run is the first completion.
+			src := &syncedSource{arrived: map[string][]eventlog.Event{}}
+			merged := open(src)
+			src.deliver(fromA...)
+			if _, err := merged.CatchUp(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if r, _, _ := projection.ChallengeRunByID(t.Context(), merged.DB(), runA); !r.Reward.FirstCompletion || r.Reward.Coins != challenge.FirstCompletionCoins {
+				t.Fatalf("A alone: %+v", r.Reward)
+			}
+
+			// After the sync, only the run that sorts first is.
+			src.deliver(fromB...)
+			if _, err := merged.CatchUp(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			db := merged.DB()
+			want := challenge.Reward{XP: 60, Coins: challenge.FirstCompletionCoins, FirstCompletion: true, NewRecord: true, Unlocked: challenge.Level2}
+			if r, _, _ := projection.ChallengeRunByID(t.Context(), db, first); *r.Reward != want {
+				t.Errorf("first run %s: %+v, want %+v", first, *r.Reward, want)
+			}
+			if r, _, _ := projection.ChallengeRunByID(t.Context(), db, second); *r.Reward != (challenge.Reward{}) {
+				t.Errorf("second run %s: %+v, want nothing", second, *r.Reward)
+			}
+			coins, _ := projection.CoinBalance(t.Context(), db)
+			xp, _ := projection.ChallengeXPTotal(t.Context(), db)
+			p, _ := projection.ChallengeProgress(t.Context(), db, challenge.KindTimed, "go")
+			if coins != challenge.FirstCompletionCoins || xp != 60 || p.Levels[0].Completions != 2 {
+				t.Errorf("coins = %d, xp = %d, progress = %+v", coins, xp, p)
+			}
+
+			// Every order of arrival gives the same state as a full replay.
+			all := append(append([]eventlog.Event{}, fromA...), fromB...)
+			eventlog.Sort(all)
+			src2 := &syncedSource{arrived: map[string][]eventlog.Event{}}
+			interleaved := open(src2)
+			for _, e := range all {
+				src2.deliver(e)
+				if _, err := interleaved.CatchUp(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			incremental := challengeState(t, db)
+			if _, err := merged.Rebuild(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if rebuilt := challengeState(t, merged.DB()); rebuilt != incremental || rebuilt != challengeState(t, interleaved.DB()) {
+				t.Errorf("states differ\nincremental:\n%s\nrebuilt:\n%s", incremental, rebuilt)
+			}
+		})
+	}
+}
+
+func TestAnEndTheRulesRefuseEndsTheRunWithNothing(t *testing.T) {
+	h := newReviewHarness(t)
+	l2 := challenge.Challenge{Kind: challenge.KindTimed, Topic: "go", Level: challenge.Level2}
+	run := startRun(h, l2, 15)
+	put(h, challenge.FinishedKind, challenge.Finished{RunID: run, Day: "2026-11-02", Outcome: challenge.Outcome{Challenge: l2, Completed: true, Questions: 15, RunXP: 60}})
+	r, _, _ := projection.ChallengeRunByID(t.Context(), h.db(), run)
+	if r.Status != challenge.StatusCompleted || r.Reward == nil || *r.Reward != (challenge.Reward{}) {
+		t.Errorf("run at a locked level = %+v", r)
+	}
+	if p, _ := projection.ChallengeProgress(t.Context(), h.db(), challenge.KindTimed, "go"); p != challenge.NewProgress(challenge.KindTimed, "go") {
+		t.Errorf("progress = %+v", p)
+	}
+	h.checkChallengeRebuild("an end at a locked level")
 }

@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/us0p/alexandria-app/internal/challenge"
+	"github.com/us0p/alexandria-app/internal/eventlog"
+	progresspkg "github.com/us0p/alexandria-app/internal/progress"
 	"github.com/us0p/alexandria-app/internal/questions"
 	"github.com/us0p/alexandria-app/internal/review"
 	"github.com/us0p/alexandria-app/internal/workspace"
@@ -345,6 +347,20 @@ func TestChallengeRewardsAcrossReplays(t *testing.T) {
 	tc = e.topic()
 	if tc.Levels[0].Completions != 3 || tc.Levels[0].Record.TimeLeft != r.Budget-5*time.Second {
 		t.Errorf("record = %+v", tc.Levels[0].Record)
+	}
+
+	// Each run's end is one event: its Reward and Coins are derived from
+	// it, so no crash can record one without the other.
+	b, err := eventlog.ReadAll(e.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	types := map[string]int{}
+	for _, ev := range b.Events {
+		types[ev.Type]++
+	}
+	if types[challenge.FinishedKind.Type()] != 3 || types[challenge.StartedKind.Type()] != 3 || types[progresspkg.CoinsEarnedKind.Type()] != 0 {
+		t.Errorf("events = %v", types)
 	}
 
 	// Rebuilding the cache from the log gives the same Progress, XP and

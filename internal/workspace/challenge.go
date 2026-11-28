@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/us0p/alexandria-app/internal/challenge"
-	"github.com/us0p/alexandria-app/internal/progress"
 	"github.com/us0p/alexandria-app/internal/projection"
 	"github.com/us0p/alexandria-app/internal/questions"
 	"github.com/us0p/alexandria-app/internal/review"
@@ -591,11 +590,14 @@ func (w *Workspace) endRun(ctx context.Context, r projection.ChallengeRun, aband
 	return w.finish(ctx, r, live, abandoned)
 }
 
-// finish records the end of a run: its Outcome and the Reward the
-// Progress rules give it, the Coins it earned, the "Impecável" condition
-// when it is met, and a Recheck on the Claim of each wrong answer. A run
-// still in progress ends as a timeout. A Challenge never changes FSRS
-// schedules: none of these events is a Daily Review answer.
+// finish records the end of a run: one challenge.finished with its
+// Outcome, the "Impecável" condition when it is met, and a Recheck on the
+// Claim of each wrong answer. The run's Reward (XP, Coins, record, unlock)
+// is not recorded: the projection derives it from the Outcome, so it is
+// read back from the run after the append and the outcome screen shows
+// what the ledger holds. A run still in progress ends as a timeout. A
+// Challenge never changes FSRS schedules: none of these events is a Daily
+// Review answer.
 func (w *Workspace) finish(ctx context.Context, r projection.ChallengeRun, live challenge.Run, abandoned bool) error {
 	if live.Status == challenge.StatusInProgress {
 		if err := live.Timeout(); err != nil {
@@ -606,24 +608,11 @@ func (w *Workspace) finish(ctx context.Context, r projection.ChallengeRun, live 
 	if err != nil {
 		return err
 	}
-	p, err := projection.ChallengeProgress(ctx, w.cache.DB(), o.Challenge.Kind, o.Challenge.Topic)
-	if err != nil {
-		return err
-	}
-	_, reward, err := p.Apply(o)
-	if err != nil {
-		return err
-	}
 	day := string(w.rv.today())
-	if _, err := record(ctx, w, challenge.FinishedKind, challenge.Finished{RunID: r.ID, Day: day, Outcome: o, Reward: reward, Abandoned: abandoned}); err != nil {
+	if _, err := record(ctx, w, challenge.FinishedKind, challenge.Finished{RunID: r.ID, Day: day, Outcome: o, Abandoned: abandoned}); err != nil {
 		return err
 	}
 	delete(w.ch.live, r.ID)
-	if reward.Coins > 0 {
-		if _, err := record(ctx, w, progress.CoinsEarnedKind, progress.CoinsEarned{Amount: reward.Coins, Source: progress.CoinSourceChallenge, Ref: r.ID, Day: day}); err != nil {
-			return err
-		}
-	}
 	if challenge.EarnsImpecavel(o) {
 		if _, err := record(ctx, w, challenge.ImpecavelMetKind, challenge.ImpecavelMet{RunID: r.ID, Challenge: o.Challenge}); err != nil {
 			return err

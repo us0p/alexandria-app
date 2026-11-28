@@ -9,15 +9,18 @@ import (
 	"github.com/us0p/alexandria-app/internal/progress"
 )
 
-// Coins projects the Coin events into a ledger. The balance is its sum; the
-// Shop (M9) will add spending to the same ledger.
+// Coins projects the coins.earned events into a ledger. The balance is its
+// sum plus the Coins the Challenge runs earned, which projection.Challenges
+// derives from challenge.finished; the Shop (M9) will add spending to the
+// ledger. A coins.earned from a Challenge, recorded by older versions, is
+// ignored, so those Coins are not counted twice.
 type Coins struct{}
 
 // Name implements cache.Projector.
 func (Coins) Name() string { return "coins" }
 
 // Version implements cache.Projector.
-func (Coins) Version() int { return 1 }
+func (Coins) Version() int { return 2 }
 
 // Migrate implements cache.Projector.
 func (Coins) Migrate(ctx context.Context, tx *sql.Tx) error {
@@ -35,7 +38,7 @@ func (Coins) Migrate(ctx context.Context, tx *sql.Tx) error {
 // Apply implements cache.Projector.
 func (Coins) Apply(ctx context.Context, tx *sql.Tx, e eventlog.Event) error {
 	c, ok, err := progress.CoinsEarnedKind.Decode(e)
-	if err != nil || !ok {
+	if err != nil || !ok || c.Source == progress.CoinSourceChallenge {
 		return err
 	}
 	if c.Amount <= 0 {
@@ -46,10 +49,12 @@ func (Coins) Apply(ctx context.Context, tx *sql.Tx, e eventlog.Event) error {
 	return err
 }
 
-// CoinBalance returns the Coins the user holds.
+// CoinBalance returns the Coins the user holds: the ledger and the Coins
+// derived from the Challenge runs.
 func CoinBalance(ctx context.Context, q Querier) (int, error) {
 	var n int
-	if err := q.QueryRowContext(ctx, `SELECT COALESCE(SUM(amount), 0) FROM coins_ledger`).Scan(&n); err != nil {
+	if err := q.QueryRowContext(ctx, `SELECT (SELECT COALESCE(SUM(amount), 0) FROM coins_ledger)
+		+ (SELECT COALESCE(SUM(coins), 0) FROM challenge_runs)`).Scan(&n); err != nil {
 		return 0, fmt.Errorf("read coins: %w", err)
 	}
 	return n, nil
