@@ -28,8 +28,9 @@ type Log struct {
 	w         *Writer
 }
 
-// Open loads or creates the Library id and this machine's device id, and opens
-// the device's Writer.
+// Open loads or creates the Library id and this machine's device id, opens the
+// device's Writer and reads the merged log once, so Appends sort after every
+// event already in it (see Writer.Append).
 func Open(cfg Config) (*Log, error) {
 	if cfg.Library == "" || cfg.ConfigDir == "" {
 		return nil, errors.New("eventlog: Library and ConfigDir are required")
@@ -55,7 +56,15 @@ func Open(cfg Config) (*Log, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open writer: %w", err)
 	}
-	return &Log{library: cfg.Library, libraryID: libraryID, w: w}, nil
+	l := &Log{library: cfg.Library, libraryID: libraryID, w: w}
+	// Observe the whole merged log once, so the first Append after a restart
+	// already sorts after every device's events (see Writer.Append), even
+	// when the caller's first ReadSince resumes from saved positions.
+	if _, err := l.ReadSince(nil); err != nil {
+		_ = w.Close()
+		return nil, err
+	}
+	return l, nil
 }
 
 // LibraryID returns the Library's stable id.
@@ -64,11 +73,21 @@ func (l *Log) LibraryID() string { return l.libraryID }
 // DeviceID returns this machine's device id.
 func (l *Log) DeviceID() string { return l.w.Device() }
 
-// Append writes an event to this device's log. See Writer.Append.
+// Append writes an event to this device's log, stamped to sort after every
+// event the Log has observed: its own and those returned by ReadSince. See
+// Writer.Append.
 func (l *Log) Append(d Draft) (Event, error) { return l.w.Append(d) }
 
-// ReadSince reads every device's events after from. See ReadSince.
-func (l *Log) ReadSince(from Positions) (Batch, error) { return ReadSince(l.library, from) }
+// ReadSince reads every device's events after from (see ReadSince) and
+// records the latest of them, so later Appends sort after them.
+func (l *Log) ReadSince(from Positions) (Batch, error) {
+	b, err := ReadSince(l.library, from)
+	if err != nil {
+		return b, err
+	}
+	l.w.observe(b.Events)
+	return b, nil
+}
 
 // Close closes the Writer.
 func (l *Log) Close() error { return l.w.Close() }

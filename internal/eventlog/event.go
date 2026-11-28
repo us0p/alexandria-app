@@ -61,9 +61,13 @@ func (d Draft) validate() error {
 // later than they really happened relative to other devices. We accept that:
 // events from different devices rarely touch the same state within seconds of
 // each other, and any order works as long as every device computes the same
-// one. Within one device the order is always the write order, because the
-// Writer never lets At go backwards (it clamps to the previous event's At), so
-// At order and Seq order agree. Device and Seq break ties deterministically.
+// one. Device and Seq break ties deterministically.
+//
+// The Writer stamps At as a hybrid logical clock (see Writer.Append): never
+// earlier than its own previous event, so within one device At order and Seq
+// order agree, and never earlier than any event the Log has read, so a new
+// local event sorts after everything already merged. The price is that At can
+// run ahead of this machine's wall time while another device's clock is fast.
 func Compare(a, b Event) int {
 	if c := a.At.Compare(b.At); c != 0 {
 		return c

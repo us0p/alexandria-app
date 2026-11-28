@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -411,6 +412,53 @@ func TestWorksWithEventlogLog(t *testing.T) {
 	}
 	c, _ := open(t, Config{BaseDir: base, Library: library, LibraryID: l.LibraryID(), Source: l, Projectors: []Projector{counterProjector{}}})
 	if got := counters(t, c.DB()); got["go"] != 1 {
+		t.Errorf("counters = %v", got)
+	}
+}
+
+// A device whose clock runs ahead must not turn every local answer into a full
+// rebuild: once the Log has read the fast device's events, its own appends are
+// stamped to sort after them, so catch-ups stay incremental.
+func TestFastDeviceClockDoesNotForceRebuilds(t *testing.T) {
+	library, base := t.TempDir(), t.TempDir()
+	clockA := newClock("2026-11-28T10:00:00Z")
+	a, err := eventlog.Open(eventlog.Config{Library: library, ConfigDir: t.TempDir(), Clock: clockA, Entropy: entropy(1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	b := newDevice(t, library, deviceB, "2026-11-28T11:00:00Z", 2) // an hour ahead
+	appendA := func(name string) {
+		t.Helper()
+		d, _ := tickKind.Draft(tick{Name: name})
+		if _, err := a.Append(d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	appendA("go")
+	b.tick(t, "2026-11-28T11:00:00Z", "rust")
+
+	cfg := Config{BaseDir: base, Library: library, LibraryID: a.LibraryID(), Source: a, Projectors: []Projector{counterProjector{}, journalProjector{}}}
+	c, _ := open(t, cfg) // reads B's events through the Log
+
+	for i := range 5 {
+		clockA.Set(fmt.Sprintf("2026-11-28T10:%02d:00Z", i+1))
+		appendA("go")
+		if i == 2 {
+			b.tick(t, "2026-11-28T11:04:00Z", "rust")
+		}
+		report := catchUp(t, c)
+		if report.Rebuilt || report.Applied == 0 {
+			t.Fatalf("answer %d: report = %+v, want an incremental catch-up", i, report)
+		}
+		fullCfg := cfg
+		fullCfg.BaseDir = t.TempDir()
+		full, _ := open(t, fullCfg)
+		if got, want := dump(t, c.DB()), dump(t, full.DB()); got != want {
+			t.Fatalf("answer %d: incremental state differs from a full rebuild\nincremental:\n%s\nfull:\n%s", i, got, want)
+		}
+	}
+	if got := counters(t, c.DB()); got["go"] != 6 || got["rust"] != 2 {
 		t.Errorf("counters = %v", got)
 	}
 }
