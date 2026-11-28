@@ -11,7 +11,12 @@ import (
 
 func newTestServer(t *testing.T) *Server {
 	t.Helper()
-	srv, err := NewServer(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	return newServerWith(t, Options{})
+}
+
+func newServerWith(t *testing.T, opts Options) *Server {
+	t.Helper()
+	srv, err := NewServer(slog.New(slog.NewTextHandler(io.Discard, nil)), opts)
 	if err != nil {
 		t.Fatalf("NewServer: %v", err)
 	}
@@ -101,7 +106,7 @@ func TestRenderUnknownViewIsAClean500(t *testing.T) {
 	srv := newTestServer(t)
 	rec := httptest.NewRecorder()
 
-	srv.render(rec, "does-not-exist", nil)
+	srv.render(rec, http.StatusOK, "does-not-exist", nil)
 
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusInternalServerError)

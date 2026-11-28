@@ -14,7 +14,7 @@ import (
 func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
-	srv, err := web.NewServer(log)
+	srv, err := web.NewServer(log, web.Options{})
 	if err != nil {
 		log.Error("build web server", "err", err)
 		os.Exit(1)

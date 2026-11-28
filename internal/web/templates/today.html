@@ -1,0 +1,56 @@
+{{define "today"}}<main class="o-stack c-today">
+  <h1 class="c-today__title">Hoje</h1>
+  {{template "notice" .Notice}}
+
+  {{with .Pending}}
+  <section class="c-scan o-stack" aria-labelledby="scan-title">
+    <h2 id="scan-title" class="c-scan__title">{{if .First}}Novo Scan{{else}}Mudanças desde o último Scan{{end}}</h2>
+    <p class="c-scan__root">{{.Root}}</p>
+    <p class="o-cluster c-scan__summary">
+      {{$n := len .Diff.Added}}<span class="c-chip c-chip--added">{{$n}} {{plural $n "nova" "novas"}}</span>
+      {{$n = len .Diff.Changed}}<span class="c-chip c-chip--changed">{{$n}} {{plural $n "alterada" "alteradas"}}</span>
+      {{$n = len .Diff.Removed}}<span class="c-chip c-chip--removed">{{$n}} {{plural $n "removida" "removidas"}}</span>
+      {{$n = len .Diff.Renamed}}<span class="c-chip c-chip--renamed">{{$n}} {{plural $n "renomeada" "renomeadas"}}</span>
+    </p>
+    <details class="c-scan__details">
+      <summary>Ver arquivos</summary>
+      <ul class="c-scan__files">
+        {{range .Diff.Added}}<li><span class="c-scan__tag">nova</span> {{.}}</li>{{end}}
+        {{range .Diff.Changed}}<li><span class="c-scan__tag">alterada</span> {{.}}</li>{{end}}
+        {{range .Diff.Removed}}<li><span class="c-scan__tag">removida</span> {{.}}</li>{{end}}
+        {{range .Diff.Renamed}}<li><span class="c-scan__tag">renomeada</span> {{.From}} → {{.To}}</li>{{end}}
+      </ul>
+    </details>
+    <div class="o-cluster">
+      <button class="c-button c-button--primary" type="button" hx-post="/library/apply">Aplicar</button>
+      <button class="c-button c-button--ghost" type="button" hx-post="/library/discard">Descartar</button>
+    </div>
+  </section>
+  {{end}}
+
+  {{with .Library}}
+  <section class="c-library o-stack" aria-labelledby="library-title">
+    <h2 id="library-title" class="c-library__title">Library</h2>
+    <p class="c-library__root">{{.Root}}</p>
+    <dl class="c-stats">
+      <div class="c-stats__item"><dt>Notas</dt><dd>{{.Notes}}</dd></div>
+      <div class="c-stats__item"><dt>Topics</dt><dd>{{.Topics}}</dd></div>
+      <div class="c-stats__item"><dt>Knowledge Gaps</dt><dd>{{.Gaps}}</dd></div>
+      <div class="c-stats__item"><dt>Avisos</dt><dd>{{.Warnings}}</dd></div>
+    </dl>
+    <div class="o-cluster">
+      <a class="c-button c-button--primary" href="/notes">Abrir notas</a>
+      <button class="c-button c-button--ghost" type="button" hx-post="/library/scan">Verificar mudanças</button>
+    </div>
+  </section>
+  {{else}}
+  {{if not .Pending}}<p class="c-today__lede">A Library ainda não foi carregada. Escolha a pasta das suas notas para começar.</p>{{end}}
+  {{end}}
+
+  {{if not .Pending}}
+  <button class="c-button {{if .Library}}c-button--ghost{{else}}c-button--primary{{end}}" type="button"
+          hx-post="/library/pick"{{if not .Picker}} disabled title="Indisponível sem a janela do app"{{end}}>
+    {{if .Library}}Escolher outra pasta{{else}}Escolher pasta{{end}}
+  </button>
+  {{end}}
+</main>{{end}}

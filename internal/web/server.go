@@ -9,7 +9,10 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"sync"
+
+	"github.com/us0p/alexandria-app/internal/library"
 )
 
 //go:embed templates/*.html
@@ -18,19 +21,47 @@ var templateFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
+// Options are the Server's collaborators. Zero values are safe: without a
+// Picker, choosing a folder reports that the dialog is unavailable, and
+// without an Opener the real disk is used.
+type Options struct {
+	Picker FolderPicker
+	Opener FolderOpener
+}
+
 // Server is the http.Handler behind the desktop window.
 type Server struct {
-	mux   *http.ServeMux
-	views *template.Template
-	log   *slog.Logger
+	mux    *http.ServeMux
+	views  *template.Template
+	log    *slog.Logger
+	picker FolderPicker
+	open   FolderOpener
+	notes  noteRenderer
 
-	mu    sync.Mutex
-	theme Theme
+	mu      sync.Mutex
+	theme   Theme
+	current *openLibrary // nil until a Scan is applied
+	pending *pendingScan // a Scan waiting for "Aplicar"
+}
+
+// openLibrary is the Library the app is showing, as of the last applied Scan.
+type openLibrary struct {
+	root     string
+	fsys     fs.FS
+	snapshot library.Snapshot
+	lib      *library.Library
+}
+
+// pendingScan is a Scan whose diff is shown but not applied yet.
+type pendingScan struct {
+	root   string
+	fsys   fs.FS
+	result library.ScanResult
 }
 
 // NewServer builds a Server with every route registered.
-func NewServer(log *slog.Logger) (*Server, error) {
-	views, err := template.ParseFS(templateFS, "templates/*.html")
+func NewServer(log *slog.Logger, opts Options) (*Server, error) {
+	views, err := template.New("").Funcs(templateFuncs).ParseFS(templateFS, "templates/*.html")
 	if err != nil {
 		return nil, err
 	}
@@ -38,11 +69,29 @@ func NewServer(log *slog.Logger) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	if opts.Opener == nil {
+		opts.Opener = OpenDir
+	}
 
-	s := &Server{mux: http.NewServeMux(), views: views, log: log, theme: ThemeDark}
+	s := &Server{
+		mux:    http.NewServeMux(),
+		views:  views,
+		log:    log,
+		picker: opts.Picker,
+		open:   opts.Opener,
+		notes:  newNoteRenderer(),
+		theme:  ThemeDark,
+	}
 	s.mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
-	s.mux.HandleFunc("GET /{$}", s.handleHome)
+	s.mux.HandleFunc("GET /{$}", s.page(s.todayPage))
+	s.mux.HandleFunc("GET /notes", s.page(s.notesPage))
+	s.mux.HandleFunc("GET /gaps", s.page(s.gapsPage))
+	s.mux.HandleFunc("GET /warnings", s.page(s.warningsPage))
 	s.mux.HandleFunc("POST /theme", s.handleToggleTheme)
+	s.mux.HandleFunc("POST /library/pick", s.handlePick)
+	s.mux.HandleFunc("POST /library/scan", s.handleRescan)
+	s.mux.HandleFunc("POST /library/apply", s.handleApply)
+	s.mux.HandleFunc("POST /library/discard", s.handleDiscard)
 	return s, nil
 }
 
@@ -51,8 +100,57 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mux.ServeHTTP(w, r)
 }
 
+// appView is everything the "app" template needs. Exactly one of Today and
+// Browse is set.
 type appView struct {
-	Theme Theme
+	Theme  Theme
+	Open   bool   // a Library is open: the top bar shows navigation
+	Screen string // "today", "notes", "gaps" or "warnings"
+	Today  *todayView
+	Browse *browseView
+	status int
+}
+
+// pageFunc builds the view of a screen from its query string.
+type pageFunc func(q url.Values) appView
+
+// page serves a GET screen: the full page on a normal load, only the #app
+// fragment on an HTMX request.
+func (s *Server) page(build pageFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		s.show(w, r, build(r.URL.Query()))
+	}
+}
+
+func (s *Server) show(w http.ResponseWriter, r *http.Request, v appView) {
+	v.Theme = s.currentTheme()
+	if isHTMX(r) {
+		// htmx swaps only 2xx responses; the view itself explains the error.
+		s.render(w, http.StatusOK, "app", v)
+		return
+	}
+	status := v.status
+	if status == 0 {
+		status = http.StatusOK
+	}
+	s.render(w, status, "layout", v)
+}
+
+func isHTMX(r *http.Request) bool { return r.Header.Get("HX-Request") == "true" }
+
+// pageFor finds the screen a URL shows, so actions that do not change the
+// screen (the theme toggle) can re-render it.
+func (s *Server) pageFor(u *url.URL) appView {
+	switch u.Path {
+	case "/notes":
+		return s.notesPage(u.Query())
+	case "/gaps":
+		return s.gapsPage(u.Query())
+	case "/warnings":
+		return s.warningsPage(u.Query())
+	default:
+		return s.todayPage(u.Query())
+	}
 }
 
 func (s *Server) currentTheme() Theme {
@@ -61,22 +159,23 @@ func (s *Server) currentTheme() Theme {
 	return s.theme
 }
 
-func (s *Server) handleHome(w http.ResponseWriter, _ *http.Request) {
-	s.render(w, "layout", appView{Theme: s.currentTheme()})
-}
-
-func (s *Server) handleToggleTheme(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleToggleTheme(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.theme = s.theme.Toggle()
-	theme := s.theme
 	s.mu.Unlock()
 
-	s.render(w, "app", appView{Theme: theme})
+	u := &url.URL{Path: "/"}
+	if cur, err := url.Parse(r.Header.Get("HX-Current-URL")); err == nil && cur.Path != "" {
+		u = cur
+	}
+	v := s.pageFor(u)
+	v.Theme = s.currentTheme()
+	s.render(w, http.StatusOK, "app", v)
 }
 
 // render executes a view into a buffer first, so a template error becomes a
 // clean 500 instead of a half-written page.
-func (s *Server) render(w http.ResponseWriter, name string, data any) {
+func (s *Server) render(w http.ResponseWriter, status int, name string, data any) {
 	var buf bytes.Buffer
 	if err := s.views.ExecuteTemplate(&buf, name, data); err != nil {
 		s.log.Error("render view", "view", name, "err", err)
@@ -84,6 +183,7 @@ func (s *Server) render(w http.ResponseWriter, name string, data any) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
 	if _, err := buf.WriteTo(w); err != nil {
 		s.log.Error("write response", "view", name, "err", err)
 	}

@@ -16,9 +16,35 @@
   letter-spacing: 0.02em;
 }
 
+.c-topbar__nav {
+  display: flex;
+  gap: var(--space-4);
+  margin-right: auto;
+  margin-left: var(--space-6);
+}
+
+.c-topbar__link {
+  color: var(--text-muted);
+  text-decoration: none;
+  padding: var(--space-1) 0;
+  border-bottom: 2px solid transparent;
+}
+
+.c-topbar__link:hover {
+  color: var(--text);
+}
+
+.c-topbar__link.is-active {
+  color: var(--text);
+  border-bottom-color: var(--orange);
+}
+
 /* Buttons */
 .c-button {
+  display: inline-block;
   cursor: pointer;
+  text-decoration: none;
+  color: var(--text);
   border: 1px solid transparent;
   border-radius: var(--radius-m);
   padding: var(--space-2) var(--space-4);
@@ -63,6 +89,68 @@
   color: var(--white);
 }
 
+.c-chip--small {
+  padding: 0 var(--space-2);
+  font-size: 12px;
+}
+
+/* Scan diff */
+.c-chip--added { background: var(--ocean-mist); }
+.c-chip--changed { background: var(--maya-blue); }
+
+.c-chip--renamed {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.c-chip--removed {
+  background: var(--crimson);
+  color: var(--white);
+}
+
+/* Knowledge Gaps and info notices are maya-blue. */
+.c-chip--gap,
+.c-chip--info { background: var(--maya-blue); }
+
+/* Contract warnings that must be fixed. */
+.c-chip--warning { background: var(--straw); }
+
+/* Topics and Note Types: neutral, so the accents keep their meaning. */
+.c-chip--topic,
+.c-chip--type {
+  background: var(--surface-3);
+  color: var(--text);
+  font-weight: 400;
+  text-decoration: none;
+}
+
+.c-chip--type {
+  border: 1px solid var(--border);
+  background: transparent;
+}
+
+/* Notices: a filled banner with a label word, so colour is not the only signal. */
+.c-notice {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-m);
+  color: var(--carbon);
+  max-width: 65ch;
+}
+
+.c-notice__label {
+  font-weight: 600;
+}
+
+.c-notice--info { background: var(--maya-blue); }
+
+.c-notice--error {
+  background: var(--crimson);
+  color: var(--white);
+}
+
 /* Today dashboard */
 .c-today {
   padding: var(--space-8) var(--space-6);
@@ -73,4 +161,74 @@
   font-family: var(--font-read);
   color: var(--text-muted);
   max-width: 65ch;
+}
+
+.c-today__title {
+  margin-bottom: var(--space-2);
+}
+
+/* Scan diff summary, shown before "Aplicar" */
+.c-scan,
+.c-library {
+  padding: var(--space-6);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+}
+
+.c-scan__title,
+.c-library__title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.c-scan__root,
+.c-library__root {
+  color: var(--text-muted);
+  word-break: break-all;
+}
+
+.c-scan__details summary {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.c-scan__files {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: 16rem;
+  overflow: auto;
+  font-size: 13px;
+}
+
+.c-scan__tag {
+  display: inline-block;
+  min-width: 6rem;
+  color: var(--text-muted);
+}
+
+/* Library stats */
+.c-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  margin: 0;
+}
+
+.c-stats__item dt {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.c-stats__item dd {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.c-count {
+  color: var(--text-muted);
+  font-size: 12px;
 }

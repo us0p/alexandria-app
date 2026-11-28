@@ -25,3 +25,7 @@ button {
   outline: 2px solid var(--accent-orange-text);
   outline-offset: 2px;
 }
+
+a {
+  color: var(--accent-orange-text);
+}
