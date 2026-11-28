@@ -4,6 +4,7 @@ go 1.26.8
 
 require (
 	github.com/gofrs/flock v0.13.2
+	github.com/open-spaced-repetition/go-fsrs/v4 v4.0.0
 	github.com/sugarme/tokenizer v0.3.0
 	github.com/wailsapp/wails/v3 v3.1.0
 	github.com/yalue/onnxruntime_go v1.38.0
