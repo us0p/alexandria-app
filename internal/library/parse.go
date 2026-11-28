@@ -11,12 +11,18 @@ import (
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/text"
 )
 
-// markdown parses Notes. Rendering (internal/web) must use the same
-// extensions, so links found here are the links shown there.
-var markdown = goldmark.New(goldmark.WithExtensions(Wikilinks))
+// MarkdownExtensions are the goldmark extensions Notes are parsed with.
+// Rendering must use the same ones, so the Links found while parsing are the
+// Links shown on screen.
+func MarkdownExtensions() []goldmark.Extender {
+	return []goldmark.Extender{extension.GFM, Wikilinks}
+}
+
+var markdown = goldmark.New(goldmark.WithExtensions(MarkdownExtensions()...))
 
 // FileMeta is what a Scan knows about a file before reading it.
 type FileMeta struct {

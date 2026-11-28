@@ -234,7 +234,7 @@ func TestParseNoteLinks(t *testing.T) {
 		"# Links",
 		"Plain [stack](stack.md) and [anchored](linked_lists.md#The%20Sentinel%20Pattern).",
 		"Encoded [name](go%20strings.md), parent [up](../recursion.md), sub [down](sub/x.md).",
-		"Wiki [[functional_programming]], aliased [[go_maps|mapas]], anchored [[queue#Ops]], folder [[golang/go_maps]].",
+		"Wiki [[functional_programming]], aliased [[go_maps|mapas]], anchored [[queue#Ops]], folder [[golang/go_maps]], embed ![[embedded]], ! [[spaced]].",
 		"Ignored: [web](https://go.dev), [plain](http://x.org/a.md), [mail](mailto:a@b.c), [self](#top), [img](pic.png), <https://auto.link>, ![[shot.png]], [[ ]].",
 		"",
 		"- depends-on: [Stack](stack.md)",
@@ -261,6 +261,8 @@ func TestParseNoteLinks(t *testing.T) {
 		{Kind: LinkWiki, Dest: "go_maps.md", Text: "mapas"},
 		{Kind: LinkWiki, Dest: "queue.md", Text: "queue#Ops"},
 		{Kind: LinkWiki, Dest: "golang/go_maps.md", Text: "golang/go_maps"},
+		{Kind: LinkWiki, Dest: "embedded.md", Text: "embedded"},
+		{Kind: LinkWiki, Dest: "spaced.md", Text: "spaced"},
 		{Kind: LinkMarkdown, Dest: "stack.md", Text: "Stack", Type: LinkDependsOn},
 		{Kind: LinkMarkdown, Dest: "queue.md", Text: "Queue", Type: LinkContrasts},
 		{Kind: LinkMarkdown, Dest: "deque.md", Text: "Deque", Type: LinkContrasts},
@@ -315,5 +317,17 @@ func TestNoteDestination(t *testing.T) {
 				t.Errorf("NoteDestination(%s, %q) = %q, %v; want %q, %v", tt.kind, tt.raw, got, ok, tt.want, tt.wantOK)
 			}
 		})
+	}
+}
+
+func TestLinksInsideTablesAndTaskLists(t *testing.T) {
+	src := "# T\n\n| a | b |\n|---|---|\n| [x](x.md) | [[y]] |\n\n- [ ] [z](z.md)\n"
+	n := ParseNote("t.md", []byte(src), FileMeta{})
+	var got []string
+	for _, l := range n.Links {
+		got = append(got, l.Dest)
+	}
+	if want := []string{"x.md", "y.md", "z.md"}; !slices.Equal(got, want) {
+		t.Errorf("links = %q, want %q", got, want)
 	}
 }

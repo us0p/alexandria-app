@@ -34,18 +34,24 @@ func IsWikilink(l *ast.Link) bool {
 
 type wikilinkParser struct{}
 
-func (wikilinkParser) Trigger() []byte { return []byte{'['} }
+// Trigger includes '!' for Obsidian embeds, ![[name]], which link to name too.
+func (wikilinkParser) Trigger() []byte { return []byte{'[', '!'} }
 
 func (wikilinkParser) Parse(_ ast.Node, block text.Reader, _ parser.Context) ast.Node {
 	line, _ := block.PeekLine()
-	if !bytes.HasPrefix(line, []byte("[[")) {
+	embed := 0
+	if bytes.HasPrefix(line, []byte("!")) {
+		embed = 1
+	}
+	if !bytes.HasPrefix(line[embed:], []byte("[[")) {
 		return nil
 	}
-	end := bytes.Index(line[2:], []byte("]]"))
+	start := embed + 2
+	end := bytes.Index(line[start:], []byte("]]"))
 	if end <= 0 {
 		return nil
 	}
-	inner := line[2 : 2+end]
+	inner := line[start : start+end]
 	if bytes.ContainsAny(inner, "[]\n") {
 		return nil
 	}
@@ -65,6 +71,6 @@ func (wikilinkParser) Parse(_ ast.Node, block text.Reader, _ parser.Context) ast
 	link.Destination = append([]byte(nil), target...)
 	link.SetAttribute(wikiAttr, []byte("true"))
 	link.AppendChild(link, ast.NewString(append([]byte(nil), label...)))
-	block.Advance(2 + end + 2)
+	block.Advance(start + end + 2)
 	return link
 }
