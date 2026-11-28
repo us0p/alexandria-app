@@ -3,16 +3,16 @@ package progress
 import "github.com/us0p/alexandria-app/internal/eventlog"
 
 // CoinsEarned records Coins added to the balance. Coins are separate from
-// XP; the Shop (M9) spends them.
+// XP; the Shop spends them.
 //
 // Coins that follow from another event must be derived from that event by
 // its projection, never recorded as a CoinsEarned next to it: two appends
 // can be split by a crash, and two devices can each record the same reward
 // offline. A Challenge's Coins are derived from challenge.finished this way
-// (projection.Challenges). The sources of M9 (Daily Missions, Achievements)
-// must do the same from their own events, crediting a reward once per
-// merged log in eventlog.Compare order. This Kind stays for Coins that no
-// other event implies.
+// (projection.Challenges), and the Coins of Daily Missions and Achievements
+// from their own events (projection.Economy, docs/economy-rules.md), each
+// credited once per merged log in eventlog.Compare order. This Kind stays
+// for Coins that no other event implies.
 type CoinsEarned struct {
 	Amount int `json:"amount"`
 	// Source names what earned them.

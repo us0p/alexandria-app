@@ -18,8 +18,8 @@ type DayFacts interface {
 	AnythingDue(d review.Day) bool
 }
 
-// Freezer protects missed days. Streak Freezes arrive in M9; until then
-// NoFreeze protects nothing.
+// Freezer protects missed days: the workspace passes the days a Streak
+// Freeze protected (projection.Economy). NoFreeze protects nothing.
 type Freezer interface {
 	// Frozen reports whether a Streak Freeze covers the missed day d.
 	Frozen(d review.Day) bool
