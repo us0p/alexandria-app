@@ -17,6 +17,11 @@ A local desktop app that turns your folder of Markdown notes into gamified space
 3. `make tools hooks`: installs the pinned golangci-lint and Lefthook into `./bin` and the git hooks.
 4. `make dev`: opens the app.
 
+Flags of `cmd/alexandria`:
+
+- `--library <folder>` opens that Library at startup.
+- `--serve <addr>` serves the same UI over plain HTTP instead of opening a window, so it can be tested with a browser or curl. For example, `go run ./cmd/alexandria --serve 127.0.0.1:8765 --library ~/notes`. The native folder picker is not available in this mode.
+
 ## Quality gates
 
 `make check` runs formatting, lint, tests and the `go mod tidy` check. The pre-commit hook and CI run the same targets. Branch protection on `main` should require the **Quality gates** and **Build (Linux)** checks.

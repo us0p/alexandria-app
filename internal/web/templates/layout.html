@@ -12,24 +12,23 @@
 </body>
 </html>{{end}}
 
-{{define "app"}}<div id="app" class="o-app" data-theme="{{.Theme}}">
+{{define "app"}}<div id="app" class="o-app" data-theme="{{.Theme}}"
+     hx-boost="true" hx-target="#app" hx-swap="outerHTML">
   <header class="c-topbar">
     <span class="c-topbar__brand">Alexandria</span>
+    <nav class="c-topbar__nav" aria-label="Principal">
+      <a class="c-topbar__link{{if eq .Screen "today"}} is-active{{end}}" href="/"{{if eq .Screen "today"}} aria-current="page"{{end}}>Hoje</a>
+      {{- if .Open}}
+      <a class="c-topbar__link{{if ne .Screen "today"}} is-active{{end}}" href="/notes"{{if ne .Screen "today"}} aria-current="page"{{end}}>Notas</a>
+      {{- end}}
+    </nav>
     <button class="c-button c-button--ghost" type="button"
             hx-post="/theme" hx-target="#app" hx-swap="outerHTML">{{.Theme.Label}}</button>
   </header>
-
-  <main class="o-stack c-today">
-    <h1 class="c-today__title">Hoje</h1>
-    <p class="c-today__lede">A Library ainda não foi carregada. Escolha a pasta das suas notas para começar.</p>
-
-    <div class="o-cluster">
-      <span class="c-chip c-chip--correct">Certa</span>
-      <span class="c-chip c-chip--partial">Parcial</span>
-      <span class="c-chip c-chip--wrong">Errada</span>
-      <span class="c-chip c-chip--xp">+30 XP</span>
-    </div>
-
-    <button class="c-button c-button--primary" type="button" disabled>Escolher pasta</button>
-  </main>
+  {{if .Today}}{{template "today" .Today}}{{end}}
+  {{if .Browse}}{{template "browser" .Browse}}{{end}}
 </div>{{end}}
+
+{{define "notice"}}{{if .}}<p class="c-notice c-notice--{{.Level}}" role="{{if eq .Level "error"}}alert{{else}}status{{end}}">
+  <span class="c-notice__label">{{if eq .Level "error"}}Erro{{else}}Info{{end}}</span> {{.Text}}
+</p>{{end}}{{end}}
