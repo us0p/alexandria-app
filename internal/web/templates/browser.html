@@ -79,10 +79,14 @@
 <h2 class="c-list__group">{{.Title}} <span class="c-count">{{len .Items}}</span></h2>
 <ul class="c-list__items">
   {{range .Items}}
-  <li><a class="c-list__item{{if eq $sel .Path}} is-active{{end}}" href="{{warningHref .Path}}">
+  {{if .Href}}<li><a class="c-list__item{{if eq $sel .Path}} is-active{{end}}" href="{{.Href}}">
     <span class="c-list__item-title"><span class="c-chip c-chip--small c-chip--{{.Level}}">{{if eq .Level "warning"}}Aviso{{else}}Info{{end}}</span> {{.Title}}</span>
     <span class="c-list__meta">{{.Message}}</span>
   </a></li>
+  {{else}}<li><div class="c-list__item">
+    <span class="c-list__item-title"><span class="c-chip c-chip--small c-chip--{{.Level}}">{{if eq .Level "warning"}}Aviso{{else}}Info{{end}}</span> {{.Title}}</span>
+    <span class="c-list__meta">{{.Message}}</span>
+  </div></li>{{end}}
   {{end}}
 </ul>
 {{else}}

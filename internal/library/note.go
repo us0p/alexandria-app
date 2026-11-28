@@ -118,6 +118,9 @@ const (
 	// WarnDuplicateID: another Note has the same id, so the id no longer
 	// tells them apart. Detail lists the other paths.
 	WarnDuplicateID WarningCode = "duplicate-id"
+	// WarnUnreadable: the Scan could not read this file or folder and
+	// skipped it. Detail is the reason.
+	WarnUnreadable WarningCode = "unreadable"
 )
 
 // Severity is how serious a failed check is.

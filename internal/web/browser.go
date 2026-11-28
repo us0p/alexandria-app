@@ -56,7 +56,10 @@ type warningGroup struct {
 }
 
 type warningItem struct {
-	Path    string
+	Path string
+	// Href opens the Note in the reader; "" when the warning is about a path
+	// that is not a Note (a file the Scan could not read).
+	Href    string
 	Title   string
 	Level   library.Severity
 	Message string
@@ -176,6 +179,9 @@ func (s *Server) warningsPage(q url.Values) appView {
 	}
 	for _, w := range lib.Warnings() {
 		item := warningItem{Path: w.Path, Title: w.Title, Level: w.Severity, Message: warningMessage(w.Warning)}
+		if _, isNote := lib.Note(w.Path); isNote {
+			item.Href = warningHref(w.Path)
+		}
 		for i := range groups {
 			if groups[i].Level == w.Severity {
 				groups[i].Items = append(groups[i].Items, item)
@@ -206,6 +212,8 @@ func warningMessage(w library.Warning) string {
 		return "Frontmatter inválido, ignorado: " + w.Detail
 	case library.WarnDuplicateID:
 		return "Id repetido. Obrigatório: cada nota precisa de um id único. Também usado em: " + w.Detail
+	case library.WarnUnreadable:
+		return "Não foi possível ler, ignorado no Scan: " + w.Detail
 	case library.WarnUnknownType:
 		return "Tipo \"" + w.Detail + "\" desconhecido, ignorado. Use concept, practice ou decision."
 	default:

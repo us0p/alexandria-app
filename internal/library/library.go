@@ -35,6 +35,8 @@ type KnowledgeGap struct {
 }
 
 // NoteWarning is a contract Warning together with the Note it is about.
+// A Library-level warning (WarnUnreadable) is about a path that is not a
+// Note of the Library; its Title is the path.
 type NoteWarning struct {
 	Path  string
 	Title string
@@ -74,6 +76,9 @@ func New(s Snapshot) *Library {
 		for _, w := range n.Warnings {
 			l.warnings = append(l.warnings, NoteWarning{Path: n.Path, Title: n.DisplayTitle(), Warning: w})
 		}
+	}
+	for _, u := range s.Unreadable {
+		l.warnings = append(l.warnings, NoteWarning{Path: u.Path, Title: u.Path, Warning: newWarning(WarnUnreadable, u.Reason)})
 	}
 	for _, paths := range l.byBase {
 		slices.Sort(paths)

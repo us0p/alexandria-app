@@ -371,14 +371,13 @@ func (f failingFS) Open(name string) (fs.File, error) {
 	return f.m.Open(name)
 }
 
-func TestScanErrors(t *testing.T) {
+func TestOnlyAnUnreadableRootFailsTheScan(t *testing.T) {
 	tests := []struct {
 		name string
 		fsys fs.FS
 	}{
 		{"missing folder", os.DirFS("testdata/does-not-exist")},
-		{"unreadable file", failingFS{m: fstest.MapFS{"a.md": file("# A", t0)}, fail: "a.md"}},
-		{"unreadable folder", failingFS{m: fstest.MapFS{"sub/a.md": file("# A", t0)}, fail: "sub"}},
+		{"unreadable root", failingFS{m: fstest.MapFS{"a.md": file("# A", t0)}, fail: "."}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -387,4 +386,64 @@ func TestScanErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestUnreadableFilesAreSkipped(t *testing.T) {
+	m := fstest.MapFS{
+		"a.md":     file(note("a", "A"), t0),
+		"bad.md":   file(note("bad", "Bad"), t0),
+		"sub/b.md": file(note("b", "B"), t0),
+		"sub/c.md": file(note("c", "C"), t0),
+		"ok/d.md":  file(note("d", "D"), t0),
+	}
+
+	t.Run("first Scan", func(t *testing.T) {
+		res := mustScan(t, failingFS{m: m, fail: "bad.md"}, Snapshot{})
+		assertDiff(t, res.Diff, Diff{Added: []string{"a.md", "ok/d.md", "sub/b.md", "sub/c.md"}})
+		want := []Unreadable{{Path: "bad.md", Reason: errDenied.Error()}}
+		if !slices.Equal(res.Snapshot.Unreadable, want) {
+			t.Errorf("Unreadable = %+v, want %+v", res.Snapshot.Unreadable, want)
+		}
+	})
+
+	t.Run("an unreadable folder is skipped whole", func(t *testing.T) {
+		res := mustScan(t, failingFS{m: m, fail: "sub"}, Snapshot{})
+		assertDiff(t, res.Diff, Diff{Added: []string{"a.md", "bad.md", "ok/d.md"}})
+		if len(res.Snapshot.Unreadable) != 1 || res.Snapshot.Unreadable[0].Path != "sub" {
+			t.Errorf("Unreadable = %+v, want sub", res.Snapshot.Unreadable)
+		}
+	})
+
+	t.Run("Notes that become unreadable are kept, not removed", func(t *testing.T) {
+		prev := mustScan(t, m, Snapshot{}).Snapshot
+		later := t0.Add(time.Hour)
+		edited := fstest.MapFS{}
+		for k, v := range m {
+			edited[k] = v
+		}
+		edited["bad.md"] = file(note("bad", "Bad, edited"), later) // must be read again
+		for fail, fsys := range map[string]fstest.MapFS{"bad.md": edited, "sub": m} {
+			res := mustScan(t, failingFS{m: fsys, fail: fail}, prev)
+			assertDiff(t, res.Diff, Diff{})
+			if got := paths(res.Snapshot.Notes); !slices.Equal(got, paths(prev.Notes)) {
+				t.Errorf("%s: Notes = %q, want the previous %q", fail, got, paths(prev.Notes))
+			}
+		}
+	})
+
+	t.Run("the warning reaches the Library", func(t *testing.T) {
+		lib := New(mustScan(t, failingFS{m: m, fail: "bad.md"}, Snapshot{}).Snapshot)
+		var found bool
+		for _, w := range lib.Warnings() {
+			if w.Code == WarnUnreadable {
+				found = true
+				if w.Path != "bad.md" || w.Severity != SeverityWarning || w.Detail != errDenied.Error() {
+					t.Errorf("warning = %+v, want bad.md, required, with the reason", w)
+				}
+			}
+		}
+		if !found {
+			t.Error("no unreadable warning in the Library")
+		}
+	})
 }

@@ -43,6 +43,20 @@ func (f fakeOpener) open(path string) (fs.FS, error) {
 	return fsys, nil
 }
 
+// unreadableFS fails to open one path of a MapFS, like a file without read
+// permission.
+type unreadableFS struct {
+	m    fstest.MapFS
+	path string
+}
+
+func (u unreadableFS) Open(name string) (fs.File, error) {
+	if name == u.path {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrPermission}
+	}
+	return u.m.Open(name)
+}
+
 func picker(path string, err error) FolderPicker {
 	return FolderPickerFunc(func(context.Context) (string, error) { return path, err })
 }
@@ -235,6 +249,36 @@ func TestRescan(t *testing.T) {
 		notes := do(t, srv, http.MethodGet, "/notes").Body.String()
 		mustContain(t, notes, "Now titled", "New", "notes%2Ftrees%2Frecursion.md")
 		mustNotContain(t, notes, "Linked List")
+	})
+
+	t.Run("a file became unreadable", func(t *testing.T) {
+		lib := fixtureLibrary()
+		opener := fakeOpener{"/lib": lib}
+		srv := newServerWith(t, Options{Picker: picker("/lib", nil), Opener: opener.open})
+		htmx(t, srv, http.MethodPost, "/library/pick")
+		htmx(t, srv, http.MethodPost, "/library/apply")
+		lib["notes/recursion.md"] = &fstest.MapFile{Data: lib["notes/recursion.md"].Data, ModTime: mod.Add(time.Hour)}
+		opener["/lib"] = unreadableFS{m: lib, path: "notes/recursion.md"}
+
+		body := htmx(t, srv, http.MethodPost, "/library/scan").Body.String()
+		mustContain(t, body, "Nenhuma mudança desde o último Scan.")
+		warnings := do(t, srv, http.MethodGet, "/warnings").Body.String()
+		mustContain(t, warnings, "Obrigatório", "notes/recursion.md",
+			"Não foi possível ler, ignorado no Scan: permission denied")
+		// The Note read before is still there.
+		mustContain(t, do(t, srv, http.MethodGet, "/notes").Body.String(), "Recursion")
+	})
+
+	t.Run("a new unreadable file is listed but not linked", func(t *testing.T) {
+		lib := fixtureLibrary()
+		lib["notes/locked.md"] = mdFile("# Locked\n")
+		srv := newServerWith(t, Options{Opener: fakeOpener{"/lib": unreadableFS{m: lib, path: "notes/locked.md"}}.open})
+		if err := srv.OpenLibrary("/lib"); err != nil {
+			t.Fatalf("OpenLibrary: %v", err)
+		}
+		warnings := do(t, srv, http.MethodGet, "/warnings").Body.String()
+		mustContain(t, warnings, "notes/locked.md", "ignorado no Scan: permission denied")
+		mustNotContain(t, warnings, `href="/warnings?path=notes%2Flocked.md"`)
 	})
 
 	t.Run("Library folder became unreadable", func(t *testing.T) {

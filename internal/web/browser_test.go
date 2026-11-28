@@ -204,6 +204,7 @@ func TestWarningMessages(t *testing.T) {
 		{library.Warning{Code: library.WarnInvalidFrontmatter, Detail: "line 2"}, "Frontmatter inválido, ignorado: line 2"},
 		{library.Warning{Code: library.WarnUnknownType, Detail: "recipe"}, `Tipo "recipe" desconhecido`},
 		{library.Warning{Code: library.WarnDuplicateID, Detail: "b.md"}, "Id repetido. Obrigatório: cada nota precisa de um id único. Também usado em: b.md"},
+		{library.Warning{Code: library.WarnUnreadable, Detail: "permission denied"}, "Não foi possível ler, ignorado no Scan: permission denied"},
 		{library.Warning{Code: "other"}, "other"},
 	}
 	for _, tt := range tests {

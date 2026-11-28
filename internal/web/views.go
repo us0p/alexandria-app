@@ -11,8 +11,11 @@ var templateFuncs = template.FuncMap{
 	"gapHref":         gapHref,
 	"topicHref":       topicHref,
 	"noteInTopicHref": notesHref,
-	"warningHref":     func(path string) string { return "/warnings?path=" + url.QueryEscape(path) },
+	"warningHref":     warningHref,
 }
+
+// warningHref selects the Note at path in the warnings list.
+func warningHref(path string) string { return "/warnings?path=" + url.QueryEscape(path) }
 
 // plural picks the singular or plural word for n.
 func plural(n int, one, many string) string {

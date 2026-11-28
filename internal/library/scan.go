@@ -2,6 +2,7 @@ package library
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path"
@@ -13,6 +14,16 @@ import (
 // path. It is a plain value, so it can be serialized and persisted.
 type Snapshot struct {
 	Notes []Note `json:"notes"`
+	// Unreadable are the files and folders the Scan could not read and
+	// skipped, sorted by path.
+	Unreadable []Unreadable `json:"unreadable,omitempty"`
+}
+
+// Unreadable is a file or folder of the Library that a Scan skipped because
+// it could not be read.
+type Unreadable struct {
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
 }
 
 func (s Snapshot) byPath() map[string]Note {
@@ -59,14 +70,30 @@ type ScanResult struct {
 // .md files and skips hidden folders and files (.obsidian, .alexandria,
 // .git…). A file whose size and modification time match prev is not read
 // again; a file whose content hash matches prev is not reported as Changed.
+//
+// A file or folder that cannot be read is skipped and listed in
+// Snapshot.Unreadable; the Notes prev had there are kept as they were, so a
+// passing read error does not report them Removed. Only failing to read the
+// Library root fails the Scan.
 func Scan(fsys fs.FS, prev Snapshot) (ScanResult, error) {
 	old := prev.byPath()
 	var next []Note
+	var unreadable []Unreadable
 	var d Diff
+	skip := func(p string, err error) {
+		unreadable = append(unreadable, Unreadable{Path: p, Reason: readReason(err)})
+	}
 
 	err := fs.WalkDir(fsys, ".", func(p string, e fs.DirEntry, err error) error {
 		if err != nil {
-			return err
+			if p == "." {
+				return err
+			}
+			skip(p, err)
+			if e != nil && e.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
 		}
 		hidden := p != "." && strings.HasPrefix(e.Name(), ".")
 		if e.IsDir() {
@@ -80,7 +107,8 @@ func Scan(fsys fs.FS, prev Snapshot) (ScanResult, error) {
 		}
 		info, err := e.Info()
 		if err != nil {
-			return err
+			skip(p, err)
+			return nil
 		}
 		meta := FileMeta{Size: info.Size(), ModTime: info.ModTime()}
 
@@ -91,7 +119,8 @@ func Scan(fsys fs.FS, prev Snapshot) (ScanResult, error) {
 		}
 		src, err := fs.ReadFile(fsys, p)
 		if err != nil {
-			return err
+			skip(p, err)
+			return nil
 		}
 		n := ParseNote(p, src, meta)
 		switch {
@@ -117,13 +146,39 @@ func Scan(fsys fs.FS, prev Snapshot) (ScanResult, error) {
 		current[n.Path] = n
 	}
 	for _, n := range prev.Notes {
-		if _, ok := current[n.Path]; !ok {
-			d.Removed = append(d.Removed, n.Path)
+		if _, ok := current[n.Path]; ok {
+			continue
 		}
+		if under(n.Path, unreadable) {
+			next = append(next, n)
+			current[n.Path] = n
+			continue
+		}
+		d.Removed = append(d.Removed, n.Path)
 	}
 	slices.SortFunc(next, func(a, b Note) int { return cmp.Compare(a.Path, b.Path) })
+	slices.SortFunc(unreadable, func(a, b Unreadable) int { return cmp.Compare(a.Path, b.Path) })
 	d = pairRenames(d, old, current)
-	return ScanResult{Snapshot: Snapshot{Notes: next}, Diff: d}, nil
+	return ScanResult{Snapshot: Snapshot{Notes: next, Unreadable: unreadable}, Diff: d}, nil
+}
+
+// under reports whether p is one of the skipped paths or inside one.
+func under(p string, skipped []Unreadable) bool {
+	for _, u := range skipped {
+		if p == u.Path || strings.HasPrefix(p, u.Path+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// readReason is the cause of a read error, without the path it is about.
+func readReason(err error) string {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return pe.Err.Error()
+	}
+	return err.Error()
 }
 
 // pairRenames turns a Removed and an Added Note into one Rename. Notes with

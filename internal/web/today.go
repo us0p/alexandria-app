@@ -124,7 +124,12 @@ func (s *Server) scan(root string) *notice {
 		return infoNotice("Nenhuma nota encontrada em %s. A Library precisa ter arquivos .md.", root)
 	}
 	if res.Diff.Empty() {
+		// No Note changed, so there is nothing to review; keep the new
+		// Snapshot anyway, for its refreshed file times and Unreadable list.
 		s.mu.Lock()
+		if s.current != nil && s.current.root == root {
+			s.commit(root, fsys, res.Snapshot)
+		}
 		s.pending = nil
 		s.mu.Unlock()
 		return infoNotice("Nenhuma mudança desde o último Scan.")
