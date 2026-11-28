@@ -6,6 +6,8 @@ import (
 
 	"github.com/us0p/alexandria-app/internal/claims"
 	"github.com/us0p/alexandria-app/internal/llm"
+	"github.com/us0p/alexandria-app/internal/questions"
+	"github.com/us0p/alexandria-app/internal/review"
 	"github.com/us0p/alexandria-app/internal/settings"
 )
 
@@ -42,14 +44,42 @@ func (b *settingsBackend) SpentToday() (int, error) {
 // extractor builds a Claim Extractor from the current settings, behind the
 // retrying, budgeted Client.
 func (b *settingsBackend) extractor(ctx context.Context) (claims.Extractor, error) {
+	c, model, err := b.client(ctx)
+	return claims.Extractor{LLM: c, Model: model}, err
+}
+
+// client builds the retrying, budgeted LLM Client from the current settings
+// and returns it with the model it uses.
+func (b *settingsBackend) client(ctx context.Context) (llm.Provider, string, error) {
 	st, err := b.store.Load()
 	if err != nil {
-		return claims.Extractor{}, &llm.Error{Kind: llm.KindNotConfigured, Message: "não foi possível ler as configurações", Err: err}
+		return nil, "", &llm.Error{Kind: llm.KindNotConfigured, Message: "não foi possível ler as configurações", Err: err}
 	}
 	p, model, err := newProvider(ctx, st, getenv)
 	if err != nil {
-		return claims.Extractor{}, err
+		return nil, "", err
 	}
 	budget := &llm.Budget{Ledger: b.ledger, Limit: st.DailyTokenBudget}
-	return claims.Extractor{LLM: llm.NewClient(p, llm.Options{Budget: budget}), Model: model}, nil
+	return llm.NewClient(p, llm.Options{Budget: budget}), model, nil
+}
+
+// generator builds a Question Generator from the current settings.
+func (b *settingsBackend) generator(ctx context.Context) (questions.Generator, error) {
+	c, model, err := b.client(ctx)
+	return questions.Generator{LLM: c, Model: model}, err
+}
+
+// corrector builds a Corrector of open answers from the current settings.
+func (b *settingsBackend) corrector(ctx context.Context) (review.Corrector, error) {
+	c, model, err := b.client(ctx)
+	return review.Corrector{LLM: c, Model: model}, err
+}
+
+// newClaimsPerDay is the daily intake of new Claims from the settings.
+func (b *settingsBackend) newClaimsPerDay() int {
+	st, err := b.store.Load()
+	if err != nil {
+		return settings.DefaultNewClaimsPerDay
+	}
+	return st.NewClaimsPerDay
 }

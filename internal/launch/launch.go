@@ -77,6 +77,7 @@ func NewServer(log *slog.Logger, c Config, opts web.Options) (*web.Server, error
 		opts.Settings = backend
 	}
 	dirs.Extraction = workspace.ExtractionConfig{NewExtractor: backend.extractor, Only: c.extractOnly(), Log: log}
+	dirs.Review = workspace.ReviewConfig{NewGenerator: backend.generator, NewCorrector: backend.corrector, NewClaimsPerDay: backend.newClaimsPerDay}
 	if opts.Workspaces == nil {
 		opts.Workspaces = func(ctx context.Context, root string) (web.Workspace, error) {
 			return workspace.Open(ctx, root, dirs)

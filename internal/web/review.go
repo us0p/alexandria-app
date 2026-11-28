@@ -1,0 +1,402 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/us0p/alexandria-app/internal/library"
+	"github.com/us0p/alexandria-app/internal/questions"
+	"github.com/us0p/alexandria-app/internal/review"
+	"github.com/us0p/alexandria-app/internal/workspace"
+)
+
+// ReviewWorkspace is the Daily Review side of an open Library.
+// *workspace.Workspace satisfies it; a Workspace that does not (the
+// in-memory one) has no Daily Review.
+type ReviewWorkspace interface {
+	ReviewToday(ctx context.Context) (workspace.ReviewToday, error)
+	OpenBlock(ctx context.Context) (workspace.ReviewBlock, bool, error)
+	StartBlock(ctx context.Context) (workspace.ReviewBlock, error)
+	Block(ctx context.Context, id string) (workspace.ReviewBlock, error)
+	Answer(ctx context.Context, blockID string, pos int, text string) (workspace.Correction, error)
+	Dispute(ctx context.Context, answerID string) (workspace.Correction, error)
+	RateQuestions(ctx context.Context, blockID string, ratings []questions.Feedback) (int, error)
+}
+
+func (s *Server) registerReview() {
+	s.mux.HandleFunc("GET /review", s.handleReview)
+	s.mux.HandleFunc("POST /review/start", s.handleStartBlock)
+	s.mux.HandleFunc("POST /review/answer", s.handleAnswer)
+	s.mux.HandleFunc("POST /review/dispute", s.handleDispute)
+	s.mux.HandleFunc("GET /review/blocks/{id}/done", s.handleBlockDone)
+	s.mux.HandleFunc("GET /review/blocks/{id}/feedback", s.handleFeedbackForm)
+	s.mux.HandleFunc("POST /review/blocks/{id}/feedback", s.handleFeedback)
+}
+
+func (s *Server) reviewWorkspace() ReviewWorkspace {
+	rw, _ := s.currentWorkspace().(ReviewWorkspace)
+	return rw
+}
+
+// dashboardReview is the Daily Review on the "Hoje" dashboard.
+type dashboardReview struct {
+	workspace.ReviewToday
+	Problem string
+}
+
+func (s *Server) dashboardReview(ctx context.Context) *dashboardReview {
+	rw := s.reviewWorkspace()
+	if rw == nil {
+		return nil
+	}
+	t, err := rw.ReviewToday(ctx)
+	if err != nil {
+		s.log.Error("read daily review", "err", err)
+		return &dashboardReview{Problem: "Não foi possível ler a Daily Review."}
+	}
+	return &dashboardReview{ReviewToday: t}
+}
+
+// reviewView is one screen of the Daily Review, in full-screen focus mode.
+type reviewView struct {
+	// Screen is "question", "correction", "done", "feedback" or "summary".
+	Screen string
+	Notice *notice
+	// Block progress: Position is 1-based.
+	BlockID  string
+	Position int
+	Total    int
+	Question *questionView
+	// Draft is the answer typed before a failed Correction.
+	Draft      string
+	Correction *correctionView
+	XP         int
+	Feedback   []feedbackItem
+	Today      *workspace.ReviewToday
+}
+
+type questionView struct {
+	Pos     int
+	Prompt  string
+	Kind    review.ItemKind
+	Recheck bool
+	Tier    questions.Tier
+}
+
+type correctionView struct {
+	AnswerID    string
+	Prompt      string
+	Answer      string
+	Verdict     review.Verdict
+	Explanation string
+	Expected    string
+	Quote       string
+	NotePath    string
+	SourceHref  string
+	Lines       string
+	Disputed    bool
+	CanDispute  bool
+	Voided      bool
+	// NextHref continues the session: the next Question or, after the
+	// last one, the block's end.
+	NextHref  string
+	BlockDone bool
+}
+
+type feedbackItem struct {
+	QuestionID string
+	Prompt     string
+	Verdict    review.Verdict
+}
+
+// verdictLabel and verdictIcon say each answer state in words and with an
+// icon, so color is never the only signal.
+func verdictLabel(v review.Verdict) string {
+	switch v {
+	case review.Correct:
+		return "Correto"
+	case review.Partial:
+		return "Parcial"
+	default:
+		return "Errado"
+	}
+}
+
+func verdictIcon(v review.Verdict) string {
+	switch v {
+	case review.Correct:
+		return "✓"
+	case review.Partial:
+		return "◐"
+	default:
+		return "✕"
+	}
+}
+
+var tierLabels = map[questions.Tier]string{
+	questions.TierDefinition:  "definição",
+	questions.TierMechanism:   "funcionamento",
+	questions.TierApplication: "aplicação",
+}
+
+func tierLabel(t questions.Tier) string { return tierLabels[t] }
+
+// sourceHref opens a Note in the reader with the lines a Claim rests on.
+func sourceHref(path string, start, end int) string {
+	q := url.Values{"path": {path}}
+	if start > 0 {
+		q.Set("lines", fmt.Sprintf("%d-%d", start, max(end, start)))
+	}
+	return "/notes?" + q.Encode()
+}
+
+func (s *Server) showReview(w http.ResponseWriter, r *http.Request, v *reviewView) {
+	s.show(w, r, appView{Open: true, Screen: "review", Focus: true, Review: v})
+}
+
+// reviewUnavailable explains why the Daily Review cannot run, on the
+// opening screen.
+func (s *Server) reviewUnavailable(w http.ResponseWriter, r *http.Request) {
+	s.show(w, r, s.today(infoNotice("Abra uma Library para fazer a Daily Review.")))
+}
+
+func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
+	rw := s.reviewWorkspace()
+	if rw == nil {
+		s.reviewUnavailable(w, r)
+		return
+	}
+	b, ok, err := rw.OpenBlock(r.Context())
+	if err != nil {
+		s.log.Error("read open block", "err", err)
+		s.showReview(w, r, s.summary(r.Context(), rw, errorNotice("Não foi possível ler a Daily Review.")))
+		return
+	}
+	if !ok {
+		s.showReview(w, r, s.summary(r.Context(), rw, nil))
+		return
+	}
+	s.showReview(w, r, questionScreen(b, b.Next(), "", nil))
+}
+
+// summary is the session screen between blocks.
+func (s *Server) summary(ctx context.Context, rw ReviewWorkspace, n *notice) *reviewView {
+	v := &reviewView{Screen: "summary", Notice: n}
+	t, err := rw.ReviewToday(ctx)
+	if err != nil {
+		s.log.Error("read daily review", "err", err)
+		if v.Notice == nil {
+			v.Notice = errorNotice("Não foi possível ler a Daily Review.")
+		}
+		return v
+	}
+	v.Today = &t
+	return v
+}
+
+func questionScreen(b workspace.ReviewBlock, pos int, draft string, n *notice) *reviewView {
+	it, q := b.Items[pos], b.Questions[pos]
+	return &reviewView{
+		Screen: "question", Notice: n, BlockID: b.ID, Position: pos + 1, Total: len(b.Items), Draft: draft,
+		Question: &questionView{Pos: pos, Prompt: q.Prompt, Kind: it.Kind, Recheck: it.Recheck, Tier: q.Tier},
+	}
+}
+
+func (s *Server) handleStartBlock(w http.ResponseWriter, r *http.Request) {
+	rw := s.reviewWorkspace()
+	if rw == nil {
+		s.reviewUnavailable(w, r)
+		return
+	}
+	b, err := rw.StartBlock(r.Context())
+	switch {
+	case errors.Is(err, workspace.ErrNothingDue):
+		s.showReview(w, r, s.summary(r.Context(), rw, nil))
+		return
+	case err != nil:
+		s.log.Error("start block", "err", err)
+		s.showReview(w, r, s.summary(r.Context(), rw, errorNotice("Não foi possível preparar as perguntas. %s", describeLLMError(err))))
+		return
+	}
+	w.Header().Set("HX-Push-Url", "/review")
+	s.showReview(w, r, questionScreen(b, max(b.Next(), 0), "", nil))
+}
+
+func (s *Server) handleAnswer(w http.ResponseWriter, r *http.Request) {
+	rw := s.reviewWorkspace()
+	if rw == nil {
+		s.reviewUnavailable(w, r)
+		return
+	}
+	blockID, text := r.PostFormValue("block"), strings.TrimSpace(r.PostFormValue("answer"))
+	pos, err := strconv.Atoi(r.PostFormValue("position"))
+	if err != nil {
+		s.showReview(w, r, s.summary(r.Context(), rw, errorNotice("Pergunta inválida.")))
+		return
+	}
+	c, err := rw.Answer(r.Context(), blockID, pos, text)
+	if err != nil {
+		if errors.Is(err, workspace.ErrUnknownBlock) {
+			s.showReview(w, r, s.summary(r.Context(), rw, errorNotice("Esta pergunta não faz parte de um bloco aberto.")))
+			return
+		}
+		s.log.Error("correct answer", "block", blockID, "position", pos, "err", err)
+		b, berr := rw.Block(r.Context(), blockID)
+		if berr != nil {
+			s.showReview(w, r, s.summary(r.Context(), rw, errorNotice("Não foi possível corrigir a resposta. %s", describeLLMError(err))))
+			return
+		}
+		s.showReview(w, r, questionScreen(b, pos, text, errorNotice("Não foi possível corrigir a resposta. %s Sua resposta foi mantida; tente de novo.", describeLLMError(err))))
+		return
+	}
+	s.showReview(w, r, correctionScreen(c))
+}
+
+func correctionScreen(c workspace.Correction) *reviewView {
+	b := c.Block
+	done := b.Completed || b.Next() < 0
+	cv := &correctionView{
+		AnswerID: c.Answer.ID, Prompt: c.Question.Prompt, Answer: c.Answer.Answer,
+		Verdict: c.Answer.Effective(), Explanation: c.Answer.Explanation, Expected: c.Question.Answer,
+		Quote: c.Claim.Quote, NotePath: c.Claim.NotePath, SourceHref: sourceHref(c.Claim.NotePath, c.Claim.StartLine, c.Claim.EndLine),
+		Disputed: c.Answer.Disputed, Voided: c.Answer.Voided,
+		CanDispute: !c.Answer.Disputed && c.Answer.Verdict != review.Correct,
+		NextHref:   "/review", BlockDone: done,
+	}
+	if c.Claim.StartLine > 0 {
+		cv.Lines = strconv.Itoa(c.Claim.StartLine)
+		if c.Claim.EndLine > c.Claim.StartLine {
+			cv.Lines += "–" + strconv.Itoa(c.Claim.EndLine)
+		}
+	}
+	if done {
+		cv.NextHref = "/review/blocks/" + url.PathEscape(b.ID) + "/done"
+	}
+	return &reviewView{Screen: "correction", BlockID: b.ID, Position: c.Answer.Position + 1, Total: len(b.Items), Correction: cv}
+}
+
+func (s *Server) handleDispute(w http.ResponseWriter, r *http.Request) {
+	rw := s.reviewWorkspace()
+	if rw == nil {
+		s.reviewUnavailable(w, r)
+		return
+	}
+	c, err := rw.Dispute(r.Context(), r.PostFormValue("answer"))
+	if err != nil {
+		s.log.Error("dispute", "err", err)
+		s.showReview(w, r, s.summary(r.Context(), rw, errorNotice("Não foi possível contestar a correção.")))
+		return
+	}
+	v := correctionScreen(c)
+	v.Notice = infoNotice("Correção contestada: a resposta conta como correta e a pergunta fica marcada como suspeita.")
+	s.showReview(w, r, v)
+}
+
+func (s *Server) blockFor(w http.ResponseWriter, r *http.Request) (ReviewWorkspace, workspace.ReviewBlock, bool) {
+	rw := s.reviewWorkspace()
+	if rw == nil {
+		s.reviewUnavailable(w, r)
+		return nil, workspace.ReviewBlock{}, false
+	}
+	b, err := rw.Block(r.Context(), r.PathValue("id"))
+	if err != nil {
+		if !errors.Is(err, workspace.ErrUnknownBlock) {
+			s.log.Error("read block", "err", err)
+		}
+		s.showReview(w, r, s.summary(r.Context(), rw, errorNotice("Bloco não encontrado.")))
+		return nil, b, false
+	}
+	return rw, b, true
+}
+
+func (s *Server) handleBlockDone(w http.ResponseWriter, r *http.Request) {
+	rw, b, ok := s.blockFor(w, r)
+	if !ok {
+		return
+	}
+	if !b.Completed {
+		s.handleReview(w, r)
+		return
+	}
+	v := s.summary(r.Context(), rw, nil)
+	v.Screen, v.BlockID, v.XP, v.Total = "done", b.ID, b.XP, len(b.Items)
+	s.showReview(w, r, v)
+}
+
+func (s *Server) handleFeedbackForm(w http.ResponseWriter, r *http.Request) {
+	_, b, ok := s.blockFor(w, r)
+	if !ok {
+		return
+	}
+	v := &reviewView{Screen: "feedback", BlockID: b.ID, Total: len(b.Items)}
+	for i, q := range b.Questions {
+		item := feedbackItem{QuestionID: q.ID, Prompt: q.Prompt}
+		if a := b.Answers[i]; a != nil {
+			item.Verdict = a.Effective()
+		}
+		v.Feedback = append(v.Feedback, item)
+	}
+	s.showReview(w, r, v)
+}
+
+func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
+	rw, b, ok := s.blockFor(w, r)
+	if !ok {
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		s.showReview(w, r, s.summary(r.Context(), rw, errorNotice("Formulário inválido.")))
+		return
+	}
+	var ratings []questions.Feedback
+	for _, q := range b.Questions {
+		score := func(name string) int {
+			n, _ := strconv.Atoi(r.PostFormValue(name + "-" + q.ID))
+			return n
+		}
+		ratings = append(ratings, questions.Feedback{QuestionID: q.ID, Correctness: score("correctness"), Clarity: score("clarity"), Relevance: score("relevance")})
+	}
+	n, err := rw.RateQuestions(r.Context(), b.ID, ratings)
+	if err != nil {
+		s.log.Error("rate questions", "err", err)
+		s.showReview(w, r, s.summary(r.Context(), rw, errorNotice("Não foi possível salvar a avaliação.")))
+		return
+	}
+	msg := infoNotice("Nenhuma pergunta avaliada: todas contam como boas.")
+	if n > 0 {
+		msg = infoNotice("Obrigado! %d %s.", n, plural(n, "pergunta avaliada", "perguntas avaliadas"))
+	}
+	w.Header().Set("HX-Push-Url", "/review")
+	s.showReview(w, r, s.summary(r.Context(), rw, msg))
+}
+
+// excerptView is the passage of a Note a Claim rests on.
+type excerptView struct {
+	Lines string
+	Text  string
+}
+
+// excerpt returns lines "a-b" (from 1, counted in the Note body, as Claims
+// count them) of n, or nil when the range is missing or not in the Note.
+func excerpt(n library.Note, lines string) *excerptView {
+	from, to, ok := strings.Cut(lines, "-")
+	if !ok {
+		to = from
+	}
+	start, err1 := strconv.Atoi(from)
+	end, err2 := strconv.Atoi(to)
+	body := strings.Split(n.Body, "\n")
+	if err1 != nil || err2 != nil || start < 1 || end < start || end > len(body) {
+		return nil
+	}
+	label := strconv.Itoa(start)
+	if end > start {
+		label += "–" + strconv.Itoa(end)
+	}
+	return &excerptView{Lines: label, Text: strings.Join(body[start-1:end], "\n")}
+}

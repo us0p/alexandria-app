@@ -1,0 +1,653 @@
+package workspace
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/us0p/alexandria-app/internal/claims"
+	"github.com/us0p/alexandria-app/internal/eventlog"
+	"github.com/us0p/alexandria-app/internal/llm"
+	"github.com/us0p/alexandria-app/internal/progress"
+	"github.com/us0p/alexandria-app/internal/projection"
+	"github.com/us0p/alexandria-app/internal/questions"
+	"github.com/us0p/alexandria-app/internal/review"
+)
+
+// ReviewConfig sets up Questions and the Daily Review. Its zero value
+// leaves them off: the dashboard shows what is due, but no block starts.
+type ReviewConfig struct {
+	// NewGenerator builds a Question Generator from the current settings.
+	NewGenerator func(ctx context.Context) (questions.Generator, error)
+	// NewCorrector builds a Corrector from the current settings.
+	NewCorrector func(ctx context.Context) (review.Corrector, error)
+	// NewClaimsPerDay returns the daily intake of new Claims; nil or a
+	// value below 1 means DefaultNewClaimsPerDay.
+	NewClaimsPerDay func() int
+	// Location decides the day boundary (local midnight); nil is
+	// time.Local.
+	Location *time.Location
+	// Freezer protects missed days in the Streak (M9); nil protects none.
+	Freezer progress.Freezer
+}
+
+// DefaultNewClaimsPerDay is the intake when the settings give none.
+const DefaultNewClaimsPerDay = 10
+
+// reviewer is the Daily Review side of a Workspace.
+type reviewer struct {
+	cfg   ReviewConfig
+	clock eventlog.Clock
+	// mu serializes the review operations, so two clicks cannot start two
+	// blocks or answer one Question twice.
+	mu sync.Mutex
+}
+
+func newReviewer(cfg Config) *reviewer {
+	r := &reviewer{cfg: cfg.Review, clock: cfg.Clock}
+	if r.clock == nil {
+		r.clock = eventlog.SystemClock{}
+	}
+	if r.cfg.Location == nil {
+		r.cfg.Location = time.Local
+	}
+	if r.cfg.Freezer == nil {
+		r.cfg.Freezer = progress.NoFreeze{}
+	}
+	return r
+}
+
+func (r *reviewer) now() time.Time { return r.clock.Now() }
+
+func (r *reviewer) today() review.Day { return review.DayOf(r.now(), r.cfg.Location) }
+
+func (r *reviewer) newPerDay() int {
+	if r.cfg.NewClaimsPerDay == nil {
+		return DefaultNewClaimsPerDay
+	}
+	if n := r.cfg.NewClaimsPerDay(); n > 0 {
+		return n
+	}
+	return DefaultNewClaimsPerDay
+}
+
+// ErrReviewOff is returned when no LLM is set up for Questions and
+// Corrections.
+var ErrReviewOff = &llm.Error{Kind: llm.KindNotConfigured, Message: "a Daily Review está desligada"}
+
+// ErrNothingDue is returned by StartBlock when nothing is due today.
+var ErrNothingDue = errors.New("workspace: nothing due today")
+
+// ErrUnknownBlock is returned for a block, position or answer that does not
+// exist.
+var ErrUnknownBlock = errors.New("workspace: no such block or answer")
+
+// ReviewToday is the "Hoje" dashboard's view of the Daily Review.
+type ReviewToday struct {
+	// Enabled is true when Questions and Corrections are set up.
+	Enabled bool
+	Day     review.Day
+	// Due counts the Questions still to answer today, and Blocks the
+	// blocks they make (the open block counts as one).
+	Due    int
+	Blocks int
+	New    int
+	// Rechecks counts the Claims a Recheck brought in.
+	Rechecks int
+	// Open is the block in progress, if any.
+	Open *projection.Block
+	// Queue counts the Claims waiting to enter review after today.
+	Queue       int
+	BlocksToday int
+	XPToday     int
+	XPTotal     int
+	Streak      progress.Streak
+	InReview    int
+	Mature      int
+}
+
+// plan builds today's Daily Review.
+func (w *Workspace) plan(ctx context.Context, today review.Day) ([]review.Item, []review.InReview, []string, error) {
+	db := w.cache.DB()
+	cards, err := projection.ReviewCards(ctx, db)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	rechecks, err := projection.OpenRechecks(ctx, db)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	queue, err := projection.ReviewQueue(ctx, db)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	introduced, err := projection.IntroducedOn(ctx, db, today)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	ids := make([]string, 0, len(rechecks))
+	for _, r := range rechecks {
+		ids = append(ids, r.ClaimID)
+	}
+	plan := review.Plan(review.PlanInput{
+		End:             today.End(w.rv.cfg.Location),
+		InReview:        cards,
+		Rechecks:        ids,
+		Queue:           queue,
+		IntroducedToday: introduced,
+		NewPerDay:       w.rv.newPerDay(),
+	})
+	return plan, cards, queue, nil
+}
+
+// ReviewToday summarizes today's Daily Review, XP and Streak.
+func (w *Workspace) ReviewToday(ctx context.Context) (ReviewToday, error) {
+	today := w.rv.today()
+	plan, cards, queue, err := w.plan(ctx, today)
+	if err != nil {
+		return ReviewToday{}, err
+	}
+	db := w.cache.DB()
+	t := ReviewToday{
+		Enabled:  w.rv.cfg.NewGenerator != nil && w.rv.cfg.NewCorrector != nil,
+		Day:      today,
+		Due:      len(plan),
+		InReview: len(cards),
+	}
+	for _, c := range cards {
+		if review.Mature(c.Card) {
+			t.Mature++
+		}
+	}
+	for _, it := range plan {
+		switch it.Kind {
+		case review.KindNew:
+			t.New++
+		case review.KindRecheck:
+			t.Rechecks++
+		}
+	}
+	t.Queue = len(queue) - t.New
+	open, ok, err := projection.OpenBlock(ctx, db, today)
+	if err != nil {
+		return t, err
+	}
+	inOpen := 0
+	if ok && open.Next() >= 0 {
+		t.Open = &open
+		planned := map[string]bool{}
+		for _, it := range plan {
+			planned[it.ClaimID] = true
+		}
+		for i, it := range open.Items {
+			if open.Answers[i] == nil && planned[it.ClaimID] {
+				inOpen++
+			}
+		}
+		t.Blocks = 1
+	}
+	t.Blocks += review.Blocks(len(plan) - inOpen)
+	totals, err := projection.TotalsOn(ctx, db, today)
+	if err != nil {
+		return t, err
+	}
+	t.BlocksToday, t.XPToday = totals.BlocksCompleted, totals.XP
+	if t.XPTotal, err = projection.TotalXP(ctx, db); err != nil {
+		return t, err
+	}
+	t.Streak, err = w.streak(ctx, today, len(plan) > 0)
+	return t, err
+}
+
+// dayFacts answers the Streak's questions from the cache, loading the Claim
+// histories only when a past day without a completed block is reached.
+type dayFacts struct {
+	ctx       context.Context
+	w         *Workspace
+	today     review.Day
+	dueToday  bool
+	completed map[review.Day]bool
+	histories []review.ClaimHistory
+	loaded    bool
+	err       error
+}
+
+func (f *dayFacts) Completed(d review.Day) bool { return f.completed[d] }
+
+func (f *dayFacts) AnythingDue(d review.Day) bool {
+	if d == f.today {
+		return f.dueToday
+	}
+	if !f.loaded {
+		f.loaded = true
+		f.histories, f.err = projection.ClaimHistories(f.ctx, f.w.cache.DB())
+	}
+	if f.err != nil {
+		// Without the history, assume the day had work: never extend a
+		// Streak on a guess.
+		return true
+	}
+	return review.AnythingDue(d, f.w.rv.cfg.Location, f.histories)
+}
+
+func (w *Workspace) streak(ctx context.Context, today review.Day, dueToday bool) (progress.Streak, error) {
+	completed, first, err := projection.CompletedDays(ctx, w.cache.DB())
+	if err != nil {
+		return progress.Streak{}, err
+	}
+	facts := &dayFacts{ctx: ctx, w: w, today: today, dueToday: dueToday, completed: completed}
+	s := progress.ComputeStreak(today, first, facts, w.rv.cfg.Freezer)
+	return s, facts.err
+}
+
+// ReviewBlock is a block with the Questions and Claims of its items.
+type ReviewBlock struct {
+	projection.Block
+	Questions []questions.Stored // aligned with Items
+	Claims    []claims.Claim     // aligned with Items
+}
+
+// Block returns a block of the Daily Review.
+func (w *Workspace) Block(ctx context.Context, id string) (ReviewBlock, error) {
+	db := w.cache.DB()
+	b, ok, err := projection.BlockByID(ctx, db, id)
+	if err != nil {
+		return ReviewBlock{}, err
+	}
+	if !ok {
+		return ReviewBlock{}, fmt.Errorf("block %s: %w", id, ErrUnknownBlock)
+	}
+	rb := ReviewBlock{Block: b, Questions: make([]questions.Stored, len(b.Items)), Claims: make([]claims.Claim, len(b.Items))}
+	for i, it := range b.Items {
+		if rb.Questions[i], _, err = projection.QuestionByID(ctx, db, it.QuestionID); err != nil {
+			return rb, err
+		}
+		if rb.Claims[i], _, err = projection.ClaimByID(ctx, db, it.ClaimID); err != nil {
+			return rb, err
+		}
+	}
+	return rb, nil
+}
+
+// OpenBlock returns today's block in progress, if any.
+func (w *Workspace) OpenBlock(ctx context.Context) (ReviewBlock, bool, error) {
+	b, ok, err := projection.OpenBlock(ctx, w.cache.DB(), w.rv.today())
+	if err != nil || !ok {
+		return ReviewBlock{}, false, err
+	}
+	rb, err := w.Block(ctx, b.ID)
+	return rb, err == nil, err
+}
+
+// StartBlock resumes today's block in progress or starts the next one: the
+// next BlockSize Questions due, each taken from its Claim's pool or
+// generated when the pool has none of the tier needed. It fails with
+// ErrNothingDue when nothing is due.
+func (w *Workspace) StartBlock(ctx context.Context) (ReviewBlock, error) {
+	w.rv.mu.Lock()
+	defer w.rv.mu.Unlock()
+	if rb, ok, err := w.OpenBlock(ctx); err != nil || ok {
+		return rb, err
+	}
+	today := w.rv.today()
+	plan, _, _, err := w.plan(ctx, today)
+	if err != nil {
+		return ReviewBlock{}, err
+	}
+	if len(plan) == 0 {
+		return ReviewBlock{}, ErrNothingDue
+	}
+	db := w.cache.DB()
+	next := review.NextBlock(plan)
+	rechecks, err := projection.OpenRechecks(ctx, db)
+	if err != nil {
+		return ReviewBlock{}, err
+	}
+	flagged := map[string]string{}
+	for _, r := range rechecks {
+		flagged[r.ClaimID] = r.QuestionID
+	}
+	reqs := make([]QuestionRequest, len(next))
+	for i, it := range next {
+		reqs[i] = QuestionRequest{ClaimID: it.ClaimID, Format: questions.FormatOpen, Prefer: flagged[it.ClaimID]}
+	}
+	qs, err := w.questionsFor(ctx, reqs)
+	if err != nil {
+		return ReviewBlock{}, err
+	}
+	started := review.BlockStarted{Day: string(today)}
+	for i, it := range next {
+		if qs[i] == nil {
+			// No usable Question came back for this Claim; it stays due
+			// and is tried again in the next block.
+			continue
+		}
+		started.Items = append(started.Items, review.BlockItem{ClaimID: it.ClaimID, QuestionID: qs[i].ID, Kind: it.Kind, Recheck: it.Recheck})
+	}
+	if len(started.Items) == 0 {
+		return ReviewBlock{}, &llm.Error{Kind: llm.KindInvalidResponse, Message: "nenhuma pergunta utilizável foi gerada"}
+	}
+	e, err := record(ctx, w, review.BlockStartedKind, started)
+	if err != nil {
+		return ReviewBlock{}, err
+	}
+	return w.Block(ctx, e.ID)
+}
+
+// record appends one event and projects it.
+func record[T any](ctx context.Context, w *Workspace, k eventlog.Kind[T], payload T) (eventlog.Event, error) {
+	d, err := k.Draft(payload)
+	if err != nil {
+		return eventlog.Event{}, err
+	}
+	w.writeMu.Lock()
+	defer w.writeMu.Unlock()
+	e, err := w.log.Append(d)
+	if err != nil {
+		return e, fmt.Errorf("record %s: %w", k.Type(), err)
+	}
+	if _, err := w.cache.CatchUp(ctx); err != nil {
+		return e, fmt.Errorf("project %s: %w", k.Type(), err)
+	}
+	return e, nil
+}
+
+// Correction is an answered Question with its Correction, for display.
+type Correction struct {
+	Answer   projection.AnswerRecord
+	Question questions.Stored
+	Claim    claims.Claim
+	Block    projection.Block
+}
+
+// Answer corrects the answer to the Question at position pos of a block
+// and records it. Answering the last Question completes the block and earns
+// its XP. Answering a Question already answered returns its Correction.
+func (w *Workspace) Answer(ctx context.Context, blockID string, pos int, text string) (Correction, error) {
+	w.rv.mu.Lock()
+	defer w.rv.mu.Unlock()
+	rb, err := w.Block(ctx, blockID)
+	if err != nil {
+		return Correction{}, err
+	}
+	if pos < 0 || pos >= len(rb.Items) {
+		return Correction{}, fmt.Errorf("block %s position %d: %w", blockID, pos, ErrUnknownBlock)
+	}
+	if a := rb.Answers[pos]; a != nil {
+		return w.Correction(ctx, a.ID)
+	}
+	if w.rv.cfg.NewCorrector == nil {
+		return Correction{}, ErrReviewOff
+	}
+	corrector, err := w.rv.cfg.NewCorrector(ctx)
+	if err != nil {
+		return Correction{}, err
+	}
+	item, q, c := rb.Items[pos], rb.Questions[pos], rb.Claims[pos]
+	corr, err := corrector.Correct(ctx, review.CorrectionInput{Claim: c.Text, Source: c.Quote, Question: q.Prompt, Expected: q.Answer, Answer: text})
+	if err != nil {
+		return Correction{}, err
+	}
+	e, err := record(ctx, w, review.AnsweredKind, review.Answered{
+		BlockID: blockID, Position: pos, ClaimID: item.ClaimID, QuestionID: item.QuestionID, Kind: item.Kind,
+		Answer: text, Verdict: corr.Verdict, Explanation: corr.Explanation,
+		PromptVersion: corr.PromptVersion, Model: corr.Model, Usage: corr.Usage,
+	})
+	if err != nil {
+		return Correction{}, err
+	}
+	if rb.Answered()+1 == len(rb.Items) {
+		if _, err := record(ctx, w, review.BlockCompletedKind, review.BlockCompleted{BlockID: blockID, Day: string(rb.Day), XP: progress.XPPerBlock}); err != nil {
+			return Correction{}, err
+		}
+	}
+	return w.Correction(ctx, e.ID)
+}
+
+// Correction returns an answer's Correction.
+func (w *Workspace) Correction(ctx context.Context, answerID string) (Correction, error) {
+	db := w.cache.DB()
+	a, ok, err := projection.AnswerByID(ctx, db, answerID)
+	if err != nil {
+		return Correction{}, err
+	}
+	if !ok {
+		return Correction{}, fmt.Errorf("answer %s: %w", answerID, ErrUnknownBlock)
+	}
+	out := Correction{Answer: a}
+	if out.Question, _, err = projection.QuestionByID(ctx, db, a.QuestionID); err != nil {
+		return out, err
+	}
+	if out.Claim, _, err = projection.ClaimByID(ctx, db, a.ClaimID); err != nil {
+		return out, err
+	}
+	b, _, err := projection.BlockByID(ctx, db, a.BlockID)
+	out.Block = b
+	return out, err
+}
+
+// Dispute overturns a Correction: the answer counts as correct, the Claim's
+// schedule is replayed with it, and the Question gets evidence against its
+// Correctness. Disputing a correct answer, or one already disputed, changes
+// nothing.
+func (w *Workspace) Dispute(ctx context.Context, answerID string) (Correction, error) {
+	w.rv.mu.Lock()
+	defer w.rv.mu.Unlock()
+	c, err := w.Correction(ctx, answerID)
+	if err != nil {
+		return c, err
+	}
+	if c.Answer.Disputed || c.Answer.Verdict == review.Correct {
+		return c, nil
+	}
+	if _, err := record(ctx, w, review.DisputedKind, review.Disputed{AnswerID: answerID}); err != nil {
+		return c, err
+	}
+	return w.Correction(ctx, answerID)
+}
+
+// RateQuestions records the Question Feedback given after a block. Ratings
+// that score nothing are skipped: a Question without Feedback counts as
+// good. A low Correctness removes the Question from its pool and voids its
+// answer in this block.
+func (w *Workspace) RateQuestions(ctx context.Context, blockID string, ratings []questions.Feedback) (int, error) {
+	w.rv.mu.Lock()
+	defer w.rv.mu.Unlock()
+	b, ok, err := projection.BlockByID(ctx, w.cache.DB(), blockID)
+	if err != nil {
+		return 0, err
+	}
+	if !ok {
+		return 0, fmt.Errorf("block %s: %w", blockID, ErrUnknownBlock)
+	}
+	answerOf := map[string]string{}
+	for i, it := range b.Items {
+		if a := b.Answers[i]; a != nil {
+			answerOf[it.QuestionID] = a.ID
+		}
+	}
+	n := 0
+	for _, f := range ratings {
+		answer, inBlock := answerOf[f.QuestionID]
+		if !inBlock || f.Empty() || !questions.ValidScore(f.Correctness) || !questions.ValidScore(f.Clarity) || !questions.ValidScore(f.Relevance) {
+			continue
+		}
+		f.AnswerID, f.BlockID = answer, blockID
+		if _, err := record(ctx, w, questions.FeedbackKind, f); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
+}
+
+// FlagRecheck places a Recheck on a Claim: it shows up in the next Daily
+// Review without its schedule changing. A Challenge raises it (M5).
+func (w *Workspace) FlagRecheck(ctx context.Context, claimID, questionID, source string) error {
+	_, err := record(ctx, w, review.RecheckFlaggedKind, review.RecheckFlagged{ClaimID: claimID, QuestionID: questionID, Source: source})
+	return err
+}
+
+// QuestionRequest asks for a Question about a Claim.
+type QuestionRequest struct {
+	ClaimID string
+	Format  questions.Format
+	// Prefer is a Question to use when it is still in the pool and of the
+	// format asked, for example the one a Recheck is about.
+	Prefer string
+}
+
+// Questions returns a Question for each request, from the Claim's pool or
+// generated (and recorded) when the pool has no usable Question of the
+// format and of the tier the Claim's Knowledge Level calls for. A nil entry
+// means no usable Question could be made for that Claim.
+func (w *Workspace) Questions(ctx context.Context, reqs []QuestionRequest) ([]*questions.Question, error) {
+	w.rv.mu.Lock()
+	defer w.rv.mu.Unlock()
+	return w.questionsFor(ctx, reqs)
+}
+
+func (w *Workspace) questionsFor(ctx context.Context, reqs []QuestionRequest) ([]*questions.Question, error) {
+	db := w.cache.DB()
+	out := make([]*questions.Question, len(reqs))
+	pools := make([][]questions.Stored, len(reqs))
+	var (
+		needs   []questions.Need
+		needFor []int
+		derived []questions.Question
+	)
+	for i, r := range reqs {
+		c, ok, err := projection.ClaimByID(ctx, db, r.ClaimID)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
+		card, err := projection.CardOf(ctx, db, r.ClaimID)
+		if err != nil {
+			return nil, err
+		}
+		tier := questions.TierFor(review.LevelOf(card))
+		pool, err := projection.QuestionPool(ctx, db, r.ClaimID)
+		if err != nil {
+			return nil, err
+		}
+		pools[i] = pool
+		if q, ok := preferred(pool, r); ok {
+			out[i] = &q
+			continue
+		}
+		last, err := projection.LastQuestion(ctx, db, r.ClaimID)
+		if err != nil {
+			return nil, err
+		}
+		if q, ok := questions.Select(pool, questions.Want{Format: r.Format, Tier: tier, Last: last}); ok {
+			out[i] = &q
+			continue
+		}
+		need := questions.Need{Claim: c, Format: r.Format, Tier: tier, Avoid: avoid(pool, r.Format)}
+		switch r.Format {
+		case questions.FormatCloze:
+			if q, ok := questions.Cloze(c, tier); ok && !inPool(pool, q.ID) {
+				derived, out[i] = append(derived, q), &q
+			}
+			continue
+		case questions.FormatTrueFalse:
+			if q := questions.TrueStatement(c, tier); !inPool(pool, q.ID) {
+				derived, out[i] = append(derived, q), &q
+				continue
+			}
+			need.False = true
+		}
+		needs, needFor = append(needs, need), append(needFor, i)
+	}
+	for _, q := range derived {
+		if _, err := record(ctx, w, questions.GeneratedKind, q); err != nil {
+			return nil, err
+		}
+	}
+	if len(needs) == 0 {
+		return out, nil
+	}
+	if w.rv.cfg.NewGenerator == nil {
+		return nil, ErrReviewOff
+	}
+	g, err := w.rv.cfg.NewGenerator(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for start := 0; start < len(needs); start += questions.MaxBatch {
+		end := min(start+questions.MaxBatch, len(needs))
+		res, err := g.Generate(ctx, needs[start:end])
+		if err != nil {
+			return nil, err
+		}
+		for j, q := range res.Questions {
+			if q == nil || removed(pools[needFor[start+j]], q.ID) {
+				// A generated Question identical to one removed from the
+				// pool stays removed.
+				continue
+			}
+			if _, err := record(ctx, w, questions.GeneratedKind, *q); err != nil {
+				return nil, err
+			}
+			out[needFor[start+j]] = q
+		}
+	}
+	return out, nil
+}
+
+func preferred(pool []questions.Stored, r QuestionRequest) (questions.Question, bool) {
+	if r.Prefer == "" {
+		return questions.Question{}, false
+	}
+	for _, s := range pool {
+		if s.ID == r.Prefer && !s.Removed && s.Format == r.Format {
+			return s.Question, true
+		}
+	}
+	return questions.Question{}, false
+}
+
+func inPool(pool []questions.Stored, id string) bool {
+	for _, s := range pool {
+		if s.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// ClaimCard returns a Claim's FSRS card, replayed from its answers; a Claim
+// that has not entered review has a new card.
+func (w *Workspace) ClaimCard(ctx context.Context, claimID string) (review.Card, error) {
+	return projection.CardOf(ctx, w.cache.DB(), claimID)
+}
+
+func removed(pool []questions.Stored, id string) bool {
+	for _, s := range pool {
+		if s.ID == id {
+			return s.Removed
+		}
+	}
+	return false
+}
+
+// avoid lists the prompts of a pool's Questions of format f, removed ones
+// first, so a new Question differs from them.
+func avoid(pool []questions.Stored, f questions.Format) []string {
+	var removed, kept []string
+	for _, s := range pool {
+		switch {
+		case s.Format != f:
+		case s.Removed:
+			removed = append(removed, s.Prompt)
+		default:
+			kept = append(kept, s.Prompt)
+		}
+	}
+	return append(removed, kept...)
+}

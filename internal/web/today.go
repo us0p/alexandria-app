@@ -33,6 +33,7 @@ type todayView struct {
 	Library  *librarySummary
 	Pending  *pendingView
 	Progress *progressView
+	Review   *dashboardReview
 }
 
 type librarySummary struct {
@@ -56,12 +57,13 @@ func (s *Server) todayPage(url.Values) appView {
 
 func (s *Server) today(n *notice) appView {
 	progress := s.progress(context.Background())
+	daily := s.dashboardReview(context.Background())
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if n == nil {
 		n = s.startup
 	}
-	v := todayView{Notice: n, Picker: s.picker != nil, Progress: progress}
+	v := todayView{Notice: n, Picker: s.picker != nil, Progress: progress, Review: daily}
 	if s.current != nil {
 		lib := s.current.lib
 		v.Library = &librarySummary{

@@ -1,0 +1,261 @@
+/* Components: the Daily Review, on the dashboard and in full-screen focus mode. */
+
+/* Dashboard */
+.c-daily {
+  padding: var(--space-6);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+}
+
+.c-daily__title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.c-daily__streak {
+  color: var(--accent-orange-text);
+}
+
+.c-daily__detail {
+  color: var(--text-muted);
+}
+
+.c-daily__busy,
+.c-focus__busy {
+  margin-left: var(--space-3);
+  color: var(--text-muted);
+}
+
+/* Focus mode: one Question at a time and nothing around it. */
+.o-app--focus {
+  min-height: 100vh;
+}
+
+.c-focus {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.c-focus__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-6);
+}
+
+.c-focus__title {
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.c-focus__count {
+  font-variant-numeric: tabular-nums;
+}
+
+.c-focus__track {
+  flex: 1;
+  max-width: 24rem;
+  height: 6px;
+  background: var(--surface-2);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+
+.c-focus__fill {
+  display: block;
+  height: 100%;
+  background: var(--dark-cyan);
+  transition: width var(--duration) ease;
+}
+
+.c-focus__exit {
+  margin-left: auto;
+}
+
+.c-focus__body {
+  width: 100%;
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-6);
+}
+
+.c-focus__lede {
+  font-family: var(--font-read);
+  color: var(--text-muted);
+}
+
+/* Question */
+.c-question__meta {
+  min-height: 1.5rem;
+}
+
+.c-question__tier {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.c-question__prompt {
+  font-family: var(--font-read);
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.c-question__label {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.c-answer {
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  font: 16px/1.5 var(--font-read);
+  color: var(--text);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  resize: vertical;
+}
+
+/* Correction: a filled chip plus a card tinted with the same colour. */
+.c-correction {
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface-1);
+}
+
+.c-correction--correct {
+  background: color-mix(in srgb, var(--pearl-aqua) 14%, var(--surface-1));
+  border-color: var(--pearl-aqua);
+}
+
+.c-correction--partial {
+  background: color-mix(in srgb, var(--straw) 14%, var(--surface-1));
+  border-color: var(--straw);
+}
+
+.c-correction--wrong {
+  background: color-mix(in srgb, var(--crimson) 16%, var(--surface-1));
+  border-color: var(--crimson);
+}
+
+.c-correction__parts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  font-family: var(--font-read);
+}
+
+.c-correction__parts dt {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.c-correction__parts dd {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.c-correction__source {
+  margin: 0;
+}
+
+.c-correction__quote {
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-left: 3px solid var(--border);
+  font-family: var(--font-read);
+  color: var(--text-muted);
+  white-space: pre-wrap;
+}
+
+.c-correction__link {
+  font-size: 13px;
+}
+
+/* End of a block and Question Feedback */
+.c-done__ask {
+  font-family: var(--font-read);
+  font-size: 1.125rem;
+}
+
+.c-rate {
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface-1);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.c-rate__prompt {
+  padding: 0 var(--space-2);
+  font-family: var(--font-read);
+  font-weight: 600;
+}
+
+.c-rate__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-rate__label {
+  min-width: 7rem;
+  color: var(--text-muted);
+}
+
+.c-rate__score input {
+  position: absolute;
+  opacity: 0;
+}
+
+.c-rate__score span {
+  display: inline-block;
+  min-width: 2rem;
+  padding: var(--space-1) var(--space-2);
+  text-align: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+
+.c-rate__score input:checked + span {
+  background: var(--orange);
+  border-color: var(--orange);
+  color: var(--carbon);
+  font-weight: 600;
+}
+
+.c-rate__score input:focus-visible + span {
+  outline: 2px solid var(--accent-orange-text);
+  outline-offset: 2px;
+}
+
+/* The lines of a Note a Claim rests on, above the Note in the reader. */
+.c-excerpt {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--maya-blue);
+  background: var(--surface-1);
+  border-radius: var(--radius-s);
+}
+
+.c-excerpt__label {
+  font-size: 12px;
+  color: var(--accent-info-text);
+}
+
+.c-excerpt__text {
+  margin: var(--space-1) 0 0;
+  font-family: var(--font-read);
+  white-space: pre-wrap;
+}

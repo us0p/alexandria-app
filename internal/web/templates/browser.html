@@ -108,6 +108,7 @@
   <a class="c-tabs__tab{{if eq .View "claims"}} is-active{{end}}" href="{{.ClaimsHref}}"{{if eq .View "claims"}} aria-current="page"{{end}}>Claims</a>
 </nav>
 {{if eq .View "claims"}}{{template "claims" .Claims}}{{else}}
+{{with .Excerpt}}<aside class="c-excerpt" aria-label="Trecho da Claim"><p class="c-excerpt__label">Linhas {{.Lines}} da nota</p><p class="c-excerpt__text">{{.Text}}</p></aside>{{end}}
 <div class="c-prose">{{.HTML}}</div>
 {{if .Typed}}
 <footer class="c-reader__relations">
