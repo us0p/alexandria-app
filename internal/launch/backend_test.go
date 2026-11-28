@@ -149,3 +149,20 @@ func TestExtractionWithoutKeyIsPaused(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+func TestCorrectionLLMFollowsTheSettings(t *testing.T) {
+	cfg := t.TempDir()
+	b := &settingsBackend{store: &settings.Store{ConfigDir: cfg}, ledger: &llm.FileLedger{Path: filepath.Join(cfg, "usage.json")}}
+	if _, err := b.correctionLLM(t.Context()); llm.KindOf(err) != llm.KindNotConfigured {
+		t.Errorf("without a key: err = %v", err)
+	}
+	st := settings.Defaults()
+	st.Provider = settings.ProviderOpenAI
+	if err := b.store.Save(st); err != nil {
+		t.Fatal(err)
+	}
+	p, err := b.correctionLLM(t.Context())
+	if err != nil || p == nil {
+		t.Fatalf("provider = %v, %v", p, err)
+	}
+}

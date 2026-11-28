@@ -53,3 +53,17 @@ func (b *settingsBackend) extractor(ctx context.Context) (claims.Extractor, erro
 	budget := &llm.Budget{Ledger: b.ledger, Limit: st.DailyTokenBudget}
 	return claims.Extractor{LLM: llm.NewClient(p, llm.Options{Budget: budget}), Model: model}, nil
 }
+
+// correctionLLM builds the LLM for content corrections from the current
+// settings, behind the same retrying, budgeted Client as extraction.
+func (b *settingsBackend) correctionLLM(ctx context.Context) (llm.Provider, error) {
+	st, err := b.store.Load()
+	if err != nil {
+		return nil, &llm.Error{Kind: llm.KindNotConfigured, Message: "não foi possível ler as configurações", Err: err}
+	}
+	p, _, err := newProvider(ctx, st, getenv)
+	if err != nil {
+		return nil, err
+	}
+	return llm.NewClient(p, llm.Options{Budget: &llm.Budget{Ledger: b.ledger, Limit: st.DailyTokenBudget}}), nil
+}

@@ -127,6 +127,15 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 	s.mux.HandleFunc("POST /settings", s.handleSaveSettings)
 	s.mux.HandleFunc("POST /settings/test", s.handleTestSettings)
 	s.mux.HandleFunc("POST /settings/models", s.handleModels)
+	s.mux.HandleFunc("GET /edits", s.page(s.reviewPage))
+	s.mux.HandleFunc("POST /edits/ids", s.handleProposeIDs)
+	s.mux.HandleFunc("POST /edits/approve", s.handleApprove)
+	s.mux.HandleFunc("GET /edits/conflicts", s.page(s.conflictsPage))
+	s.mux.HandleFunc("POST /edits/conflicts/resolve", s.handleResolve)
+	s.mux.HandleFunc("POST /edits/conflicts/dismiss", s.handleDismiss)
+	s.mux.HandleFunc("GET /history", s.page(s.historyPage))
+	s.mux.HandleFunc("POST /history/revert", s.handleRevert)
+	s.mux.HandleFunc("POST /claims/flag", s.handleFlagClaim)
 	return s, nil
 }
 
@@ -136,15 +145,18 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // appView is everything the "app" template needs. Exactly one of Today,
-// Browse and Settings is set.
+// Browse, Settings and Review is set.
 type appView struct {
 	Theme    Theme
 	Open     bool   // a Library is open: the top bar shows navigation
-	Screen   string // "today", "notes", "gaps", "warnings" or "settings"
+	Screen   string // "today", "notes", "gaps", "warnings", "settings" or "edits"
 	Today    *todayView
 	Browse   *browseView
 	Settings *settingsView
-	status   int
+	Review   *reviewView
+	// Badge counts the pending Change Review items and Edit Conflicts.
+	Badge  *editBadge
+	status int
 }
 
 // pageFunc builds the view of a screen from its query string.
@@ -160,6 +172,7 @@ func (s *Server) page(build pageFunc) http.HandlerFunc {
 
 func (s *Server) show(w http.ResponseWriter, r *http.Request, v appView) {
 	v.Theme = s.currentTheme()
+	v.Badge = s.editBadge(r.Context())
 	if isHTMX(r) {
 		// htmx swaps only 2xx responses; the view itself explains the error.
 		s.render(w, http.StatusOK, "app", v)
@@ -186,6 +199,12 @@ func (s *Server) pageFor(u *url.URL) appView {
 		return s.warningsPage(u.Query())
 	case "/settings":
 		return s.settingsPage(u.Query())
+	case "/edits":
+		return s.reviewPage(u.Query())
+	case "/edits/conflicts":
+		return s.conflictsPage(u.Query())
+	case "/history":
+		return s.historyPage(u.Query())
 	default:
 		return s.todayPage(u.Query())
 	}
@@ -208,6 +227,7 @@ func (s *Server) handleToggleTheme(w http.ResponseWriter, r *http.Request) {
 	}
 	v := s.pageFor(u)
 	v.Theme = s.currentTheme()
+	v.Badge = s.editBadge(r.Context())
 	s.render(w, http.StatusOK, "app", v)
 }
 

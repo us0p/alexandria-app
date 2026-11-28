@@ -8,6 +8,7 @@
   {{with .Problem}}<p class="c-notice c-notice--{{$.ProblemLevel}}" role="{{if eq $.ProblemLevel "error"}}alert{{else}}status{{end}}">
     <span class="c-notice__label">{{if eq $.ProblemLevel "error"}}Erro{{else}}Info{{end}}</span> {{.}}{{if $.Settings}} <a class="c-notice__link" href="/settings" hx-target="#app" hx-swap="outerHTML">Abrir Configurações</a>{{end}}
   </p>{{end}}
+  {{template "notice" .Flag}}
   {{if .Retry}}
   <form hx-post="/claims/retry" hx-target="#claims-panel" hx-swap="outerHTML">
     <input type="hidden" name="path" value="{{.Path}}">
@@ -22,6 +23,19 @@
       <p class="c-claim__text">{{.Text}}</p>
       <blockquote class="c-claim__quote">{{.Quote}}</blockquote>
       {{with .Section}}<p class="c-claim__section">Seção: {{.}}</p>{{end}}
+      {{if $.CanFlag}}<details class="c-claim__flag">
+        <summary>A nota está errada aqui</summary>
+        <form class="o-stack c-claim__flag-form" hx-post="/claims/flag" hx-target="#claims-panel" hx-swap="outerHTML" hx-disabled-elt="find button">
+          <input type="hidden" name="path" value="{{$.Path}}">
+          <input type="hidden" name="claim" value="{{.ID}}">
+          <label class="c-field">
+            <span class="c-field__label">O que está errado? (opcional)</span>
+            <textarea class="c-field__input" name="comment" rows="2"></textarea>
+          </label>
+          <button class="c-button c-button--ghost" type="submit">Propor correção</button>
+          <p class="c-field__hint">O app propõe a menor mudança nestas linhas. Nada é escrito antes de você aprovar na Revisão de mudanças.</p>
+        </form>
+      </details>{{end}}
     </li>
     {{end}}
   </ol>

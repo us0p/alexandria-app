@@ -1,0 +1,215 @@
+{{define "editBadge"}}<span id="edit-badge" class="c-edit-badge"{{if .OOB}} hx-swap-oob="true"{{end}}>
+  {{- if .Pending}}<span class="c-chip c-chip--info c-chip--small" title="Edições esperando revisão">{{.Pending}}<span class="u-visually-hidden"> {{plural .Pending "edição pendente" "edições pendentes"}}</span></span>{{end}}
+  {{- if .Conflicts}}<span class="c-chip c-chip--info c-chip--small" title="Conflitos para resolver">{{.Conflicts}} {{plural .Conflicts "conflito" "conflitos"}}</span>{{end -}}
+</span>{{end}}
+
+{{define "claimsFlagged"}}{{template "claims" .Claims}}{{with .Badge}}{{template "editBadge" .}}{{end}}{{end}}
+
+{{define "review"}}<div class="o-panes o-panes--wide">
+  <nav class="o-panes__nav c-sidenav" aria-label="Edições das notas">
+    <ul class="c-sidenav__list">
+      <li><a class="c-sidenav__link{{if eq .Section "review"}} is-active{{end}}" href="/edits"{{if eq .Section "review"}} aria-current="page"{{end}}>Revisão de mudanças <span class="c-chip c-chip--info c-chip--small">{{.Pending}}</span></a></li>
+      <li><a class="c-sidenav__link{{if eq .Section "conflicts"}} is-active{{end}}" href="/edits/conflicts"{{if eq .Section "conflicts"}} aria-current="page"{{end}}>Conflitos {{if .Conflicts}}<span class="c-chip c-chip--conflict c-chip--small">{{.Conflicts}}</span>{{else}}<span class="c-count">0</span>{{end}}</a></li>
+      <li><a class="c-sidenav__link{{if eq .Section "history"}} is-active{{end}}" href="/history"{{if eq .Section "history"}} aria-current="page"{{end}}>Histórico das notas</a></li>
+    </ul>
+  </nav>
+  <section class="o-panes__detail c-review o-stack" aria-label="Edições">
+    {{template "notice" .Notice}}
+    {{if .Available}}
+    {{if eq .Section "review"}}{{template "changeReview" .}}{{end}}
+    {{if eq .Section "conflicts"}}{{template "conflicts" .}}{{end}}
+    {{if eq .Section "history"}}{{template "noteHistory" .}}{{end}}
+    {{end}}
+  </section>
+</div>{{end}}
+
+{{define "changeReview"}}
+<header class="c-review__header">
+  <div>
+    <h1 class="c-review__title">Revisão de mudanças</h1>
+    <p class="c-review__lede">Edições que o app quer fazer nas suas notas, arquivo por arquivo. Desmarque o que não quiser agora: fica para a próxima revisão.</p>
+  </div>
+  <form hx-post="/edits/ids" hx-disabled-elt="find button"><button class="c-button c-button--ghost" type="submit">Gerar ids que faltam</button></form>
+</header>
+{{if .Files}}
+<form class="o-stack" hx-post="/edits/approve" hx-disabled-elt="find button[type=submit]">
+  <div class="c-review__actions">
+    <span class="c-review__summary">{{.Pending}} {{plural .Pending "edição" "edições"}} em {{len .Files}} {{plural (len .Files) "arquivo" "arquivos"}}</span>
+    <button class="c-button c-button--primary" type="submit">Aprovar selecionadas</button>
+  </div>
+  {{range .Files}}
+  <section class="c-review-file" aria-label="{{.Path}}">
+    <header class="c-review-file__header">
+      <label class="c-check"><input type="checkbox" name="file" value="{{.Path}}" checked> <span class="c-review-file__path">{{.Path}}</span></label>
+      <span class="c-count">{{len .Edits}} {{plural (len .Edits) "edição" "edições"}}</span>
+    </header>
+    {{range .Edits}}
+    <article class="c-review-edit">
+      <header class="c-review-edit__header">
+        <label class="c-check"><input type="checkbox" name="edit" value="{{.ID}}" checked> <span class="c-chip c-chip--info c-chip--small">{{.Kind}}</span> <span class="c-review-edit__reason">{{.Reason}}</span></label>
+        <span class="c-diffstat"><span class="c-diffstat__del">−{{.Removed}}</span> <span class="c-diffstat__add">+{{.Added}}</span></span>
+      </header>
+      {{with .Comment}}<p class="c-review-edit__comment">Seu comentário: {{.}}</p>{{end}}
+      {{template "sideBySide" .Rows}}
+    </article>
+    {{end}}
+  </section>
+  {{end}}
+</form>
+{{else}}
+<p class="c-review__empty">Nenhuma edição pendente. Quando o app tiver algo a mudar numa nota (um id que falta, Links de uma nota renomeada, uma correção que você pediu), aparece aqui.</p>
+{{end}}
+{{end}}
+
+{{define "sideBySide"}}<table class="c-diff">
+  <thead><tr><th class="c-diff__head" colspan="2" scope="colgroup">Antes</th><th class="c-diff__head" colspan="2" scope="colgroup">Depois</th></tr></thead>
+  <tbody>
+  {{- range .}}
+  {{- if eq .Kind "gap"}}
+    <tr class="c-diff__gap"><td colspan="4"><span aria-hidden="true">⋯</span><span class="u-visually-hidden">linhas sem mudança</span></td></tr>
+  {{- else}}
+    <tr class="c-diff__row c-diff__row--{{.Kind}}">
+      <td class="c-diff__no">{{if .LeftNo}}{{.LeftNo}}{{end}}</td>
+      <td class="c-diff__line{{if and .LeftNo (ne .Kind "same")}} c-diff__line--del{{end}}">{{if and .LeftNo (ne .Kind "same")}}<span class="u-visually-hidden">sai: </span>{{end}}{{.Left}}</td>
+      <td class="c-diff__no">{{if .RightNo}}{{.RightNo}}{{end}}</td>
+      <td class="c-diff__line{{if and .RightNo (ne .Kind "same")}} c-diff__line--add{{end}}">{{if and .RightNo (ne .Kind "same")}}<span class="u-visually-hidden">entra: </span>{{end}}{{.Right}}</td>
+    </tr>
+  {{- end}}
+  {{- end}}
+  </tbody>
+</table>{{end}}
+
+{{define "conflicts"}}
+<header class="c-review__header">
+  <div>
+    <h1 class="c-review__title">Conflitos</h1>
+    <p class="c-review__lede">Edições do app em linhas que você mudou depois. Nada foi escrito: escolha, trecho a trecho, o que fica na nota.</p>
+  </div>
+</header>
+{{if .ConflictList}}
+<ul class="c-list__items c-conflict-list">
+  {{$sel := ""}}{{with .Conflict}}{{$sel = .ID}}{{end}}
+  {{range .ConflictList}}
+  <li><a class="c-list__item{{if eq $sel .ID}} is-active{{end}}" href="{{conflictHref .ID}}">
+    <span class="c-list__item-title"><span class="c-chip c-chip--conflict c-chip--small">Conflito</span> {{.Path}}</span>
+    <span class="c-list__meta">{{.Kind}}: {{.Reason}}</span>
+  </a></li>
+  {{end}}
+</ul>
+{{else}}
+<p class="c-review__empty">Nenhum conflito para resolver.</p>
+{{end}}
+{{with .Conflict}}{{template "conflictEditor" .}}{{end}}
+{{end}}
+
+{{define "conflictEditor"}}<section class="c-merge o-stack" aria-labelledby="merge-title">
+  <header class="c-merge__header">
+    <h2 id="merge-title" class="c-merge__title">{{.Path}}</h2>
+    <p class="c-merge__reason"><span class="c-chip c-chip--info c-chip--small">{{.Kind}}</span> {{.Reason}}</p>
+  </header>
+  {{if .Missing}}
+  <p class="c-notice c-notice--info" role="status"><span class="c-notice__label">Info</span> O arquivo não existe mais na Library. Só dá para descartar esta edição.</p>
+  {{else}}
+  <form class="o-stack" hx-post="/edits/conflicts/resolve" hx-disabled-elt="find button[type=submit]">
+    <input type="hidden" name="id" value="{{.ID}}">
+    <input type="hidden" name="hash" value="{{.FileHash}}">
+    <input type="hidden" name="path" value="{{.Path}}">
+    <input type="hidden" name="conflicts" value="{{.Conflicts}}">
+    {{if eq .Conflicts 0}}
+    <p class="c-notice c-notice--info" role="status"><span class="c-notice__label">Info</span> Nenhum trecho em conflito: o app combinou a sua versão com a edição. Confira abaixo e salve.</p>
+    {{else}}
+    <p class="c-merge__lede">{{.Conflicts}} {{plural .Conflicts "trecho precisa" "trechos precisam"}} de uma escolha. O resto da nota fica como está.</p>
+    {{end}}
+    <div class="c-merge__body">
+    {{range .Chunks}}
+      {{if not .Conflict}}
+      <div class="c-merge__clean" aria-label="Linhas sem conflito">
+        {{- range .Clean}}<span class="c-merge__line">{{.}}</span>{{end -}}
+        {{- if .Folded}}<span class="c-merge__fold">⋯ {{.Folded}} {{plural .Folded "linha igual" "linhas iguais"}} ⋯</span>{{end -}}
+        {{- range .Tail}}<span class="c-merge__line">{{.}}</span>{{end -}}
+      </div>
+      {{else}}
+      <fieldset class="c-conflict">
+        <legend class="c-conflict__legend"><span class="c-chip c-chip--conflict c-chip--small">Trecho {{.Number}}</span> Você e o app mudaram estas linhas</legend>
+        <div class="c-conflict__sides">
+          <div class="c-conflict__side">
+            <h3 class="c-conflict__label">Sua versão</h3>
+            <div class="c-conflict__text">{{range .User}}<span class="c-merge__line">{{.}}</span>{{else}}<span class="c-conflict__none">(você apagou estas linhas)</span>{{end}}</div>
+          </div>
+          <div class="c-conflict__side c-conflict__side--app">
+            <h3 class="c-conflict__label">Versão do app</h3>
+            <div class="c-conflict__text">{{range .App}}<span class="c-merge__line">{{.}}</span>{{else}}<span class="c-conflict__none">(o app apaga estas linhas)</span>{{end}}</div>
+          </div>
+        </div>
+        <div class="c-conflict__choices o-cluster">
+          <label class="c-choice"><input type="radio" name="take-{{.Index}}" value="user" checked> Manter a minha</label>
+          <label class="c-choice"><input type="radio" name="take-{{.Index}}" value="app"> Usar a do app</label>
+          <label class="c-choice"><input type="radio" name="take-{{.Index}}" value="manual"> Editar manualmente</label>
+        </div>
+        <div class="c-conflict__result">
+          <h3 class="c-conflict__label">Resultado</h3>
+          <div class="c-conflict__text c-conflict__preview c-conflict__preview--user">{{range .User}}<span class="c-merge__line">{{.}}</span>{{else}}<span class="c-conflict__none">(nada)</span>{{end}}</div>
+          <div class="c-conflict__text c-conflict__preview c-conflict__preview--app">{{range .App}}<span class="c-merge__line">{{.}}</span>{{else}}<span class="c-conflict__none">(nada)</span>{{end}}</div>
+          <label class="c-conflict__manual">
+            <span class="u-visually-hidden">Texto do trecho {{.Number}}</span>
+            <textarea class="c-field__input c-conflict__textarea" name="text-{{.Index}}" rows="{{.Rows}}">{{.AppText}}</textarea>
+          </label>
+        </div>
+      </fieldset>
+      {{end}}
+    {{end}}
+    </div>
+    <div class="c-review__actions">
+      <span class="c-review__summary">A nota só muda quando você salvar.</span>
+      <button class="c-button c-button--primary" type="submit">Salvar o resultado</button>
+    </div>
+  </form>
+  {{end}}
+  <form hx-post="/edits/conflicts/dismiss">
+    <input type="hidden" name="id" value="{{.ID}}">
+    <button class="c-button c-button--ghost" type="submit">Descartar a edição do app</button>
+  </form>
+</section>{{end}}
+
+{{define "noteHistory"}}
+<header class="c-review__header">
+  <div>
+    <h1 class="c-review__title">Histórico das notas</h1>
+    <p class="c-review__lede">As edições que o app escreveu nas suas notas, para comparar e desfazer. As suas próprias edições não aparecem aqui.</p>
+  </div>
+</header>
+{{if .HistoryFiles}}
+<div class="c-history">
+  <ul class="c-list__items c-history__files" aria-label="Arquivos editados">
+    {{range .HistoryFiles}}
+    <li><a class="c-list__item{{if eq $.HistoryPath .Path}} is-active{{end}}" href="{{historyHref .Path}}">
+      <span class="c-list__item-title">{{.Path}}</span>
+      <span class="c-list__meta">{{.Entries}} {{plural .Entries "edição" "edições"}}</span>
+    </a></li>
+    {{end}}
+  </ul>
+  <div class="c-history__entries o-stack">
+    {{range .History}}
+    <article class="c-review-edit">
+      <header class="c-review-edit__header">
+        <span><span class="c-chip c-chip--info c-chip--small">{{.KindLabel}}</span> <span class="c-review-edit__reason">{{.Reason}}</span></span>
+        <span class="c-review-edit__when">{{.When}}{{if .Resolved}} · conflito resolvido{{end}}</span>
+      </header>
+      {{template "sideBySide" .Rows}}
+      {{if .CanRevert}}
+      <form hx-post="/history/revert" hx-disabled-elt="find button">
+        <input type="hidden" name="id" value="{{.EditID}}">
+        <input type="hidden" name="path" value="{{.Path}}">
+        <button class="c-button c-button--ghost" type="submit">Desfazer esta edição</button>
+      </form>
+      {{else}}
+      <p class="c-review-edit__reverted"><span class="c-chip c-chip--renamed c-chip--small">Desfeita</span></p>
+      {{end}}
+    </article>
+    {{end}}
+  </div>
+</div>
+{{else}}
+<p class="c-review__empty">O app ainda não editou nenhuma nota.</p>
+{{end}}
+{{end}}

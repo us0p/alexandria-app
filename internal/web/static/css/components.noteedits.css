@@ -1,0 +1,372 @@
+/* Note Edits: Change Review, Edit Conflicts and Note History. */
+
+/* Pending Change Review is info (maya-blue); Edit Conflicts are crimson. */
+.c-chip--conflict {
+  background: var(--crimson);
+  color: var(--white);
+}
+
+.c-edit-badge {
+  display: inline-flex;
+  gap: var(--space-1);
+  vertical-align: middle;
+}
+
+.c-edit-badge:empty {
+  display: none;
+}
+
+.c-review {
+  padding: var(--space-6);
+  min-width: 0;
+}
+
+.c-review__header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.c-review__title {
+  font-size: 1.4rem;
+  margin: 0 0 var(--space-2);
+}
+
+.c-review__lede,
+.c-review__empty,
+.c-review__summary,
+.c-merge__lede {
+  color: var(--text-muted);
+  max-width: 70ch;
+  margin: 0;
+}
+
+.c-review__actions {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+}
+
+.c-review__actions .c-button--primary {
+  align-self: center;
+}
+
+.c-review-file {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface-1);
+  overflow: hidden;
+}
+
+.c-review-file__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.c-review-file__path {
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.c-review-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+}
+
+.c-review-edit + .c-review-edit {
+  border-top: 1px solid var(--border);
+}
+
+.c-review-edit__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-4);
+}
+
+.c-review-edit__reason {
+  font-family: var(--font-read);
+}
+
+.c-review-edit__comment,
+.c-review-edit__when,
+.c-review-edit__reverted {
+  color: var(--text-muted);
+  font-size: 13px;
+  margin: 0;
+}
+
+.c-check {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+.c-check input,
+.c-choice input {
+  accent-color: var(--orange);
+}
+
+.c-diffstat {
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.c-diffstat__del { color: var(--accent-error-text); }
+.c-diffstat__add { color: var(--accent-success-text); }
+
+/* Side-by-side diff. Changed lines carry a tint and a −/+ mark, so colour
+   is not the only signal. */
+.c-diff {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+  background: var(--surface-0);
+  border-radius: var(--radius-s);
+}
+
+.c-diff__head {
+  text-align: left;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.c-diff__no {
+  width: 3.5em;
+  padding: 0 var(--space-2);
+  text-align: right;
+  color: var(--text-muted);
+  user-select: none;
+  vertical-align: top;
+}
+
+.c-diff__line {
+  padding: 0 var(--space-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+  vertical-align: top;
+}
+
+.c-diff__line--del {
+  background: color-mix(in srgb, var(--crimson) 18%, var(--surface-0));
+}
+
+.c-diff__line--add {
+  background: color-mix(in srgb, var(--ocean-mist) 20%, var(--surface-0));
+}
+
+.c-diff__line--del::before,
+.c-diff__line--add::before {
+  display: inline-block;
+  width: 1.2em;
+  font-weight: 600;
+}
+
+.c-diff__line--del::before { content: "−"; color: var(--accent-error-text); }
+.c-diff__line--add::before { content: "+"; color: var(--accent-success-text); }
+
+.c-diff__gap td {
+  text-align: center;
+  color: var(--text-muted);
+  background: var(--surface-1);
+}
+
+/* Edit Conflicts */
+.c-conflict-list {
+  max-width: 60rem;
+}
+
+.c-merge {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-4);
+}
+
+.c-merge__title {
+  font-size: 1.15rem;
+  margin: 0 0 var(--space-2);
+  word-break: break-all;
+}
+
+.c-merge__reason {
+  margin: 0;
+  font-family: var(--font-read);
+}
+
+.c-merge__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.c-merge__clean,
+.c-conflict__text {
+  font-size: 13px;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-1);
+  border-radius: var(--radius-s);
+  color: var(--text-muted);
+}
+
+.c-merge__line {
+  display: block;
+  white-space: pre-wrap;
+  word-break: break-word;
+  min-height: 1.4em;
+}
+
+.c-merge__fold {
+  display: block;
+  text-align: center;
+  font-style: italic;
+}
+
+.c-conflict {
+  margin: 0;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border: 2px solid var(--crimson);
+  border-radius: var(--radius-m);
+  background: color-mix(in srgb, var(--crimson) 8%, var(--surface-0));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.c-conflict__legend {
+  padding: 0 var(--space-2);
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.c-conflict__sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+@media (max-width: 800px) {
+  .c-conflict__sides {
+    grid-template-columns: 1fr;
+  }
+}
+
+.c-conflict__label {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0 0 var(--space-1);
+}
+
+.c-conflict__side .c-conflict__text {
+  color: var(--text);
+}
+
+.c-conflict__side--app .c-conflict__text {
+  background: color-mix(in srgb, var(--maya-blue) 14%, var(--surface-1));
+}
+
+.c-conflict__none {
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.c-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.c-choice:has(input:checked) {
+  border-color: var(--orange);
+  background: var(--surface-2);
+  font-weight: 600;
+}
+
+.c-choice:has(input:focus-visible) {
+  outline: 2px solid var(--orange);
+  outline-offset: 2px;
+}
+
+/* The result shows the chosen version, or the editor. */
+.c-conflict__preview,
+.c-conflict__manual {
+  display: none;
+}
+
+.c-conflict:has(input[value="user"]:checked) .c-conflict__preview--user,
+.c-conflict:has(input[value="app"]:checked) .c-conflict__preview--app,
+.c-conflict:has(input[value="manual"]:checked) .c-conflict__manual {
+  display: block;
+}
+
+.c-conflict__preview {
+  color: var(--text);
+  border-left: 3px solid var(--orange);
+}
+
+.c-conflict__textarea {
+  width: 100%;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  resize: vertical;
+}
+
+/* Note History */
+.c-history {
+  display: grid;
+  grid-template-columns: minmax(14rem, 20rem) 1fr;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@media (max-width: 1000px) {
+  .c-history {
+    grid-template-columns: 1fr;
+  }
+}
+
+.c-history__entries .c-review-edit {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface-1);
+}
+
+/* "A nota está errada aqui" on a Claim */
+.c-claim__flag summary {
+  cursor: pointer;
+  color: var(--accent-orange-text);
+  font-size: 13px;
+}
+
+.c-claim__flag-form {
+  margin-top: var(--space-2);
+  gap: var(--space-2);
+}
+
+.c-claim__flag-form .c-button {
+  align-self: flex-start;
+}

@@ -16,6 +16,8 @@ var templateFuncs = template.FuncMap{
 	"claimsPanelHref": claimsPanelHref,
 	"percent":         percent,
 	"modelOnly":       func(model string) modelsView { return modelsView{Model: model} },
+	"historyHref":     historyHref,
+	"conflictHref":    conflictHref,
 }
 
 // percent is done as a whole percentage of total, 0 when total is 0.
