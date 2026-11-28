@@ -250,3 +250,103 @@ func TestGenerateErrors(t *testing.T) {
 		t.Errorf("provider error: %v", err)
 	}
 }
+
+func TestDistractorsGetCloserAsTheTierRises(t *testing.T) {
+	def, mech, app := questions.DistractorRule(questions.TierDefinition), questions.DistractorRule(questions.TierMechanism), questions.DistractorRule(questions.TierApplication)
+	for _, c := range []struct {
+		rule string
+		want []string
+	}{
+		{def, []string{"plausible", "same category and unit"}},
+		{mech, []string{"near misses", "one key detail"}},
+		{app, []string{"closest near misses", "exactly one key detail", `"1000 GB" against "1024 GB"`}},
+	} {
+		for _, w := range c.want {
+			if !strings.Contains(c.rule, w) {
+				t.Errorf("rule %q lacks %q", c.rule, w)
+			}
+		}
+		if !strings.Contains(questions.SystemPrompt, c.rule) {
+			t.Errorf("system prompt lacks the rule %q", c.rule)
+		}
+	}
+	if strings.Contains(def, "near miss") || def == mech || mech == app {
+		t.Error("the tiers share a rule")
+	}
+	if questions.DistractorRule("") != def {
+		t.Error("an unknown tier is not the definition tier")
+	}
+	for _, w := range []string{"<distractors>", "same unit spelled the same way", `never "1000 Megabytes" against "1024 Gigabytes"`} {
+		if !strings.Contains(questions.SystemPrompt, w) {
+			t.Errorf("system prompt lacks %q", w)
+		}
+	}
+	if questions.PromptVersion != 2 {
+		t.Errorf("PromptVersion = %d", questions.PromptVersion)
+	}
+
+	// Each multiple-choice claim carries its tier's rule; other kinds none.
+	fake := answering()
+	if _, err := (questions.Generator{LLM: fake}).Generate(t.Context(), []questions.Need{
+		{Claim: recursion, Format: questions.FormatMultipleChoice, Tier: questions.TierDefinition},
+		{Claim: recursion, Format: questions.FormatMultipleChoice, Tier: questions.TierApplication},
+		{Claim: recursion, Format: questions.FormatOpen, Tier: questions.TierApplication},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	user := fake.Calls()[0].User
+	for _, w := range []string{
+		"tier=\"definition\">\n<statement>" + recursion.Text + "</statement>",
+		"<distractors>" + def + "</distractors>",
+		"<distractors>" + app + "</distractors>",
+	} {
+		if !strings.Contains(user, w) {
+			t.Errorf("user content lacks %q:\n%s", w, user)
+		}
+	}
+	if strings.Count(user, "<distractors>") != 2 {
+		t.Errorf("distractors on a non multiple-choice claim:\n%s", user)
+	}
+}
+
+func TestSurfaceGiveaway(t *testing.T) {
+	for _, c := range []struct {
+		options []string
+		want    bool
+	}{
+		{[]string{"1000 Megabytes", "1024 Gigabytes", "1024 Megabytes", "1000 Gigabytes"}, true},
+		{[]string{"1000 GB", "1024 GB", "512 GB", "2048 GB"}, false},
+		{[]string{"1024 GB", "1000 gigabytes", "512 GB", "2048 GB"}, true},
+		{[]string{"1 segundo", "2 segundos", "10 segundos", "5 segundos"}, false},
+		{[]string{"10 ms", "10 s", "10 ms", "1 ms"}, true},
+		{[]string{"64bits", "32 bits", "16 bits", "8 bits"}, false},
+		{[]string{"50%", "25 %", "75%", "100%"}, false},
+		{[]string{"1024 GB", "Nenhuma das anteriores", "512 GB", "2048 GB"}, true},
+		{[]string{"3 casos base", "2 casos base", "1 caso base", "nenhum caso base"}, false},
+		{[]string{"Um caso base", "Um laço", "Uma pilha", "Um ponteiro"}, false},
+		{[]string{"1 KB = 1024 bytes", "1 KB = 1000 bytes", "1 KB = 512 bytes", "1 KB = 2048 bytes"}, false},
+		{nil, false},
+	} {
+		if got := questions.SurfaceGiveaway(c.options); got != c.want {
+			t.Errorf("SurfaceGiveaway(%q) = %v, want %v", c.options, got, c.want)
+		}
+	}
+}
+
+func TestGiveawayOptionsAreDroppedAndNotSelected(t *testing.T) {
+	mixed := []string{"1000 Megabytes", "1024 Gigabytes", "1024 Megabytes", "1000 Gigabytes"}
+	fake := answering(item(1, "Quanto é 1 TB?", "", mixed, 1))
+	res, err := questions.Generator{LLM: fake}.Generate(t.Context(), []questions.Need{{Claim: recursion, Format: questions.FormatMultipleChoice, Tier: questions.TierApplication}})
+	if err != nil || res.Questions[0] != nil {
+		t.Errorf("a giveaway was kept: %+v %v", res.Questions[0], err)
+	}
+	stored := questions.Stored{Question: questions.Question{ID: "old", Format: questions.FormatMultipleChoice, Tier: questions.TierApplication, Options: mixed, Correct: 1}}
+	want := questions.Want{Format: questions.FormatMultipleChoice, Tier: questions.TierApplication}
+	if q, ok := questions.Select([]questions.Stored{stored}, want); ok {
+		t.Errorf("a stored giveaway was selected: %+v", q)
+	}
+	stored.Options = []string{"1000 GB", "1024 GB", "512 GB", "2048 GB"}
+	if _, ok := questions.Select([]questions.Stored{stored}, want); !ok {
+		t.Error("a Question with matching units was not selected")
+	}
+}
