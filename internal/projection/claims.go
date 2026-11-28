@@ -1,0 +1,198 @@
+package projection
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+
+	"github.com/us0p/alexandria-app/internal/claims"
+	"github.com/us0p/alexandria-app/internal/eventlog"
+	"github.com/us0p/alexandria-app/internal/library"
+)
+
+// Claims projects the claim events into two tables: claims (every Claim,
+// Retired ones included) and claim_extractions (which Note versions went
+// through extraction). It also follows renamed Notes in scan.applied, so a
+// renamed Note keeps its Claims.
+type Claims struct{}
+
+// Name implements cache.Projector.
+func (Claims) Name() string { return "claims" }
+
+// Version implements cache.Projector.
+func (Claims) Version() int { return 1 }
+
+// Migrate implements cache.Projector.
+func (Claims) Migrate(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `
+	CREATE TABLE claims (
+		id              TEXT PRIMARY KEY,
+		note_path       TEXT NOT NULL,
+		note_id         TEXT NOT NULL,
+		note_hash       TEXT NOT NULL,
+		text            TEXT NOT NULL,
+		quote           TEXT NOT NULL,
+		section         TEXT NOT NULL,
+		prompt_version  INTEGER NOT NULL,
+		model           TEXT NOT NULL,
+		extracted_at_ns INTEGER NOT NULL,
+		seq             INTEGER NOT NULL,
+		retired_at_ns   INTEGER,
+		retire_reason   TEXT
+	);
+	CREATE INDEX claims_by_note ON claims (note_path, retired_at_ns);
+	CREATE TABLE claim_extractions (
+		note_path      TEXT NOT NULL,
+		note_hash      TEXT NOT NULL,
+		note_id        TEXT NOT NULL,
+		claims         INTEGER NOT NULL,
+		dropped        INTEGER NOT NULL,
+		prompt_version INTEGER NOT NULL,
+		model          TEXT NOT NULL,
+		input_tokens   INTEGER NOT NULL,
+		output_tokens  INTEGER NOT NULL,
+		total_tokens   INTEGER NOT NULL,
+		at_ns          INTEGER NOT NULL,
+		PRIMARY KEY (note_path, note_hash)
+	);`)
+	return err
+}
+
+// Apply implements cache.Projector.
+func (Claims) Apply(ctx context.Context, tx *sql.Tx, e eventlog.Event) error {
+	if c, ok, err := claims.ExtractedKind.Decode(e); err != nil || ok {
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO claims
+			(id, note_path, note_id, note_hash, text, quote, section, prompt_version, model, extracted_at_ns, seq)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COUNT(*) FROM claims))
+			ON CONFLICT (id) DO NOTHING`,
+			c.ID, c.NotePath, c.NoteID, c.NoteHash, c.Text, c.Quote, c.Section, c.PromptVersion, c.Model, e.At.UnixNano())
+		return err
+	}
+	if r, ok, err := claims.RetiredKind.Decode(e); err != nil || ok {
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE claims SET retired_at_ns = ?, retire_reason = ? WHERE id = ? AND retired_at_ns IS NULL`,
+			e.At.UnixNano(), r.Reason, r.ClaimID)
+		return err
+	}
+	if x, ok, err := claims.NoteExtractedKind.Decode(e); err != nil || ok {
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO claim_extractions
+			(note_path, note_hash, note_id, claims, dropped, prompt_version, model, input_tokens, output_tokens, total_tokens, at_ns)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			x.NotePath, x.NoteHash, x.NoteID, x.Claims, x.Dropped, x.PromptVersion, x.Model,
+			x.Usage.Input, x.Usage.Output, x.Usage.Total, e.At.UnixNano())
+		return err
+	}
+	scan, ok, err := library.ScanAppliedKind.Decode(e)
+	if err != nil || !ok {
+		return err
+	}
+	for _, r := range scan.Renamed {
+		if _, err := tx.ExecContext(ctx, `UPDATE claims SET note_path = ? WHERE note_path = ? AND retired_at_ns IS NULL`, r.To, r.From); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE OR REPLACE claim_extractions SET note_path = ? WHERE note_path = ?`, r.To, r.From); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// NoteClaims returns the active Claims of the Note at path, in the order
+// they were extracted.
+func NoteClaims(ctx context.Context, q Querier, path string) ([]claims.Claim, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, note_path, note_id, note_hash, text, quote, section, prompt_version, model
+		FROM claims WHERE note_path = ? AND retired_at_ns IS NULL ORDER BY seq`, path)
+	if err != nil {
+		return nil, fmt.Errorf("read claims: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []claims.Claim
+	for rows.Next() {
+		var c claims.Claim
+		if err := rows.Scan(&c.ID, &c.NotePath, &c.NoteID, &c.NoteHash, &c.Text, &c.Quote, &c.Section, &c.PromptVersion, &c.Model); err != nil {
+			return nil, fmt.Errorf("read claims: %w", err)
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// ActiveClaims returns every Claim that has not retired.
+func ActiveClaims(ctx context.Context, q Querier) ([]claims.Active, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, note_path, note_hash FROM claims WHERE retired_at_ns IS NULL ORDER BY seq`)
+	if err != nil {
+		return nil, fmt.Errorf("read claims: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []claims.Active
+	for rows.Next() {
+		var a claims.Active
+		if err := rows.Scan(&a.ID, &a.NotePath, &a.NoteHash); err != nil {
+			return nil, fmt.Errorf("read claims: %w", err)
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// PendingExtractions returns the current Note versions that have not gone
+// through extraction, sorted by path. The extraction queue is derived from
+// it, so it resumes after a restart.
+func PendingExtractions(ctx context.Context, q Querier) ([]library.NoteFacts, error) {
+	notes, err := CurrentNotes(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	done, err := extractedVersions(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	var out []library.NoteFacts
+	for _, n := range notes {
+		if !done[[2]string{n.Path, n.Hash}] {
+			out = append(out, n)
+		}
+	}
+	return out, nil
+}
+
+func extractedVersions(ctx context.Context, q Querier) (map[[2]string]bool, error) {
+	rows, err := q.QueryContext(ctx, `SELECT note_path, note_hash FROM claim_extractions`)
+	if err != nil {
+		return nil, fmt.Errorf("read extractions: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[[2]string]bool{}
+	for rows.Next() {
+		var k [2]string
+		if err := rows.Scan(&k[0], &k[1]); err != nil {
+			return nil, fmt.Errorf("read extractions: %w", err)
+		}
+		out[k] = true
+	}
+	return out, rows.Err()
+}
+
+// Extraction returns the extraction record of a Note version.
+func Extraction(ctx context.Context, q Querier, path, hash string) (claims.NoteExtracted, bool, error) {
+	var x claims.NoteExtracted
+	err := q.QueryRowContext(ctx, `SELECT note_path, note_hash, note_id, claims, dropped, prompt_version, model, input_tokens, output_tokens, total_tokens
+		FROM claim_extractions WHERE note_path = ? AND note_hash = ?`, path, hash).
+		Scan(&x.NotePath, &x.NoteHash, &x.NoteID, &x.Claims, &x.Dropped, &x.PromptVersion, &x.Model, &x.Usage.Input, &x.Usage.Output, &x.Usage.Total)
+	if errors.Is(err, sql.ErrNoRows) {
+		return x, false, nil
+	}
+	if err != nil {
+		return x, false, fmt.Errorf("read extraction: %w", err)
+	}
+	return x, true, nil
+}

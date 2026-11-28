@@ -1,0 +1,472 @@
+package workspace
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/us0p/alexandria-app/internal/claims"
+	"github.com/us0p/alexandria-app/internal/library"
+	"github.com/us0p/alexandria-app/internal/llm"
+	"github.com/us0p/alexandria-app/internal/projection"
+)
+
+// ExtractionConfig sets up Claim extraction in the background.
+type ExtractionConfig struct {
+	// NewExtractor builds an Extractor from the current settings for each
+	// Note, so a change of provider or key applies at once. Nil disables
+	// extraction.
+	NewExtractor func(ctx context.Context) (claims.Extractor, error)
+	// Only, when set, limits extraction to these Note paths: a development
+	// aid to keep a test run cheap.
+	Only []string
+	// Recheck is how long a queue paused by the Budget, a rate limit or the
+	// network waits before trying again. Defaults to a minute.
+	Recheck time.Duration
+	// Log reports failures; nil discards them.
+	Log *slog.Logger
+}
+
+// Status is where a Note version is in extraction.
+type Status string
+
+// The extraction statuses.
+const (
+	StatusPending Status = "pending"
+	StatusRunning Status = "running"
+	StatusDone    Status = "done"
+	StatusFailed  Status = "failed"
+)
+
+// NoteExtraction is the extraction state of one Note version.
+type NoteExtraction struct {
+	Status Status
+	// Err says why it failed (StatusFailed) or why the queue is paused
+	// (StatusPending).
+	Err error
+	// Claims, Dropped and Usage describe a finished extraction.
+	Claims  int
+	Dropped int
+	Usage   llm.Usage
+	// Excluded is true when the Note is outside the development filter.
+	Excluded bool
+}
+
+// Progress summarizes extraction over the Library.
+type Progress struct {
+	Enabled bool
+	Total   int
+	Done    int
+	Failed  int
+	// Running is the path being extracted, or "".
+	Running string
+	// Paused is why the queue is not working, or nil.
+	Paused error
+	// Filtered is true when a development filter limits extraction.
+	Filtered bool
+}
+
+// Remaining is how many Note versions still wait for extraction.
+func (p Progress) Remaining() int { return max(p.Total-p.Done-p.Failed, 0) }
+
+type versionKey struct{ path, hash string }
+
+// queue extracts Claims one Note at a time. Its work list is derived from
+// the cache (Note versions with no extraction record), so it resumes after a
+// restart; only the failures and the pause are in memory.
+type queue struct {
+	w    *Workspace
+	cfg  ExtractionConfig
+	only map[string]bool
+	log  *slog.Logger
+
+	mu      sync.Mutex
+	running string
+	failed  map[versionKey]error
+	paused  error
+	// auto is true when the pause lifts by itself after Recheck (Budget,
+	// rate limit, network); otherwise it waits for Wake (settings saved,
+	// "Tentar de novo").
+	auto bool
+
+	wake   chan struct{}
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+func newQueue(w *Workspace, cfg ExtractionConfig) *queue {
+	if cfg.Recheck <= 0 {
+		cfg.Recheck = time.Minute
+	}
+	log := cfg.Log
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	q := &queue{w: w, cfg: cfg, log: log, failed: map[versionKey]error{}, wake: make(chan struct{}, 1)}
+	if len(cfg.Only) > 0 {
+		q.only = map[string]bool{}
+		for _, p := range cfg.Only {
+			q.only[p] = true
+		}
+	}
+	return q
+}
+
+func (q *queue) start() {
+	ctx, cancel := context.WithCancel(context.Background())
+	q.cancel, q.done = cancel, make(chan struct{})
+	go q.run(ctx)
+}
+
+func (q *queue) stop() {
+	if q.cancel == nil {
+		return
+	}
+	q.cancel()
+	<-q.done
+}
+
+// Wake makes the queue look for work now, lifting any pause.
+func (q *queue) Wake() {
+	q.mu.Lock()
+	q.paused = nil
+	q.mu.Unlock()
+	select {
+	case q.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (q *queue) run(ctx context.Context) {
+	defer close(q.done)
+	for {
+		worked := q.step(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		if worked {
+			continue
+		}
+		q.mu.Lock()
+		wait := q.paused == nil || q.auto
+		q.mu.Unlock()
+		if !q.sleep(ctx, wait) {
+			return
+		}
+	}
+}
+
+// sleep waits for Wake or, when timed, for Recheck. It returns false when
+// ctx is done.
+func (q *queue) sleep(ctx context.Context, timed bool) bool {
+	var tick <-chan time.Time
+	if timed {
+		t := time.NewTimer(q.cfg.Recheck)
+		defer t.Stop()
+		tick = t.C
+	}
+	select {
+	case <-ctx.Done():
+		return false
+	case <-q.wake:
+	case <-tick:
+		q.mu.Lock()
+		if q.auto {
+			q.paused = nil
+		}
+		q.mu.Unlock()
+	}
+	return true
+}
+
+// next returns the next Note version to extract, or false when none is
+// ready.
+func (q *queue) next(ctx context.Context) (library.Note, bool, error) {
+	pending, err := projection.PendingExtractions(ctx, q.w.cache.DB())
+	if err != nil {
+		return library.Note{}, false, err
+	}
+	snap, _ := q.w.Applied()
+	byPath := make(map[string]library.Note, len(snap.Notes))
+	for _, n := range snap.Notes {
+		byPath[n.Path] = n
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for _, f := range pending {
+		if q.only != nil && !q.only[f.Path] {
+			continue
+		}
+		if _, failed := q.failed[versionKey{f.Path, f.Hash}]; failed {
+			continue
+		}
+		n, ok := byPath[f.Path]
+		// A Note known only by its identity facts waits until its body is
+		// read from the folder by the next Scan.
+		if !ok || n.Hash != f.Hash || n.Size < 0 {
+			continue
+		}
+		return n, true, nil
+	}
+	return library.Note{}, false, nil
+}
+
+// step extracts one Note version. It reports whether it did any work.
+func (q *queue) step(ctx context.Context) bool {
+	q.mu.Lock()
+	paused := q.paused != nil
+	q.mu.Unlock()
+	if paused {
+		return false
+	}
+	n, ok, err := q.next(ctx)
+	if err != nil {
+		q.log.Error("find notes to extract", "err", err)
+		return false
+	}
+	if !ok {
+		return false
+	}
+	x, err := q.cfg.NewExtractor(ctx)
+	if err != nil {
+		q.pause(err)
+		return false
+	}
+	q.mu.Lock()
+	q.running = n.Path
+	q.mu.Unlock()
+	res, err := x.Extract(ctx, n)
+	if err == nil {
+		err = q.w.recordExtraction(ctx, n, res)
+	}
+	q.mu.Lock()
+	q.running = ""
+	q.mu.Unlock()
+	switch {
+	case err == nil:
+		return true
+	case ctx.Err() != nil:
+		return false
+	case pausesQueue(err):
+		q.pause(err)
+		return false
+	default:
+		q.log.Warn("extract claims", "note", n.Path, "err", err)
+		q.mu.Lock()
+		q.failed[versionKey{n.Path, n.Hash}] = err
+		q.mu.Unlock()
+		return true
+	}
+}
+
+// pausesQueue reports whether err stops every Note, not just this one: a
+// missing or bad key, the Budget, the quota, the network, a wrong model.
+func pausesQueue(err error) bool {
+	switch llm.KindOf(err) {
+	case llm.KindNotConfigured, llm.KindAuth, llm.KindBudget, llm.KindQuota, llm.KindNetwork, llm.KindBadRequest:
+		return true
+	}
+	return false
+}
+
+// autoResumes reports whether a pause for err lifts by itself.
+func autoResumes(err error) bool {
+	switch llm.KindOf(err) {
+	case llm.KindBudget, llm.KindQuota, llm.KindNetwork:
+		return true
+	}
+	return false
+}
+
+func (q *queue) pause(err error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.paused, q.auto = err, autoResumes(err)
+}
+
+// retry forgets the failure of the Note at path and wakes the queue.
+func (q *queue) retry(path string) {
+	q.mu.Lock()
+	for k := range q.failed {
+		if k.path == path {
+			delete(q.failed, k)
+		}
+	}
+	q.mu.Unlock()
+	q.Wake()
+}
+
+// state is the in-memory part of a Note version's extraction state.
+func (q *queue) state(path, hash string) NoteExtraction {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	switch {
+	case q.running == path:
+		return NoteExtraction{Status: StatusRunning}
+	case q.failed[versionKey{path, hash}] != nil:
+		return NoteExtraction{Status: StatusFailed, Err: q.failed[versionKey{path, hash}]}
+	}
+	return NoteExtraction{Status: StatusPending, Err: q.paused, Excluded: q.only != nil && !q.only[path]}
+}
+
+// recordExtraction appends the Claims of one Note version and its
+// extraction record, then projects them.
+func (w *Workspace) recordExtraction(ctx context.Context, n library.Note, res claims.Result) error {
+	w.writeMu.Lock()
+	defer w.writeMu.Unlock()
+	for _, c := range res.Claims {
+		d, err := claims.ExtractedKind.Draft(c)
+		if err != nil {
+			return err
+		}
+		if _, err := w.log.Append(d); err != nil {
+			return fmt.Errorf("record claim: %w", err)
+		}
+	}
+	d, err := claims.NoteExtractedKind.Draft(res.Event(n))
+	if err != nil {
+		return err
+	}
+	if _, err := w.log.Append(d); err != nil {
+		return fmt.Errorf("record extraction: %w", err)
+	}
+	if _, err := w.cache.CatchUp(ctx); err != nil {
+		return fmt.Errorf("project claims: %w", err)
+	}
+	return nil
+}
+
+// retireClaims applies the temporary rule (until Revalidation in M7) to the
+// current Notes. The caller holds writeMu.
+func (w *Workspace) retireClaims(ctx context.Context) error {
+	db := w.cache.DB()
+	current, err := projection.CurrentNotes(ctx, db)
+	if err != nil {
+		return err
+	}
+	active, err := projection.ActiveClaims(ctx, db)
+	if err != nil {
+		return err
+	}
+	retire := claims.Retirements(current, active)
+	if len(retire) == 0 {
+		return nil
+	}
+	for _, r := range retire {
+		d, err := claims.RetiredKind.Draft(r)
+		if err != nil {
+			return err
+		}
+		if _, err := w.log.Append(d); err != nil {
+			return fmt.Errorf("retire claim: %w", err)
+		}
+	}
+	if _, err := w.cache.CatchUp(ctx); err != nil {
+		return fmt.Errorf("project retired claims: %w", err)
+	}
+	return nil
+}
+
+// NoteClaims returns the active Claims of the Note at path.
+func (w *Workspace) NoteClaims(ctx context.Context, path string) ([]claims.Claim, error) {
+	return projection.NoteClaims(ctx, w.cache.DB(), path)
+}
+
+// Extraction returns the extraction state of the current version of the
+// Note at path.
+func (w *Workspace) Extraction(ctx context.Context, path string) (NoteExtraction, error) {
+	hash, ok := w.currentHash(path)
+	if !ok {
+		return NoteExtraction{}, fmt.Errorf("%s: %w", path, ErrUnknownNote)
+	}
+	x, done, err := projection.Extraction(ctx, w.cache.DB(), path, hash)
+	if err != nil {
+		return NoteExtraction{}, err
+	}
+	if done {
+		return NoteExtraction{Status: StatusDone, Claims: x.Claims, Dropped: x.Dropped, Usage: x.Usage}, nil
+	}
+	if w.queue == nil {
+		return NoteExtraction{Status: StatusPending, Err: errExtractionOff}, nil
+	}
+	return w.queue.state(path, hash), nil
+}
+
+// ErrUnknownNote is returned for a path that is not a Note of the Library.
+var ErrUnknownNote = errors.New("workspace: no such note")
+
+// errExtractionOff explains a pending state when no queue runs.
+var errExtractionOff = &llm.Error{Kind: llm.KindNotConfigured, Message: "a extração de Claims está desligada"}
+
+func (w *Workspace) currentHash(path string) (string, bool) {
+	snap, _ := w.Applied()
+	i, found := slices.BinarySearchFunc(snap.Notes, path, func(n library.Note, p string) int {
+		switch {
+		case n.Path < p:
+			return -1
+		case n.Path > p:
+			return 1
+		}
+		return 0
+	})
+	if !found {
+		return "", false
+	}
+	return snap.Notes[i].Hash, true
+}
+
+// ExtractionProgress summarizes extraction over the current Notes.
+func (w *Workspace) ExtractionProgress(ctx context.Context) (Progress, error) {
+	db := w.cache.DB()
+	current, err := projection.CurrentNotes(ctx, db)
+	if err != nil {
+		return Progress{}, err
+	}
+	pending, err := projection.PendingExtractions(ctx, db)
+	if err != nil {
+		return Progress{}, err
+	}
+	p := Progress{Enabled: w.queue != nil, Total: len(current), Done: len(current) - len(pending)}
+	if w.queue == nil {
+		return p, nil
+	}
+	q := w.queue
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.only != nil {
+		p.Filtered = true
+		p.Total = p.Done
+		for _, f := range pending {
+			if q.only[f.Path] {
+				p.Total++
+			}
+		}
+	}
+	for _, f := range pending {
+		if q.failed[versionKey{f.Path, f.Hash}] != nil {
+			p.Failed++
+		}
+	}
+	p.Running, p.Paused = q.running, q.paused
+	return p, nil
+}
+
+// RetryExtraction retries the Note at path after a failure, and resumes a
+// paused queue.
+func (w *Workspace) RetryExtraction(path string) {
+	if w.queue != nil {
+		w.queue.retry(path)
+	}
+}
+
+// WakeExtraction resumes a paused queue, for example after the settings
+// changed.
+func (w *Workspace) WakeExtraction() {
+	if w.queue != nil {
+		w.queue.Wake()
+	}
+}

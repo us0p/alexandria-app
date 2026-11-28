@@ -40,6 +40,9 @@ type Config struct {
 	Clock eventlog.Clock
 	// Entropy feeds ids; nil uses crypto/rand.
 	Entropy io.Reader
+	// Extraction runs Claim extraction in the background; its zero value
+	// leaves it off.
+	Extraction ExtractionConfig
 }
 
 // Workspace is an open Library.
@@ -48,6 +51,10 @@ type Workspace struct {
 	log      *eventlog.Log
 	cache    *cache.Cache
 	snapPath string
+	queue    *queue // nil when extraction is off
+
+	// writeMu serializes appending events and projecting them.
+	writeMu sync.Mutex
 
 	mu       sync.Mutex
 	applied  library.Snapshot
@@ -82,19 +89,35 @@ func Open(ctx context.Context, root string, cfg Config) (*Workspace, error) {
 		_ = w.Close()
 		return nil, err
 	}
+	// Another device may have applied Scans this one has not retired
+	// Claims for.
+	w.writeMu.Lock()
+	err = w.retireClaims(ctx)
+	w.writeMu.Unlock()
+	if err != nil {
+		_ = w.Close()
+		return nil, err
+	}
+	if cfg.Extraction.NewExtractor != nil {
+		w.queue = newQueue(w, cfg.Extraction)
+		w.queue.start()
+	}
 	return w, nil
 }
 
 // Projectors are the cache tables of a workspace.
 func Projectors() []cache.Projector {
-	return []cache.Projector{projection.Notes{}}
+	return []cache.Projector{projection.Notes{}, projection.Claims{}}
 }
 
 // Root returns the Library folder.
 func (w *Workspace) Root() string { return w.root }
 
-// Close releases the Library lock and closes the cache.
+// Close stops extraction, releases the Library lock and closes the cache.
 func (w *Workspace) Close() error {
+	if w.queue != nil {
+		w.queue.stop()
+	}
 	return errors.Join(w.cache.Close(), w.log.Close())
 }
 
@@ -181,16 +204,21 @@ func (w *Workspace) Observe(res library.ScanResult) (library.Snapshot, error) {
 	}
 	w.applied = snap
 	w.mu.Unlock()
-	return snap, w.writeSnapshotFile(snap)
+	err := w.writeSnapshotFile(snap)
+	w.WakeExtraction()
+	return snap, err
 }
 
 // ApplyScan records the Scan as a scan.applied event, projects it and makes
-// its snapshot the applied one.
+// its snapshot the applied one. It then retires the Claims of changed and
+// removed Notes and wakes extraction for the new versions.
 func (w *Workspace) ApplyScan(ctx context.Context, res library.ScanResult) error {
 	draft, err := library.ScanAppliedKind.Draft(library.NewScanApplied(res))
 	if err != nil {
 		return err
 	}
+	w.writeMu.Lock()
+	defer w.writeMu.Unlock()
 	if _, err := w.log.Append(draft); err != nil {
 		return fmt.Errorf("record scan: %w", err)
 	}
@@ -200,7 +228,14 @@ func (w *Workspace) ApplyScan(ctx context.Context, res library.ScanResult) error
 	w.mu.Lock()
 	w.applied, w.hasState = res.Snapshot, true
 	w.mu.Unlock()
-	return w.writeSnapshotFile(res.Snapshot)
+	if err := w.writeSnapshotFile(res.Snapshot); err != nil {
+		return err
+	}
+	if err := w.retireClaims(ctx); err != nil {
+		return err
+	}
+	w.WakeExtraction()
+	return nil
 }
 
 // IsInUse reports whether err means the Library is open elsewhere.
