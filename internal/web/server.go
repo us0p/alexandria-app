@@ -4,6 +4,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"embed"
 	"html/template"
 	"io/fs"
@@ -128,6 +129,7 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 	s.mux.HandleFunc("POST /settings/test", s.handleTestSettings)
 	s.mux.HandleFunc("POST /settings/models", s.handleModels)
 	s.registerReview()
+	s.registerNoteEdits()
 	return s, nil
 }
 
@@ -137,11 +139,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // appView is everything the "app" template needs. Exactly one of Today,
-// Browse and Settings is set.
+// Browse, Settings, Review and Edits is set.
 type appView struct {
 	Theme    Theme
 	Open     bool   // a Library is open: the top bar shows navigation
-	Screen   string // "today", "notes", "gaps", "warnings" or "settings"
+	Screen   string // "today", "notes", "gaps", "warnings", "settings", "review" or "edits"
 	Today    *todayView
 	Browse   *browseView
 	Settings *settingsView
@@ -149,6 +151,12 @@ type appView struct {
 	// (Focus hides the top bar).
 	Review *reviewView
 	Focus  bool
+	// Edits is a Note Edits screen: the Change Review, Edit Conflicts or
+	// Note History.
+	Edits *editsView
+	// Badge counts the pending Change Review items and Edit Conflicts; it
+	// is left out in focus mode.
+	Badge  *editBadge
 	status int
 }
 
@@ -164,7 +172,7 @@ func (s *Server) page(build pageFunc) http.HandlerFunc {
 }
 
 func (s *Server) show(w http.ResponseWriter, r *http.Request, v appView) {
-	v.Theme = s.currentTheme()
+	s.chrome(r.Context(), &v)
 	if isHTMX(r) {
 		// htmx swaps only 2xx responses; the view itself explains the error.
 		s.render(w, http.StatusOK, "app", v)
@@ -175,6 +183,15 @@ func (s *Server) show(w http.ResponseWriter, r *http.Request, v appView) {
 		status = http.StatusOK
 	}
 	s.render(w, status, "layout", v)
+}
+
+// chrome fills what every screen shares: the theme and, outside focus mode,
+// the top bar's Change Review badge.
+func (s *Server) chrome(ctx context.Context, v *appView) {
+	v.Theme = s.currentTheme()
+	if !v.Focus {
+		v.Badge = s.editBadge(ctx)
+	}
 }
 
 func isHTMX(r *http.Request) bool { return r.Header.Get("HX-Request") == "true" }
@@ -191,6 +208,12 @@ func (s *Server) pageFor(u *url.URL) appView {
 		return s.warningsPage(u.Query())
 	case "/settings":
 		return s.settingsPage(u.Query())
+	case "/edits":
+		return s.changeReviewPage(u.Query())
+	case "/edits/conflicts":
+		return s.conflictsPage(u.Query())
+	case "/history":
+		return s.historyPage(u.Query())
 	default:
 		return s.todayPage(u.Query())
 	}
@@ -212,7 +235,7 @@ func (s *Server) handleToggleTheme(w http.ResponseWriter, r *http.Request) {
 		u = cur
 	}
 	v := s.pageFor(u)
-	v.Theme = s.currentTheme()
+	s.chrome(r.Context(), &v)
 	s.render(w, http.StatusOK, "app", v)
 }
 

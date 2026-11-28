@@ -83,3 +83,10 @@ func (b *settingsBackend) newClaimsPerDay() int {
 	}
 	return st.NewClaimsPerDay
 }
+
+// correctionLLM builds the LLM for content corrections from the current
+// settings, behind the same retrying, budgeted Client as extraction.
+func (b *settingsBackend) correctionLLM(ctx context.Context) (llm.Provider, error) {
+	c, _, err := b.client(ctx)
+	return c, err
+}

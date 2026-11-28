@@ -27,6 +27,10 @@ type claimsView struct {
 	Excluded     bool
 	Poll         bool
 	Retry        bool
+	// CanFlag offers "A nota está errada aqui" on each Claim; Flag is the
+	// outcome of the last flag.
+	CanFlag bool
+	Flag    *notice
 }
 
 var statusLabels = map[workspace.Status]string{
@@ -75,6 +79,7 @@ func (s *Server) claimsFor(ctx context.Context, path string) (*claimsView, int) 
 			return v, http.StatusInternalServerError
 		}
 		v.Claims = cs
+		v.CanFlag = s.editor() != nil
 	case workspace.StatusFailed:
 		v.Problem, v.ProblemLevel, v.Retry = describeLLMError(x.Err), "error", true
 	case workspace.StatusRunning:

@@ -264,9 +264,11 @@ func (w *Workspace) Block(ctx context.Context, id string) (ReviewBlock, error) {
 		if rb.Questions[i], _, err = projection.QuestionByID(ctx, db, it.QuestionID); err != nil {
 			return rb, err
 		}
-		if rb.Claims[i], _, err = projection.ClaimByID(ctx, db, it.ClaimID); err != nil {
+		row, _, err := projection.ClaimByID(ctx, db, it.ClaimID)
+		if err != nil {
 			return rb, err
 		}
+		rb.Claims[i] = row.Claim
 	}
 	return rb, nil
 }
@@ -420,9 +422,11 @@ func (w *Workspace) Correction(ctx context.Context, answerID string) (Correction
 	if out.Question, _, err = projection.QuestionByID(ctx, db, a.QuestionID); err != nil {
 		return out, err
 	}
-	if out.Claim, _, err = projection.ClaimByID(ctx, db, a.ClaimID); err != nil {
+	row, _, err := projection.ClaimByID(ctx, db, a.ClaimID)
+	if err != nil {
 		return out, err
 	}
+	out.Claim = row.Claim
 	b, _, err := projection.BlockByID(ctx, db, a.BlockID)
 	out.Block = b
 	return out, err
@@ -519,13 +523,14 @@ func (w *Workspace) questionsFor(ctx context.Context, reqs []QuestionRequest) ([
 		derived []questions.Question
 	)
 	for i, r := range reqs {
-		c, ok, err := projection.ClaimByID(ctx, db, r.ClaimID)
+		row, ok, err := projection.ClaimByID(ctx, db, r.ClaimID)
 		if err != nil {
 			return nil, err
 		}
 		if !ok {
 			continue
 		}
+		c := row.Claim
 		card, err := projection.CardOf(ctx, db, r.ClaimID)
 		if err != nil {
 			return nil, err

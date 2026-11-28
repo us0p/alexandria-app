@@ -13,9 +13,11 @@ import (
 	"github.com/us0p/alexandria-app/internal/claims"
 	"github.com/us0p/alexandria-app/internal/eventlog"
 	"github.com/us0p/alexandria-app/internal/library"
+	"github.com/us0p/alexandria-app/internal/noteedit"
 	"github.com/us0p/alexandria-app/internal/projection"
 	"github.com/us0p/alexandria-app/internal/questions"
 	"github.com/us0p/alexandria-app/internal/review"
+	"github.com/us0p/alexandria-app/internal/workspace"
 )
 
 // stepClock is a clock the test moves; each reading advances a second so
@@ -32,9 +34,10 @@ type reviewHarness struct {
 	cache *cache.Cache
 }
 
-func reviewProjectors() []cache.Projector {
-	return []cache.Projector{projection.Notes{}, projection.Claims{}, projection.Review{}}
-}
+// allProjectors are the cache tables of a real workspace, so every
+// incremental == full rebuild check covers each projector, and their
+// interplay, exactly as the app runs them.
+func allProjectors() []cache.Projector { return workspace.Projectors() }
 
 func newReviewHarness(t *testing.T) *reviewHarness {
 	t.Helper()
@@ -51,7 +54,7 @@ func newReviewHarness(t *testing.T) *reviewHarness {
 
 func (h *reviewHarness) openCache() *cache.Cache {
 	h.t.Helper()
-	c, _, err := cache.Open(h.t.Context(), cache.Config{BaseDir: h.t.TempDir(), Library: h.lib, LibraryID: h.log.LibraryID(), Source: h.log, Projectors: reviewProjectors()})
+	c, _, err := cache.Open(h.t.Context(), cache.Config{BaseDir: h.t.TempDir(), Library: h.lib, LibraryID: h.log.LibraryID(), Source: h.log, Projectors: allProjectors()})
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -77,11 +80,12 @@ func put[T any](h *reviewHarness, k eventlog.Kind[T], payload T) string {
 
 func (h *reviewHarness) db() *sql.DB { return h.cache.DB() }
 
-// dump renders every review table, so two caches can be compared.
+// dump renders every review and Note Edit table, so two caches can be
+// compared.
 func dump(t *testing.T, db *sql.DB) string {
 	t.Helper()
 	var sb strings.Builder
-	for _, table := range []string{"questions", "question_feedback", "review_blocks", "review_block_items", "review_answers", "review_cards", "review_rechecks", "review_note_age"} {
+	for _, table := range []string{"questions", "question_feedback", "review_blocks", "review_block_items", "review_answers", "review_cards", "review_rechecks", "review_note_age", "note_edits", "note_history"} {
 		fmt.Fprintf(&sb, "## %s\n", table)
 		dumpTable(t, db, table, &sb)
 	}
@@ -154,8 +158,14 @@ func TestReviewProjectionIncrementalEqualsRebuild(t *testing.T) {
 	h.checkRebuild("a completed block")
 	put(h, review.DisputedKind, review.Disputed{AnswerID: a1})
 	h.checkRebuild("a Dispute")
+	fix := proposal(noteedit.KindCorrection, "b.md", "wrong\n", "right\n")
+	fix.ClaimID, fix.Comment = "b1", "a nota está errada"
+	put(h, noteedit.ProposedKind, fix)
+	h.checkRebuild("a correction proposed from the Dispute")
 	put(h, questions.FeedbackKind, questions.Feedback{QuestionID: "q-b2", AnswerID: a2, BlockID: block, Correctness: 1, Clarity: 4})
 	h.checkRebuild("low Correctness")
+	put(h, noteedit.AppliedKind, noteedit.ApplyEdits([]byte("wrong\n"), []noteedit.Edit{fix}).Applied[0])
+	h.checkRebuild("an approved correction")
 	put(h, review.RecheckFlaggedKind, review.RecheckFlagged{ClaimID: "b1", QuestionID: "q-b1", Source: "challenge"})
 	next := put(h, review.BlockStartedKind, review.BlockStarted{Day: "2026-11-02", Items: []review.BlockItem{{ClaimID: "b1", QuestionID: "q-b1", Kind: review.KindRecheck, Recheck: true}}})
 	put(h, review.AnsweredKind, review.Answered{BlockID: next, Position: 0, ClaimID: "b1", QuestionID: "q-b1", Kind: review.KindRecheck, Verdict: review.Wrong})

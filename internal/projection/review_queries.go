@@ -10,7 +10,6 @@ import (
 
 	fsrs "github.com/open-spaced-repetition/go-fsrs/v4"
 
-	"github.com/us0p/alexandria-app/internal/claims"
 	"github.com/us0p/alexandria-app/internal/llm"
 	"github.com/us0p/alexandria-app/internal/questions"
 	"github.com/us0p/alexandria-app/internal/review"
@@ -85,21 +84,6 @@ func LastQuestion(ctx context.Context, q Querier, claimID string) (string, error
 		return "", fmt.Errorf("read last question: %w", err)
 	}
 	return id, nil
-}
-
-// ClaimByID returns a Claim, active or not.
-func ClaimByID(ctx context.Context, q Querier, id string) (claims.Claim, bool, error) {
-	var c claims.Claim
-	err := q.QueryRowContext(ctx, `SELECT id, note_path, note_id, note_hash, text, quote, start_line, end_line, section, prompt_version, model
-		FROM claims WHERE id = ?`, id).
-		Scan(&c.ID, &c.NotePath, &c.NoteID, &c.NoteHash, &c.Text, &c.Quote, &c.StartLine, &c.EndLine, &c.Section, &c.PromptVersion, &c.Model)
-	if errors.Is(err, sql.ErrNoRows) {
-		return c, false, nil
-	}
-	if err != nil {
-		return c, false, fmt.Errorf("read claim: %w", err)
-	}
-	return c, true, nil
 }
 
 const cardColumns = `k.claim_id, k.due_ns, k.stability, k.difficulty, k.state, k.reps, k.lapses, k.scheduled_days, k.last_review_ns`

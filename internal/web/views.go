@@ -21,6 +21,8 @@ var templateFuncs = template.FuncMap{
 	"tierLabel":       tierLabel,
 	"scores":          func() []int { return []int{1, 2, 3, 4, 5} },
 	"criteria":        func() []criterion { return feedbackCriteria },
+	"historyHref":     historyHref,
+	"conflictHref":    conflictHref,
 }
 
 // percent is done as a whole percentage of total, 0 when total is 0.

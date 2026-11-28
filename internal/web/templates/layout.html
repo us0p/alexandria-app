@@ -20,8 +20,11 @@
     <nav class="c-topbar__nav" aria-label="Principal">
       <a class="c-topbar__link{{if eq .Screen "today"}} is-active{{end}}" href="/"{{if eq .Screen "today"}} aria-current="page"{{end}}>Hoje</a>
       {{- if .Open}}
-      {{- $browsing := and (ne .Screen "today") (ne .Screen "settings")}}
+      {{- $browsing := and (ne .Screen "today") (ne .Screen "settings") (ne .Screen "edits")}}
       <a class="c-topbar__link{{if $browsing}} is-active{{end}}" href="/notes"{{if $browsing}} aria-current="page"{{end}}>Notas</a>
+      {{- with .Badge}}
+      <a class="c-topbar__link{{if eq $.Screen "edits"}} is-active{{end}}" href="/edits"{{if eq $.Screen "edits"}} aria-current="page"{{end}}>Revisão {{template "editBadge" .}}</a>
+      {{- end}}
       {{- end}}
       <a class="c-topbar__link{{if eq .Screen "settings"}} is-active{{end}}" href="/settings"{{if eq .Screen "settings"}} aria-current="page"{{end}}>Configurações</a>
     </nav>
@@ -31,6 +34,7 @@
   {{if .Today}}{{template "today" .Today}}{{end}}
   {{if .Browse}}{{template "browser" .Browse}}{{end}}
   {{if .Settings}}{{template "settings" .Settings}}{{end}}
+  {{if .Edits}}{{template "edits" .Edits}}{{end}}
   {{end}}
 </div>{{end}}
 
