@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -15,6 +16,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/us0p/alexandria-app/internal/launch"
+	"github.com/us0p/alexandria-app/internal/version"
 	"github.com/us0p/alexandria-app/internal/web"
 )
 
@@ -32,6 +34,12 @@ func main() {
 func run(log *slog.Logger) error {
 	cfg, err := launch.ParseFlags(os.Args[1:], os.Stderr)
 	if err != nil {
+		return err
+	}
+
+	if cfg.Version {
+		// Before any window or GTK call, so it works headless too.
+		_, err := fmt.Println(version.String())
 		return err
 	}
 

@@ -34,6 +34,7 @@ func TestParseFlags(t *testing.T) {
 		{name: "both", args: []string{"--serve", ":0", "--library", "/n"}, want: Config{Library: "/n", Serve: ":0"}},
 		{name: "machine dirs", args: []string{"--config-dir", "/c", "--cache-dir", "/k"}, want: Config{ConfigDir: "/c", CacheDir: "/k"}},
 		{name: "dev level size", args: []string{"--dev-level-questions", "4"}, want: Config{DevLevelQuestions: 4}},
+		{name: "version", args: []string{"--version"}, want: Config{Version: true}},
 		{name: "unknown flag", args: []string{"--nope"}, wantErr: true},
 		{name: "stray argument", args: []string{"/notes"}, wantErr: true},
 	}
