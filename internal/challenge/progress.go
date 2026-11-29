@@ -69,6 +69,9 @@ type Reward struct {
 	NewRecord bool `json:"newRecord,omitempty"`
 	// Unlocked is the level this run unlocked, or 0.
 	Unlocked Level `json:"unlocked,omitempty"`
+	// PartialXPWithheld is a timed-out run whose partial XP the policy did
+	// not pay, because the level had already been completed.
+	PartialXPWithheld bool `json:"partialXPWithheld,omitempty"`
 }
 
 // PartialXPPolicy decides which timed-out runs earn their partial XP.
@@ -83,9 +86,9 @@ const (
 	PartialXPUntilCompleted
 )
 
-// PartialXP is the policy Apply uses. It follows the product owner's rule;
-// docs/challenge-rules.md recommends PartialXPUntilCompleted.
-const PartialXP = PartialXPEveryRun
+// PartialXP is the policy Apply uses: the product owner's rule, partial XP
+// only until the level has been completed once (docs/challenge-rules.md).
+const PartialXP = PartialXPUntilCompleted
 
 // Apply applies a finished run's Outcome to the Progress under the
 // PartialXP policy, returning the new Progress and what the run earned.
@@ -115,6 +118,8 @@ func (p Progress) ApplyWith(o Outcome, policy PartialXPPolicy) (Progress, Reward
 		var r Reward
 		if policy == PartialXPEveryRun || lp.Completions == 0 {
 			r.XP = o.RunXP
+		} else {
+			r.PartialXPWithheld = o.RunXP > 0
 		}
 		return p, r, nil
 	}

@@ -202,6 +202,28 @@ func TestLeavingAChallengeEndsItAsATimeout(t *testing.T) {
 	mustContain(t, post(t, srv, "/challenges/runs/"+open.ID+"/leave", nil).Body.String(), "rendeu 3 XP.")
 }
 
+func TestLeavingACompletedLevelEarnsNoPartialXP(t *testing.T) {
+	srv, ws := seenServer(t, 10)
+	post(t, srv, "/challenges/start", url.Values{"topic": {"recursao"}, "level": {"1"}})
+	first, _, _ := ws.OpenChallenge(t.Context())
+	for pos, q := range first.Questions {
+		post(t, srv, "/challenges/runs/"+first.ID+"/answer", answerForm(q, pos, true))
+	}
+
+	post(t, srv, "/challenges/start", url.Values{"topic": {"recursao"}, "level": {"1"}})
+	open, ok, _ := ws.OpenChallenge(t.Context())
+	if !ok || open.ID == first.ID {
+		t.Fatalf("no second run: %+v", open)
+	}
+	post(t, srv, "/challenges/runs/"+open.ID+"/answer", answerForm(open.Questions[0], 0, true))
+	rec := post(t, srv, "/challenges/runs/"+open.ID+"/leave", nil)
+	mustContain(t, rec.Body.String(), "Desafio abandonado: conta como tempo esgotado e não rendeu XP, porque o nível já foi concluído.")
+	mustNotContain(t, rec.Body.String(), "rendeu 3 XP")
+	body := do(t, srv, http.MethodGet, "/challenges/runs/"+open.ID).Body.String()
+	mustContain(t, body, "Desafio abandonado", "+0 XP", xpReasonLevelCompleted)
+	mustNotContain(t, body, "XP parcial")
+}
+
 func TestOutcomeScreens(t *testing.T) {
 	srv := newTestServer(t)
 	run := func(level challenge.Level, correct bool, completed bool) workspace.ChallengeRun {
@@ -249,6 +271,12 @@ func TestOutcomeScreens(t *testing.T) {
 	body = render(run(challenge.Level1, true, false))
 	mustContain(t, body, "Tempo esgotado", "O tempo acabou antes da última pergunta.", "XP parcial")
 	mustNotContain(t, body, "c-celebration")
+
+	withheld := run(challenge.Level1, true, false)
+	withheld.Reward = &challenge.Reward{PartialXPWithheld: true}
+	body = render(withheld)
+	mustContain(t, body, "Tempo esgotado", "+0 XP", xpReasonLevelCompleted)
+	mustNotContain(t, body, "XP parcial")
 
 	// A first completion of level 1 offers level 2 only when it can be
 	// played now, and otherwise says why.

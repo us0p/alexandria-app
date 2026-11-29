@@ -275,6 +275,10 @@ func challengeScreen(r workspace.ChallengeRun) *challengeView {
 	return v
 }
 
+// xpReasonLevelCompleted explains a timeout that earned nothing under
+// challenge.PartialXPUntilCompleted.
+const xpReasonLevelCompleted = "sem XP: o nível já foi concluído, e só um novo recorde rende XP"
+
 func outcomeOf(r workspace.ChallengeRun) *outcomeView {
 	o, rw := r.Outcome, r.Reward
 	if o == nil || rw == nil {
@@ -296,6 +300,8 @@ func outcomeOf(r workspace.ChallengeRun) *outcomeView {
 		v.XPReason = "sem XP: o recorde não foi superado"
 	case rw.XP > 0:
 		v.XPReason = fmt.Sprintf("XP parcial: %d de %d respondidas", o.Answered, o.Questions)
+	case rw.PartialXPWithheld:
+		v.XPReason = xpReasonLevelCompleted
 	default:
 		v.XPReason = "sem XP"
 	}
@@ -452,7 +458,10 @@ func (s *Server) handleLeaveChallenge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n := infoNotice("Desafio encerrado.")
-	if run.Abandoned && run.Reward != nil {
+	switch {
+	case run.Abandoned && run.Reward != nil && run.Reward.PartialXPWithheld:
+		n = infoNotice("Desafio abandonado: conta como tempo esgotado e não rendeu XP, porque o nível já foi concluído.")
+	case run.Abandoned && run.Reward != nil:
 		n = infoNotice("Desafio abandonado: conta como tempo esgotado e rendeu %d XP.", run.Reward.XP)
 	}
 	w.Header().Set("HX-Push-Url", "/challenges")
