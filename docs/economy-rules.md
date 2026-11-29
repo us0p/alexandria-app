@@ -59,8 +59,8 @@ One-time, tiered where listed, and none is secret. None rewards volume. Each is 
 | 50 / 250 / 1000 Mature Claims | 25 / 50 / 100 | an answer, Dispute or voided answer after which that many active Claims are Mature at once |
 | Topic dominado | 100 | a Topic reaching Topic Level 5 |
 | Gaps closed 1 / 10 / 50 | 50 / 50 / 100 | Scans that closed that many Knowledge Gaps in total |
-| Contradição resolvida | 50 | an applied Note Edit of kind `contradiction` (a seam until M7 records that kind) |
-| Nota corrigida | 25 | an applied Note Edit of kind `correction` |
+| Contradição resolvida | 50 | an applied correction whose Source is `contradiction`: M7 proposes it for a judged Contradiction, and the user approves it |
+| Nota corrigida | 25 | an applied Note Edit of kind `correction` that the user flagged (not one for a Contradiction) |
 
 ## Shop and Streak Freeze
 
@@ -71,7 +71,7 @@ One-time, tiered where listed, and none is secret. None rewards volume. Each is 
 ## Topic Level
 
 - Level n (1–5) needs at least n × 20% of the Topic's active Claims to be Mature (FSRS stability ≥ 21 days). Level 1 is the floor. **Level 5 also needs at least 20 Claims.** The comparison uses exact integer arithmetic.
-- Adding a Note adds Claims that are not Mature yet, so it can lower the level. A level above the Topic's best so far is celebrated once. A new Topic's first level is not.
+- Adding a Note adds Claims that are not Mature yet, so it can lower the level.
 - The Topic Level shows on Desafios and in the Topic list.
 
 ## Celebrations

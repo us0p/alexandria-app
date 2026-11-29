@@ -52,8 +52,3 @@ var (
 	FreezeBoughtKind          = eventlog.NewKind[FreezeBought]("shop.freeze_bought", 1)
 	CelebrationsDismissedKind = eventlog.NewKind[CelebrationsDismissed]("celebration.dismissed", 1)
 )
-
-// EditKindContradiction is the Note Edit kind of a correction that
-// resolves a Contradiction. Contradictions arrive in M7; the Achievement
-// unlocks on an applied Note Edit of this kind.
-const EditKindContradiction = "contradiction"

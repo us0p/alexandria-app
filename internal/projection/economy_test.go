@@ -357,7 +357,7 @@ func TestAchievementsUnlockOnceAndCreditTheirCoins(t *testing.T) {
 	finish(t, h, startRun(h, challenge.Challenge{Kind: challenge.KindConnection, Topic: "go", Level: challenge.Level1}, 10), 1)
 	fix := proposal(noteedit.KindCorrection, "b.md", "wrong\n", "right\n")
 	put(h, noteedit.AppliedKind, noteedit.ApplyEdits([]byte("wrong\n"), []noteedit.Edit{fix}).Applied[0])
-	put(h, noteedit.AppliedKind, noteedit.Applied{EditID: "e2", Path: "b.md", Kind: economy.EditKindContradiction})
+	put(h, noteedit.AppliedKind, noteedit.Applied{EditID: "e2", Path: "b.md", Kind: noteedit.KindCorrection, Source: noteedit.SourceContradiction})
 	put(h, noteedit.AppliedKind, noteedit.Applied{EditID: "e3", Path: "b.md", Kind: noteedit.KindAddID})
 	want := ach("first_level", "first_flawless", "topic_levels", "impecavel", "first_connection", "content_corrected", "contradiction")
 	if got := h.unlocked(); !slices.Equal(got, want) {

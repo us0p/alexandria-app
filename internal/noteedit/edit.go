@@ -25,6 +25,13 @@ const (
 	KindRevert Kind = "revert"
 )
 
+// Source is what triggered a Note Edit, when its kind does not say it.
+type Source string
+
+// SourceContradiction marks a correction proposed for a judged
+// Contradiction between two Claims, rather than flagged by the user.
+const SourceContradiction Source = "contradiction"
+
 // Edit is one Note Edit: a change the app wants to make to one file of the
 // Library, as a patch from the version it was computed against.
 type Edit struct {
@@ -42,6 +49,9 @@ type Edit struct {
 	Comment string `json:"comment,omitempty"`
 	// RevertOf is set on a revert: the id of the Edit it undoes.
 	RevertOf string `json:"revertOf,omitempty"`
+	// Source says what triggered the Edit, when its kind does not: a
+	// correction for a Contradiction carries SourceContradiction.
+	Source Source `json:"source,omitempty"`
 }
 
 // Applied records that a Note Edit was written into the Library: an entry
@@ -58,6 +68,8 @@ type Applied struct {
 	RevertOf string `json:"revertOf,omitempty"`
 	// Resolved is true when the user resolved an Edit Conflict to write it.
 	Resolved bool `json:"resolved,omitempty"`
+	// Source is the Edit's Source.
+	Source Source `json:"source,omitempty"`
 }
 
 // Conflicted records that an approved Note Edit (or a revert) met a file
@@ -172,7 +184,7 @@ func ApplyEdits(current []byte, edits []Edit) Outcome {
 func (e Edit) applied(before, after []byte, resolved bool) Applied {
 	return Applied{
 		EditID: e.ID, Path: e.Path, Kind: e.Kind, Reason: e.Reason,
-		Patch: MakePatch(string(before), string(after)), RevertOf: e.RevertOf, Resolved: resolved,
+		Patch: MakePatch(string(before), string(after)), RevertOf: e.RevertOf, Resolved: resolved, Source: e.Source,
 	}
 }
 

@@ -14,6 +14,7 @@ import (
 	"github.com/us0p/alexandria-app/internal/claims"
 	"github.com/us0p/alexandria-app/internal/embed"
 	"github.com/us0p/alexandria-app/internal/eventlog"
+	"github.com/us0p/alexandria-app/internal/noteedit"
 	"github.com/us0p/alexandria-app/internal/projection"
 	"github.com/us0p/alexandria-app/internal/review"
 )
@@ -458,7 +459,7 @@ func (c *continuity) proposeFix(ctx context.Context, p ContradictionPair, j clai
 		wrong, other = other, wrong
 	}
 	comment := fmt.Sprintf("Contradição com «%s» (%s): %s", other.Text, other.NotePath, j.Explanation)
-	if _, err := c.w.proposeCorrection(ctx, wrong.Claim, comment, "Contradição: "); err != nil {
+	if _, err := c.w.proposeCorrection(ctx, wrong.Claim, comment, "Contradição: ", noteedit.SourceContradiction); err != nil {
 		c.log.Warn("propose correction for a contradiction", "claim", wrong.ID, "err", err)
 	}
 }

@@ -133,6 +133,24 @@ func TestResolvedEntry(t *testing.T) {
 	}
 }
 
+// The Source of an Edit stays on what applying it writes, merged, resolved
+// or not, but a revert is the user's own action.
+func TestSourceIsCarriedToTheHistory(t *testing.T) {
+	e := edit(t, KindCorrection, note, strings.Replace(note, "hash table", "hash map", 1), day)
+	e.Source = SourceContradiction
+	clean := ApplyEdits([]byte(note), []Edit{e}).Applied[0]
+	merged := ApplyEdits([]byte(strings.Replace(note, "End.", "Fim.", 1)), []Edit{e}).Applied[0]
+	resolved := e.Resolved([]byte("cur"), []byte("res"))
+	for _, a := range []Applied{clean, merged, resolved} {
+		if a.Source != SourceContradiction {
+			t.Errorf("entry = %+v, want its Source", a)
+		}
+	}
+	if r := Revert(clean, day.Add(time.Hour)); r.Source != "" {
+		t.Errorf("revert = %+v, want no Source", r)
+	}
+}
+
 func TestSideBySide(t *testing.T) {
 	before := JoinLines(numbered(20))
 	after := strings.Replace(before, "line 10\n", "line ten\nline 10b\n", 1)

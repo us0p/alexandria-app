@@ -41,7 +41,7 @@ type NoteEdits struct{}
 func (NoteEdits) Name() string { return "note_edits" }
 
 // Version implements cache.Projector.
-func (NoteEdits) Version() int { return 1 }
+func (NoteEdits) Version() int { return 2 }
 
 // Migrate implements cache.Projector.
 func (NoteEdits) Migrate(ctx context.Context, tx *sql.Tx) error {
@@ -55,6 +55,7 @@ func (NoteEdits) Migrate(ctx context.Context, tx *sql.Tx) error {
 		claim_id       TEXT NOT NULL,
 		comment        TEXT NOT NULL,
 		revert_of      TEXT NOT NULL,
+		source         TEXT NOT NULL,
 		state          TEXT NOT NULL,
 		proposed_at_ns INTEGER NOT NULL,
 		seq            INTEGER NOT NULL
@@ -89,10 +90,10 @@ func (NoteEdits) Apply(ctx context.Context, tx *sql.Tx, e eventlog.Event) error 
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO note_edits
-			(id, path, kind, reason, patch, claim_id, comment, revert_of, state, proposed_at_ns, seq)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COUNT(*) FROM note_edits))
+			(id, path, kind, reason, patch, claim_id, comment, revert_of, source, state, proposed_at_ns, seq)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COUNT(*) FROM note_edits))
 			ON CONFLICT (id) DO NOTHING`,
-			p.ID, p.Path, string(p.Kind), p.Reason, string(patch), p.ClaimID, p.Comment, p.RevertOf, string(EditPending), e.At.UnixNano())
+			p.ID, p.Path, string(p.Kind), p.Reason, string(patch), p.ClaimID, p.Comment, p.RevertOf, string(p.Source), string(EditPending), e.At.UnixNano())
 		return err
 	}
 	if c, ok, err := noteedit.ConflictedKind.Decode(e); err != nil || ok {
@@ -167,20 +168,21 @@ type EditRow struct {
 	ProposedAt time.Time
 }
 
-const editColumns = `id, path, kind, reason, patch, claim_id, comment, revert_of, state, proposed_at_ns`
+const editColumns = `id, path, kind, reason, patch, claim_id, comment, revert_of, source, state, proposed_at_ns`
 
 func scanEdit(row interface{ Scan(...any) error }) (EditRow, error) {
 	var (
 		r     EditRow
 		kind  string
+		src   string
 		patch string
 		state string
 		ns    int64
 	)
-	if err := row.Scan(&r.ID, &r.Path, &kind, &r.Reason, &patch, &r.ClaimID, &r.Comment, &r.RevertOf, &state, &ns); err != nil {
+	if err := row.Scan(&r.ID, &r.Path, &kind, &r.Reason, &patch, &r.ClaimID, &r.Comment, &r.RevertOf, &src, &state, &ns); err != nil {
 		return r, err
 	}
-	r.Kind, r.State, r.ProposedAt = noteedit.Kind(kind), EditState(state), time.Unix(0, ns).UTC()
+	r.Kind, r.Source, r.State, r.ProposedAt = noteedit.Kind(kind), noteedit.Source(src), EditState(state), time.Unix(0, ns).UTC()
 	if err := json.Unmarshal([]byte(patch), &r.Patch); err != nil {
 		return r, fmt.Errorf("patch of edit %s: %w", r.ID, err)
 	}

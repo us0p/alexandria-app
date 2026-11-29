@@ -205,12 +205,13 @@ func (w *Workspace) ReportNoteError(ctx context.Context, answerID, comment strin
 // Review (ReportNoteError). A pending correction of
 // the same Claim is replaced.
 func (w *Workspace) ProposeCorrection(ctx context.Context, c claims.Claim, comment string) (noteedit.Edit, error) {
-	return w.proposeCorrection(ctx, c, comment, "")
+	return w.proposeCorrection(ctx, c, comment, "", "")
 }
 
-// proposeCorrection is ProposeCorrection with a prefix on the edit's
-// reason, which says what triggered it (a Contradiction).
-func (w *Workspace) proposeCorrection(ctx context.Context, c claims.Claim, comment, reasonPrefix string) (noteedit.Edit, error) {
+// proposeCorrection is ProposeCorrection for what triggered it: source
+// (noteedit.SourceContradiction, or "" for the user) and a prefix on the
+// edit's reason that says it to the user.
+func (w *Workspace) proposeCorrection(ctx context.Context, c claims.Claim, comment, reasonPrefix string, source noteedit.Source) (noteedit.Edit, error) {
 	if w.edits.NewProvider == nil {
 		return noteedit.Edit{}, ErrCorrectionOff
 	}
@@ -226,7 +227,7 @@ func (w *Workspace) proposeCorrection(ctx context.Context, c claims.Claim, comme
 	if err != nil {
 		return noteedit.Edit{}, err
 	}
-	e.Reason = reasonPrefix + e.Reason
+	e.Reason, e.Source = reasonPrefix+e.Reason, source
 	w.writeMu.Lock()
 	defer w.writeMu.Unlock()
 	open, err := projection.NoteEditsIn(ctx, w.cache.DB(), projection.EditPending)

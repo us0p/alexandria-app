@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/us0p/alexandria-app/internal/claims"
+	"github.com/us0p/alexandria-app/internal/economy"
 	"github.com/us0p/alexandria-app/internal/embed"
 	"github.com/us0p/alexandria-app/internal/llm"
 	"github.com/us0p/alexandria-app/internal/noteedit"
@@ -576,5 +577,73 @@ func TestMatchingsInheritAnOldClaimOnce(t *testing.T) {
 	ms = workspace.Matchings([]projection.ClaimState{old, n2}, map[string][]float32{"old": v[0], "n2": v[0]}, "m")
 	if len(ms) != 1 || ms[0].Tier != claims.TierNew || ms[0].OldClaimID != "" {
 		t.Errorf("matchings = %+v, want n2 new", ms)
+	}
+}
+
+// A correction proposed for a judged Contradiction, once approved and
+// written, resolves it: "Primeira Contradiction resolvida" unlocks and pays
+// its Coins once, and the user's own correction Achievement does not.
+func TestApprovingAContradictionFixUnlocksItsAchievementOnce(t *testing.T) {
+	e := newContEnv(t, map[string]string{
+		"busca.md": "# Busca\n\nBusca binária exige um array ordenado sempre.\n",
+		"outra.md": "# Outra\n\nBusca binária exige um array desordenado.\n",
+	}, false, 1)
+	waitFor(t, "a judgement", func() bool { e.llm.mu.Lock(); defer e.llm.mu.Unlock(); return e.llm.judgements >= 1 })
+	var pending []projection.EditRow
+	waitFor(t, "the proposal", func() bool {
+		var err error
+		pending, err = e.w.PendingEdits(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(pending) == 1
+	})
+	if p := pending[0]; p.Kind != noteedit.KindCorrection || p.Source != noteedit.SourceContradiction {
+		t.Fatalf("proposal = %+v, want a correction from a Contradiction", p)
+	}
+	unlocked := func() map[economy.AchievementID]bool {
+		as, err := e.w.Achievements(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[economy.AchievementID]bool{}
+		for _, a := range as {
+			out[a.ID] = a.Unlocked
+		}
+		return out
+	}
+	balance := func() int {
+		s, err := e.w.Shop(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.Coins
+	}
+	if unlocked()["contradiction"] {
+		t.Fatal("unlocked by a proposal alone")
+	}
+	before := balance()
+
+	a, err := e.w.ApproveEdits(t.Context(), []string{pending[0].ID})
+	if err != nil || a.Applied != 1 {
+		t.Fatalf("approval = %+v, %v", a, err)
+	}
+	got := unlocked()
+	if !got["contradiction"] || got["content_corrected"] {
+		t.Errorf("unlocked = %v, want contradiction and not content_corrected", got)
+	}
+	ach, _ := economy.AchievementByID("contradiction")
+	if ach.Coins != 50 {
+		t.Fatalf("contradiction pays %d Coins", ach.Coins)
+	}
+	if got := balance() - before; got != ach.Coins {
+		t.Errorf("credited %d Coins, want %d", got, ach.Coins)
+	}
+
+	// The written Note is scanned again, and a rebuild changes nothing.
+	e.rescan()
+	e.reopen()
+	if got := balance() - before; got != ach.Coins {
+		t.Errorf("after a rescan and a rebuild: credited %d Coins, want %d once", got, ach.Coins)
 	}
 }

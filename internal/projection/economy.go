@@ -258,11 +258,13 @@ func (a *applier) apply() error {
 		if err != nil {
 			return err
 		}
-		switch string(ap.Kind) {
-		case string(noteedit.KindCorrection):
-			return a.unlock("content_corrected")
-		case economy.EditKindContradiction:
+		// A correction proposed for a Contradiction resolves it; any
+		// other correction is the user's.
+		switch {
+		case ap.Source == noteedit.SourceContradiction:
 			return a.unlock("contradiction")
+		case ap.Kind == noteedit.KindCorrection:
+			return a.unlock("content_corrected")
 		}
 		return nil
 	}
