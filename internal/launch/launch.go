@@ -84,7 +84,8 @@ func NewServer(log *slog.Logger, c Config, opts web.Options) (*web.Server, error
 	}
 	store := &settings.Store{ConfigDir: dirs.ConfigDir}
 	st, err := store.Load()
-	if err != nil {
+	damaged := err != nil
+	if damaged {
 		log.Warn("read settings, using defaults", "err", err)
 	}
 	backend := &settingsBackend{store: store, ledger: &llm.FileLedger{Path: filepath.Join(dirs.ConfigDir, "alexandria", "usage.json")}}
@@ -112,6 +113,15 @@ func NewServer(log *slog.Logger, c Config, opts web.Options) (*web.Server, error
 			if _, err := store.Update(func(s *settings.Settings) { s.LastLibrary = root }); err != nil {
 				log.Warn("remember last library", "err", err)
 			}
+		}
+	}
+	// The first-run guide opens when no Library was ever opened and the
+	// guide was never finished; a --library run goes straight to it.
+	opts.FirstRun = opts.FirstRun || (!damaged && st.FirstRun() && c.Library == "")
+	if opts.OnOnboarded == nil {
+		opts.OnOnboarded = func() error {
+			_, err := store.Update(func(s *settings.Settings) { s.Onboarded = true })
+			return err
 		}
 	}
 	srv, err := web.NewServer(log, opts)

@@ -28,7 +28,7 @@ var errNotAFolder = errors.New("não é uma pasta")
 // OpenDir is the FolderOpener for the real disk. Every file is opened through
 // an os.Root, so neither ".." nor a symlink can reach outside the folder.
 func OpenDir(path string) (fs.FS, error) {
-	info, err := os.Stat(path)
+	info, err := os.Stat(path) //nolint:gosec // the user names their own Library folder on their own machine
 	if err != nil {
 		return nil, err
 	}

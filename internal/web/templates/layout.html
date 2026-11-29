@@ -22,7 +22,7 @@
     <nav class="c-topbar__nav" aria-label="Principal">
       <a class="c-topbar__link{{if eq .Screen "today"}} is-active{{end}}" href="/"{{if eq .Screen "today"}} aria-current="page"{{end}}>Hoje</a>
       {{- if .Open}}
-      {{- $browsing := and (ne .Screen "today") (ne .Screen "settings") (ne .Screen "edits") (ne .Screen "challenges") (ne .Screen "continuity") (ne .Screen "progress")}}
+      {{- $browsing := and (ne .Screen "today") (ne .Screen "settings") (ne .Screen "edits") (ne .Screen "challenges") (ne .Screen "continuity") (ne .Screen "progress") (ne .Screen "welcome")}}
       <a class="c-topbar__link{{if $browsing}} is-active{{end}}" href="/notes"{{if $browsing}} aria-current="page"{{end}}>Notas</a>
       <a class="c-topbar__link{{if eq .Screen "challenges"}} is-active{{end}}" href="/challenges"{{if eq .Screen "challenges"}} aria-current="page"{{end}}>Desafios</a>
       <a class="c-topbar__link{{if eq .Screen "progress"}} is-active{{end}}" href="/progress"{{if eq .Screen "progress"}} aria-current="page"{{end}}>Progresso</a>
@@ -43,6 +43,7 @@
   {{if .Challenges}}{{template "challenges" .Challenges}}{{end}}
   {{if .Continuity}}{{template "continuity" .Continuity}}{{end}}
   {{if or .Achievements .Shop}}{{template "progress" .}}{{end}}
+  {{if .Welcome}}{{template "welcome" .Welcome}}{{end}}
   {{end}}
 </div>{{end}}
 

@@ -53,6 +53,9 @@ type pendingView struct {
 }
 
 func (s *Server) todayPage(url.Values) appView {
+	if s.firstRunPending() {
+		return s.welcome(stepLibrary, nil, "")
+	}
 	return s.today(nil)
 }
 

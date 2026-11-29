@@ -40,6 +40,10 @@ type Options struct {
 	// Model downloads the similarity model from "Configurações"; without
 	// it that section says it is unavailable.
 	Model SimilarityModel
+	// FirstRun opens the first-run guide instead of "Hoje" until the user
+	// finishes or skips it; OnOnboarded is then told, so it can remember.
+	FirstRun    bool
+	OnOnboarded func() error
 }
 
 // Server is the http.Handler behind the desktop window.
@@ -54,11 +58,14 @@ type Server struct {
 	settings   SettingsBackend
 	notes      noteRenderer
 	model      SimilarityModel
+	onboarded  func() error
 
-	mu      sync.Mutex
-	theme   Theme
-	current *openLibrary // nil until a Scan is applied
-	pending *pendingScan // a Scan waiting for "Aplicar"
+	mu sync.Mutex
+	// firstRun: the opening screen is the first-run guide.
+	firstRun bool
+	theme    Theme
+	current  *openLibrary // nil until a Scan is applied
+	pending  *pendingScan // a Scan waiting for "Aplicar"
 	// startup explains, on the opening screen, why the Library given on
 	// the command line could not be opened.
 	startup *notice
@@ -113,6 +120,8 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 		settings:   opts.Settings,
 		notes:      newNoteRenderer(),
 		model:      opts.Model,
+		onboarded:  opts.OnOnboarded,
+		firstRun:   opts.FirstRun,
 		theme:      ThemeDark,
 	}
 	s.mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
@@ -138,6 +147,7 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 	s.registerChallenges()
 	s.registerContinuity()
 	s.registerEconomy()
+	s.registerWelcome()
 	return s, nil
 }
 
@@ -178,7 +188,9 @@ type appView struct {
 	// counts the recognized Claims waiting for the user.
 	Continuity *continuityView
 	MatchBadge int
-	status     int
+	// Welcome is a step of the first-run guide.
+	Welcome *welcomeView
+	status  int
 }
 
 // pageFunc builds the view of a screen from its query string.
@@ -246,6 +258,8 @@ func (s *Server) pageFor(u *url.URL) appView {
 		return s.achievementsPage(u.Query())
 	case "/shop":
 		return s.shopPage(u.Query())
+	case "/welcome":
+		return s.welcomePage(u.Query())
 	default:
 		return s.todayPage(u.Query())
 	}
