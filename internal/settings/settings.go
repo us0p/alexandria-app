@@ -58,7 +58,14 @@ type Settings struct {
 	NewLinksPerDay int `json:"newLinksPerDay,omitempty"`
 	// LastLibrary is the Library folder opened last, reopened on startup.
 	LastLibrary string `json:"lastLibrary,omitempty"`
+	// Onboarded records that the first-run guide was finished or skipped,
+	// so it is not shown again.
+	Onboarded bool `json:"onboarded,omitempty"`
 }
+
+// FirstRun reports whether the first-run guide should open: it was never
+// finished and no Library was ever opened.
+func (s Settings) FirstRun() bool { return !s.Onboarded && s.LastLibrary == "" }
 
 // Defaults returns the settings of a fresh install.
 func Defaults() Settings {

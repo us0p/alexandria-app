@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -34,6 +35,7 @@ func TestParseFlags(t *testing.T) {
 		{name: "both", args: []string{"--serve", ":0", "--library", "/n"}, want: Config{Library: "/n", Serve: ":0"}},
 		{name: "machine dirs", args: []string{"--config-dir", "/c", "--cache-dir", "/k"}, want: Config{ConfigDir: "/c", CacheDir: "/k"}},
 		{name: "dev level size", args: []string{"--dev-level-questions", "4"}, want: Config{DevLevelQuestions: 4}},
+		{name: "version", args: []string{"--version"}, want: Config{Version: true}},
 		{name: "unknown flag", args: []string{"--nope"}, wantErr: true},
 		{name: "stray argument", args: []string{"/notes"}, wantErr: true},
 	}
@@ -230,5 +232,76 @@ func TestNormalRunKeepsTheLevelSizes(t *testing.T) {
 		if strings.Contains(logs.String(), "capped") {
 			t.Errorf("args %v logged a cap:\n%s", args, logs.String())
 		}
+	}
+}
+
+func post(t *testing.T, h http.Handler, path string, form url.Values) string {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	h.ServeHTTP(rec, req)
+	return rec.Body.String()
+}
+
+func TestFirstRunOpensTheGuideUntilItIsFinished(t *testing.T) {
+	machine := Config{ConfigDir: t.TempDir(), CacheDir: t.TempDir()}
+	srv, err := NewServer(testLog(&bytes.Buffer{}), machine, web.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body := get(t, srv, "/"); !strings.Contains(body, "Boas-vindas ao Alexandria") {
+		t.Fatalf("a fresh install opens the guide:\n%s", body)
+	}
+	if body := post(t, srv, "/welcome/done", url.Values{}); !strings.Contains(body, "Hoje") || strings.Contains(body, "Boas-vindas") {
+		t.Errorf("finishing the guide shows Hoje:\n%s", body)
+	}
+	_ = srv.Close()
+
+	again, err := NewServer(testLog(&bytes.Buffer{}), machine, web.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = again.Close() }()
+	if body := get(t, again, "/"); strings.Contains(body, "Boas-vindas ao Alexandria") {
+		t.Error("the guide was remembered as finished, so it does not open again")
+	}
+}
+
+func TestLibraryOnTheCommandLineSkipsTheGuide(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.md"), []byte("---\nid: a\ntags: [x]\n---\n# Alpha\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := Config{ConfigDir: t.TempDir(), CacheDir: t.TempDir(), Library: dir}
+	srv, err := NewServer(testLog(&bytes.Buffer{}), c, web.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = srv.Close() }()
+	if body := get(t, srv, "/"); strings.Contains(body, "Boas-vindas ao Alexandria") {
+		t.Error("--library opens the Library, not the guide")
+	}
+}
+
+func TestAppIDIsAValidApplicationID(t *testing.T) {
+	// GTK and D-Bus: at least two dot-separated elements of [A-Za-z0-9_-],
+	// none starting with a digit. The .desktop file is named after it.
+	elems := strings.Split(AppID, ".")
+	if len(elems) < 2 {
+		t.Fatalf("AppID %q needs two elements", AppID)
+	}
+	for _, e := range elems {
+		if e == "" || (e[0] >= '0' && e[0] <= '9') || strings.Trim(e, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != "" {
+			t.Errorf("invalid element %q in %q", e, AppID)
+		}
+	}
+	desktop := filepath.Join("..", "..", "packaging", "linux", AppID+".desktop")
+	data, err := os.ReadFile(desktop)
+	if err != nil {
+		t.Fatalf("the .desktop file must be named after AppID: %v", err)
+	}
+	if !strings.Contains(string(data), "StartupWMClass="+AppID) || !strings.Contains(string(data), "Icon="+AppID) {
+		t.Errorf("%s does not use the AppID:\n%s", desktop, data)
 	}
 }

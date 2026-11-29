@@ -14,15 +14,21 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
 	"github.com/us0p/alexandria-app/internal/challenge"
+	"github.com/us0p/alexandria-app/internal/embed"
 	"github.com/us0p/alexandria-app/internal/llm"
 	"github.com/us0p/alexandria-app/internal/settings"
 	"github.com/us0p/alexandria-app/internal/web"
 	"github.com/us0p/alexandria-app/internal/workspace"
 )
+
+// AppID identifies the app to the desktop: the Linux application id and
+// .desktop file name, and the macOS bundle identifier.
+const AppID = "io.github.us0p.alexandria"
 
 // Config is what the command line asks for.
 type Config struct {
@@ -42,6 +48,8 @@ type Config struct {
 	// Challenge Level asks: a development aid to try a Challenge on a
 	// small Topic (a few Links). Never set in a release.
 	DevLevelQuestions int
+	// Version asks only for the version: print it and exit.
+	Version bool
 }
 
 // ParseFlags reads the command line (without the program name).
@@ -55,6 +63,7 @@ func ParseFlags(args []string, output io.Writer) (Config, error) {
 	fs.StringVar(&c.CacheDir, "cache-dir", "", "per-machine cache directory (default: the user cache directory); for development")
 	fs.StringVar(&c.ExtractOnly, "extract-only", "", "extract Claims only from these comma-separated Note paths; for development")
 	fs.IntVar(&c.DevLevelQuestions, "dev-level-questions", 0, "cap the Questions of every Challenge Level at this number; for development")
+	fs.BoolVar(&c.Version, "version", false, "print the version and exit")
 	if err := fs.Parse(args); err != nil {
 		return Config{}, err
 	}
@@ -79,7 +88,8 @@ func NewServer(log *slog.Logger, c Config, opts web.Options) (*web.Server, error
 	}
 	store := &settings.Store{ConfigDir: dirs.ConfigDir}
 	st, err := store.Load()
-	if err != nil {
+	damaged := err != nil
+	if damaged {
 		log.Warn("read settings, using defaults", "err", err)
 	}
 	backend := &settingsBackend{store: store, ledger: &llm.FileLedger{Path: filepath.Join(dirs.ConfigDir, "alexandria", "usage.json")}}
@@ -92,7 +102,7 @@ func NewServer(log *slog.Logger, c Config, opts web.Options) (*web.Server, error
 		NewClaimsPerDay: backend.newClaimsPerDay, NewLinksPerDay: backend.newLinksPerDay,
 	}
 	dirs.NoteEdits = workspace.NoteEditConfig{NewProvider: backend.correctionLLM}
-	models := newModelManager(dirs.CacheDir)
+	models := newModelManager(dirs.CacheDir, bundledRuntime())
 	dirs.Continuity = workspace.ContinuityConfig{NewEmbedder: models.embedder, NewJudge: backend.judge, Log: log}
 	if opts.Model == nil {
 		opts.Model = models
@@ -107,6 +117,15 @@ func NewServer(log *slog.Logger, c Config, opts web.Options) (*web.Server, error
 			if _, err := store.Update(func(s *settings.Settings) { s.LastLibrary = root }); err != nil {
 				log.Warn("remember last library", "err", err)
 			}
+		}
+	}
+	// The first-run guide opens when no Library was ever opened and the
+	// guide was never finished; a --library run goes straight to it.
+	opts.FirstRun = opts.FirstRun || (!damaged && st.FirstRun() && c.Library == "")
+	if opts.OnOnboarded == nil {
+		opts.OnOnboarded = func() error {
+			_, err := store.Update(func(s *settings.Settings) { s.Onboarded = true })
+			return err
 		}
 	}
 	srv, err := web.NewServer(log, opts)
@@ -189,6 +208,16 @@ func ListenAndServe(ctx context.Context, log *slog.Logger, addr string, h http.H
 		return err
 	}
 	return Serve(ctx, log, l, h)
+}
+
+// bundledRuntime is the ONNX Runtime library a release ships beside the
+// binary, or "" in a development build.
+func bundledRuntime() string {
+	exe, err := executable()
+	if err != nil {
+		return ""
+	}
+	return embed.BundledRuntime(exe, runtime.GOOS)
 }
 
 // capLevels caps the Questions of every Challenge Level at n

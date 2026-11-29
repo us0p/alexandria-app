@@ -77,18 +77,86 @@ type Asset struct {
 // build for this operating system and architecture.
 var ErrUnsupportedPlatform = errors.New("embed: no ONNX Runtime build for this platform")
 
+// Download sizes in bytes, for telling the user what a download costs.
+const (
+	// ModelBytes and TokenizerBytes are the model and tokenizer files.
+	ModelBytes     = 118412398
+	TokenizerBytes = 9081518
+	// RuntimePackageBytes is the NuGet package the runtime library comes
+	// from: every platform's build in one archive.
+	RuntimePackageBytes = 159626394
+)
+
 // Assets returns the pinned files for goos/goarch: the model, its
 // tokenizer and the ONNX Runtime library.
 func Assets(goos, goarch string) ([]Asset, error) {
-	rb, ok := runtimeBuilds[goos+"/"+goarch]
-	if !ok {
-		return nil, fmt.Errorf("%w: %s/%s", ErrUnsupportedPlatform, goos, goarch)
+	rt, err := RuntimeAsset(goos, goarch)
+	if err != nil {
+		return nil, err
 	}
+	return append(ModelAssets(), rt), nil
+}
+
+// ModelAssets returns the model and its tokenizer: what a release
+// downloads on first run, since it ships the runtime library itself.
+func ModelAssets() []Asset {
 	return []Asset{
 		{Name: ModelFile, URL: modelURL, SHA: modelSHA},
 		{Name: TokenizerFile, URL: tokenizerURL, SHA: tokenizerSHA},
-		{Name: runtimeLibrary(goos), URL: runtimeURL, SHA: rb.sha, Entry: rb.entry, ArchiveSHA: runtimeSHA},
-	}, nil
+	}
+}
+
+// RuntimeAsset returns the ONNX Runtime library for goos/goarch, extracted
+// from the pinned NuGet package. Packaging uses it to put the library
+// beside the binary.
+func RuntimeAsset(goos, goarch string) (Asset, error) {
+	rb, ok := runtimeBuilds[goos+"/"+goarch]
+	if !ok {
+		return Asset{}, fmt.Errorf("%w: %s/%s", ErrUnsupportedPlatform, goos, goarch)
+	}
+	return Asset{Name: runtimeLibrary(goos), URL: runtimeURL, SHA: rb.sha, Entry: rb.entry, ArchiveSHA: runtimeSHA}, nil
+}
+
+// DownloadBytes is roughly how many bytes Download fetches for assets: an
+// archived asset costs its whole archive.
+func DownloadBytes(assets []Asset) int64 {
+	var n int64
+	for _, a := range assets {
+		switch {
+		case a.Entry != "":
+			n += RuntimePackageBytes
+		case a.Name == ModelFile:
+			n += ModelBytes
+		case a.Name == TokenizerFile:
+			n += TokenizerBytes
+		}
+	}
+	return n
+}
+
+// BundledRuntime finds the ONNX Runtime library a release ships beside the
+// executable exe, or returns "". It looks, in order, in the executable's
+// folder, in its lib/ folder and, on macOS, in the app bundle's
+// Contents/Frameworks.
+func BundledRuntime(exe, goos string) string {
+	if exe == "" {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = resolved
+	}
+	dir := filepath.Dir(exe)
+	name := runtimeLibrary(goos)
+	candidates := []string{filepath.Join(dir, name), filepath.Join(dir, "lib", name)}
+	if goos == "darwin" {
+		candidates = append(candidates, filepath.Join(dir, "..", "Frameworks", name))
+	}
+	for _, c := range candidates {
+		if fi, err := os.Stat(c); err == nil && fi.Mode().IsRegular() && fi.Size() > 0 {
+			return filepath.Clean(c)
+		}
+	}
+	return ""
 }
 
 // ModelDir is where this machine keeps the model: under the per-machine
@@ -113,6 +181,11 @@ func Installed(dir string) bool {
 	if err != nil {
 		return false
 	}
+	return Present(dir, assets)
+}
+
+// Present reports whether every one of assets is in dir, by presence only.
+func Present(dir string, assets []Asset) bool {
 	for _, a := range assets {
 		if fi, err := os.Stat(filepath.Join(dir, a.Name)); err != nil || fi.Size() == 0 {
 			return false
@@ -139,6 +212,10 @@ type Downloader struct {
 	Assets []Asset
 	// Progress, when set, is called as bytes arrive.
 	Progress func(DownloadProgress)
+	// ArchiveDir, when set, keeps a downloaded archive there for the next
+	// Download (packaging several platforms from one NuGet package);
+	// otherwise the archive is deleted once its file is extracted.
+	ArchiveDir string
 }
 
 // ErrChecksum is returned when a downloaded file does not match its pin.
@@ -181,6 +258,12 @@ func (d Downloader) fetch(ctx context.Context, dir string, a Asset, report func(
 		return d.get(ctx, a.URL, dst, a.SHA, report)
 	}
 	archive := filepath.Join(dir, packageFile)
+	if d.ArchiveDir != "" {
+		if err := os.MkdirAll(d.ArchiveDir, 0o750); err != nil {
+			return fmt.Errorf("embed: %w", err)
+		}
+		archive = filepath.Join(d.ArchiveDir, a.ArchiveSHA+"-"+packageFile)
+	}
 	if sum, err := fileSHA(archive); err != nil || sum != a.ArchiveSHA {
 		if err := d.get(ctx, a.URL, archive, a.ArchiveSHA, report); err != nil {
 			return err
@@ -189,8 +272,10 @@ func (d Downloader) fetch(ctx context.Context, dir string, a Asset, report func(
 	if err := extract(archive, a.Entry, dst, a.SHA); err != nil {
 		return err
 	}
-	// The package holds every platform; only this one's library is kept.
-	_ = os.Remove(archive)
+	if d.ArchiveDir == "" {
+		// The package holds every platform; only this one's library is kept.
+		_ = os.Remove(archive)
+	}
 	return nil
 }
 

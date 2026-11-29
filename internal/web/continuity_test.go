@@ -261,3 +261,12 @@ func TestSettingsDownloadsTheModelWithProgress(t *testing.T) {
 	plain := newServerWith(t, Options{})
 	mustContain(t, do(t, plain, http.MethodGet, "/settings/model").Body.String(), "não está disponível neste modo")
 }
+
+func TestSettingsShowsTheModelDownloadSize(t *testing.T) {
+	model := &fakeModel{status: ModelStatus{Bytes: 127 << 20, BundledRuntime: true}}
+	srv := continuityServer(t, &continuityWorkspace{}, model)
+	mustContain(t, do(t, srv, http.MethodGet, "/settings/model").Body.String(), "cerca de 127 MB", "o ONNX Runtime já vem com o app")
+
+	model.status = ModelStatus{Bytes: 287 << 20}
+	mustContain(t, do(t, srv, http.MethodGet, "/settings/model").Body.String(), "cerca de 287 MB", "modelo, tokenizador e ONNX Runtime")
+}

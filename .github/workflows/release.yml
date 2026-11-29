@@ -1,0 +1,245 @@
+name: Release
+
+# A pushed v* tag builds every package and publishes a GitHub Release with
+# them, checksums.txt and install.sh. Running the workflow by hand
+# (workflow_dispatch) is a dry run: the same builds and install tests, with
+# the packages uploaded as workflow artifacts and no release.
+#
+# Each target builds on a native runner, because cgo is needed everywhere
+# (Wails on Linux and macOS, ONNX Runtime on every OS), and runs the same
+# `make package` as a local build (scripts/package.sh).
+#
+# Signing is optional and off until its secrets exist; the steps below skip
+# themselves without them, and the packages ship unsigned (README):
+#   MACOS_CERTIFICATE (base64 .p12), MACOS_CERTIFICATE_PASSWORD, MACOS_SIGN_IDENTITY
+#   APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD          (notarization)
+#   WINDOWS_CERTIFICATE (base64 .pfx), WINDOWS_CERTIFICATE_PASSWORD
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version stamped into the dry-run build (no release is made)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version || format('v0.0.0-dryrun.{0}', github.run_number) }}
+
+jobs:
+  package:
+    name: Package (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux-amd64, runner: ubuntu-24.04 }
+          - { platform: linux-arm64, runner: ubuntu-24.04-arm }
+          - { platform: darwin-arm64, runner: macos-15 }
+          - { platform: windows-amd64, runner: windows-2025, mingw: x86_64 }
+          - { platform: windows-arm64, runner: windows-11-arm, mingw: aarch64 }
+    defaults:
+      run:
+        shell: bash
+    env:
+      HAS_MACOS_CERT: ${{ secrets.MACOS_CERTIFICATE != '' }}
+      HAS_NOTARY: ${{ secrets.APPLE_APP_PASSWORD != '' }}
+      HAS_WINDOWS_CERT: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
+      # llvm-mingw: the cgo compiler for both Windows targets, pinned with its SHA-256.
+      LLVM_MINGW: "20261104"
+      LLVM_MINGW_SHA_x86_64: 552191b5754c49a5a20723276a6fc56541ea1922c4c50b7b669022333fc1b40f
+      LLVM_MINGW_SHA_aarch64: 7d7f8387a8706639b0b47a629d6e23f8b3ef9acce67e9832b8cd4c5bb2816eab
+      NSIS_VERSION: "3.13.0"
+      MAKE_VERSION: "4.4.1"
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-go@v7.0.0
+        with:
+          go-version-file: go.mod
+
+      # The 152 MB ONNX Runtime NuGet package, keyed by the pins in models.go.
+      - name: Cache the ONNX Runtime package
+        uses: actions/cache@v6.1.0
+        with:
+          path: build/ort/cache
+          key: onnxruntime-${{ hashFiles('internal/embed/models.go') }}
+
+      - name: Install Wails Linux build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
+
+      - name: Install llvm-mingw, NSIS and make (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $arch = '${{ matrix.mingw }}'
+          $sha = (Get-Item "env:LLVM_MINGW_SHA_$arch").Value
+          $name = "llvm-mingw-$env:LLVM_MINGW-ucrt-$arch"
+          $zip = Join-Path $env:RUNNER_TEMP "$name.zip"
+          Invoke-WebRequest -Uri "https://github.com/mstorsjo/llvm-mingw/releases/download/$env:LLVM_MINGW/$name.zip" -OutFile $zip
+          $got = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
+          if ($got -ne $sha) { throw "llvm-mingw checksum mismatch: $got" }
+          Expand-Archive -Path $zip -DestinationPath $env:RUNNER_TEMP
+          Add-Content $env:GITHUB_PATH (Join-Path $env:RUNNER_TEMP "$name\bin")
+          Add-Content $env:GITHUB_ENV "CC=$arch-w64-mingw32-clang"
+          Add-Content $env:GITHUB_ENV "CXX=$arch-w64-mingw32-clang++"
+          choco install nsis --version $env:NSIS_VERSION --no-progress -y
+          choco install make --version $env:MAKE_VERSION --no-progress -y
+          Add-Content $env:GITHUB_PATH 'C:\Program Files (x86)\NSIS'
+
+      - name: Import the macOS signing certificate (optional)
+        if: runner.os == 'macOS' && env.HAS_MACOS_CERT == 'true'
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(uuidgen)
+          echo "$MACOS_CERTIFICATE" | base64 --decode >"$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -P "$MACOS_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain"
+          security list-keychain -d user -s "$keychain"
+          rm -f "$RUNNER_TEMP/cert.p12"
+          echo "MACOS_SIGN_IDENTITY=$MACOS_SIGN_IDENTITY" >>"$GITHUB_ENV"
+
+      - name: Prepare Windows code signing (optional)
+        if: runner.os == 'Windows' && env.HAS_WINDOWS_CERT == 'true'
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          echo "$WINDOWS_CERTIFICATE" | base64 --decode >"$RUNNER_TEMP/cert.pfx"
+          signtool=$(find "/c/Program Files (x86)/Windows Kits/10/bin" -name signtool.exe -path '*x64*' | sort | tail -1)
+          echo "WINDOWS_SIGN_CMD=$(cygpath -w "$signtool") sign /fd sha256 /tr http://timestamp.digicert.com /td sha256 /f $(cygpath -w "$RUNNER_TEMP/cert.pfx") /p $WINDOWS_CERTIFICATE_PASSWORD" >>"$GITHUB_ENV"
+
+      - name: make package
+        run: make package
+
+      - name: Notarize the macOS app (optional)
+        if: runner.os == 'macOS' && env.HAS_MACOS_CERT == 'true' && env.HAS_NOTARY == 'true'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          zip=dist/alexandria-darwin-arm64.zip
+          xcrun notarytool submit "$zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+          xcrun stapler staple build/package/darwin-arm64/Alexandria.app
+          rm -f "$zip"
+          ditto -c -k --sequesterRsrc --keepParent build/package/darwin-arm64/Alexandria.app "$zip"
+
+      - name: Smoke test (--version)
+        if: runner.os != 'Windows'
+        run: |
+          case "${{ matrix.platform }}" in
+            linux-*)
+              tar -xzf "dist/alexandria-${{ matrix.platform }}.tar.gz" -C "$RUNNER_TEMP"
+              "$RUNNER_TEMP/alexandria/alexandria" --version ;;
+            darwin-*)
+              ditto -x -k dist/alexandria-darwin-arm64.zip "$RUNNER_TEMP"
+              "$RUNNER_TEMP/Alexandria.app/Contents/MacOS/alexandria" --version
+              codesign --verify --strict --verbose=2 "$RUNNER_TEMP/Alexandria.app" ;;
+          esac
+
+      # The binary is a GUI app (no console for --version), so the Windows
+      # check installs silently, then uninstalls and checks user data stays.
+      - name: Smoke test (silent install and uninstall)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Resolve-Path "dist/alexandria-${{ matrix.platform }}-setup.exe"
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\Alexandria'
+          $data = Join-Path $env:APPDATA 'alexandria'
+          New-Item -ItemType Directory -Force $data | Out-Null
+          Set-Content (Join-Path $data 'settings.json') '{}'
+          $p = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList '/S'
+          if ($p.ExitCode -ne 0) { throw "installer exit code $($p.ExitCode)" }
+          foreach ($f in 'alexandria.exe', 'onnxruntime.dll', 'uninstall.exe') {
+            if (-not (Test-Path (Join-Path $dir $f))) { throw "missing $f" }
+          }
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Alexandria.lnk'))) { throw 'no Start menu shortcut' }
+          (Get-Item (Join-Path $dir 'alexandria.exe')).VersionInfo | Format-List ProductVersion, FileVersion, ProductName
+          $p = Start-Process -Wait -PassThru -FilePath (Join-Path $dir 'uninstall.exe') -ArgumentList '/S', "_?=$dir"
+          if ($p.ExitCode -ne 0) { throw "uninstaller exit code $($p.ExitCode)" }
+          if (Test-Path (Join-Path $dir 'alexandria.exe')) { throw 'uninstall left alexandria.exe' }
+          if (-not (Test-Path (Join-Path $data 'settings.json'))) { throw 'uninstall removed user settings' }
+          Write-Output 'install and uninstall OK; settings kept'
+
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: package-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+
+  install-test:
+    name: install.sh in clean containers
+    needs: package
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.1
+        with:
+          name: package-linux-amd64
+          path: dist
+      - name: make test-install (Ubuntu 24.04, Fedora 44, Arch)
+        run: make test-install
+
+  checksums:
+    name: Checksums
+    needs: [package, install-test]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.1
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+      - name: checksums.txt
+        run: |
+          cp install.sh dist/install.sh
+          cd dist
+          sha256sum -- * >checksums.txt
+          cat checksums.txt
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: release
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: GitHub Release
+    if: github.ref_type == 'tag'
+    needs: checksums
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8.0.1
+        with:
+          name: release
+          path: dist
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          prerelease=""
+          case "$TAG" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Alexandria $TAG" --generate-notes $prerelease

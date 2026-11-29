@@ -19,3 +19,7 @@ pre-commit:
     - name: tidy
       glob: "{go.mod,go.sum,*.go}"
       run: make tidy-check
+
+    - name: lint-scripts
+      glob: "*.sh"
+      run: make lint-scripts

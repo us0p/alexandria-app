@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -18,7 +20,7 @@ func TestModelManagerDownloadsThenReportsInstalled(t *testing.T) {
 	sum := sha256.Sum256(body)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) }))
 	defer srv.Close()
-	m := newModelManager(t.TempDir())
+	m := newModelManager(t.TempDir(), "")
 	var assets []embed.Asset
 	for _, name := range []string{embed.ModelFile, embed.TokenizerFile, embed.RuntimeLibrary()} {
 		assets = append(assets, embed.Asset{Name: name, URL: srv.URL + "/" + name, SHA: hex.EncodeToString(sum[:])})
@@ -47,7 +49,7 @@ func TestModelManagerDownloadsThenReportsInstalled(t *testing.T) {
 func TestModelManagerReportsAFailedDownload(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("tampered")) }))
 	defer srv.Close()
-	m := newModelManager(t.TempDir())
+	m := newModelManager(t.TempDir(), "")
 	m.dl = embed.Downloader{Client: srv.Client(), Assets: []embed.Asset{{Name: embed.ModelFile, URL: srv.URL, SHA: strings.Repeat("0", 64)}}}
 	called := false
 	m.DownloadModel(func() { called = true })
@@ -71,5 +73,63 @@ func TestJudgeUsesTheConfiguredProvider(t *testing.T) {
 	j, err := b.judge(t.Context())
 	if err != nil || j.LLM == nil || j.Model != "fake" {
 		t.Errorf("judge = %+v, %v", j, err)
+	}
+}
+
+func TestModelManagerWithABundledRuntimeDownloadsOnlyTheModel(t *testing.T) {
+	lib := filepath.Join(t.TempDir(), embed.RuntimeLibrary())
+	if err := os.WriteFile(lib, []byte("lib"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := newModelManager(t.TempDir(), lib)
+	st := m.ModelStatus()
+	if !st.BundledRuntime || st.Bytes != embed.ModelBytes+embed.TokenizerBytes || st.Installed {
+		t.Fatalf("status = %+v", st)
+	}
+	if got := m.config().RuntimePath; got != lib {
+		t.Errorf("RuntimePath = %q, want the bundled %q", got, lib)
+	}
+	if err := os.MkdirAll(m.dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{embed.ModelFile, embed.TokenizerFile} {
+		if err := os.WriteFile(filepath.Join(m.dir, name), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !m.ModelStatus().Installed {
+		t.Error("model and tokenizer in the cache, runtime bundled: installed")
+	}
+}
+
+func TestModelManagerWithoutABundledRuntimeDownloadsItToo(t *testing.T) {
+	m := newModelManager(t.TempDir(), "")
+	st := m.ModelStatus()
+	if st.BundledRuntime || st.Bytes != embed.ModelBytes+embed.TokenizerBytes+embed.RuntimePackageBytes {
+		t.Errorf("status = %+v", st)
+	}
+	if got := m.config().RuntimePath; filepath.Dir(got) != m.dir {
+		t.Errorf("RuntimePath = %q, want it in the cache", got)
+	}
+}
+
+func TestBundledRuntimeLooksBesideTheExecutable(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "alexandria")
+	lib := filepath.Join(dir, embed.RuntimeLibrary())
+	for _, f := range []string{exe, lib} {
+		if err := os.WriteFile(f, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	saved := executable
+	t.Cleanup(func() { executable = saved })
+	executable = func() (string, error) { return exe, nil }
+	if got := bundledRuntime(); got != lib {
+		t.Errorf("bundledRuntime() = %q, want %q", got, lib)
+	}
+	executable = func() (string, error) { return "", os.ErrNotExist }
+	if got := bundledRuntime(); got != "" {
+		t.Errorf("no executable: %q", got)
 	}
 }

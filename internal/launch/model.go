@@ -3,6 +3,7 @@ package launch
 import (
 	"context"
 	"fmt"
+	"runtime"
 	"sync"
 
 	"github.com/us0p/alexandria-app/internal/embed"
@@ -11,10 +12,13 @@ import (
 
 // modelManager keeps the similarity model under the per-machine cache: it
 // downloads it on request ("Baixar modelo de similaridade") and loads it
-// for Claim matching.
+// for Claim matching. A release ships the ONNX Runtime library beside the
+// binary (runtime); only a build without one downloads the library too.
 type modelManager struct {
 	dir string
-	dl  embed.Downloader
+	// runtime is the bundled ONNX Runtime library, or "".
+	runtime string
+	dl      embed.Downloader
 
 	mu          sync.Mutex
 	downloading bool
@@ -22,8 +26,39 @@ type modelManager struct {
 	err         error
 }
 
-func newModelManager(cacheDir string) *modelManager {
-	return &modelManager{dir: embed.ModelDir(cacheDir)}
+func newModelManager(cacheDir, bundledRuntime string) *modelManager {
+	m := &modelManager{dir: embed.ModelDir(cacheDir), runtime: bundledRuntime}
+	if bundledRuntime != "" {
+		m.dl.Assets = embed.ModelAssets()
+	}
+	return m
+}
+
+// assets are the files this machine downloads into dir.
+func (m *modelManager) assets() []embed.Asset {
+	if m.dl.Assets != nil {
+		return m.dl.Assets
+	}
+	as, err := embed.Assets(runtime.GOOS, runtime.GOARCH)
+	if err != nil {
+		return nil
+	}
+	return as
+}
+
+// installed reports whether every downloaded file is in place.
+func (m *modelManager) installed() bool {
+	as := m.assets()
+	return len(as) > 0 && embed.Present(m.dir, as)
+}
+
+// config locates the files, preferring the bundled runtime library.
+func (m *modelManager) config() embed.ONNXConfig {
+	c := embed.Config(m.dir)
+	if m.runtime != "" {
+		c.RuntimePath = m.runtime
+	}
+	return c
 }
 
 // ModelStatus implements web.SimilarityModel.
@@ -31,8 +66,9 @@ func (m *modelManager) ModelStatus() web.ModelStatus {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return web.ModelStatus{
-		Installed: !m.downloading && embed.Installed(m.dir), Downloading: m.downloading,
+		Installed: !m.downloading && m.installed(), Downloading: m.downloading,
 		Progress: m.progress, Err: m.err, Dir: m.dir,
+		Bytes: embed.DownloadBytes(m.assets()), BundledRuntime: m.runtime != "",
 	}
 }
 
@@ -67,8 +103,8 @@ func (m *modelManager) embedder() (embed.Embedder, error) {
 	m.mu.Lock()
 	busy := m.downloading
 	m.mu.Unlock()
-	if busy || !embed.Installed(m.dir) {
+	if busy || !m.installed() {
 		return nil, fmt.Errorf("the model is not in %s", m.dir)
 	}
-	return embed.NewONNX(embed.Config(m.dir))
+	return embed.NewONNX(m.config())
 }

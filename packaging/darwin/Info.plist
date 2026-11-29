@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Filled in by scripts/package.sh: @VERSION@ is the numeric release version. -->
+<plist version="1.0">
+<dict>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleName</key>
+  <string>Alexandria</string>
+  <key>CFBundleDisplayName</key>
+  <string>Alexandria</string>
+  <key>CFBundleExecutable</key>
+  <string>alexandria</string>
+  <key>CFBundleIdentifier</key>
+  <string>io.github.us0p.alexandria</string>
+  <key>CFBundleVersion</key>
+  <string>@VERSION@</string>
+  <key>CFBundleShortVersionString</key>
+  <string>@VERSION@</string>
+  <key>CFBundleGetInfoString</key>
+  <string>Revisão espaçada das suas notas</string>
+  <key>NSHumanReadableCopyright</key>
+  <string>Copyright (c) 2026 Luan Lopes. MIT License.</string>
+  <key>CFBundleIconFile</key>
+  <string>alexandria</string>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>pt-BR</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>12.0.0</string>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.education</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+</dict>
+</plist>

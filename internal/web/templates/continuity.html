@@ -126,7 +126,7 @@
     <span class="c-progress__fill" style="width: {{.Percent}}%"></span>
   </div>
   {{else}}
-  <p class="c-field__hint">Sem ele, Claims de notas apagadas e recriadas começam do zero e contradições não são procuradas. São cerca de 270 MB (modelo, tokenizador e ONNX Runtime), conferidos por soma de verificação e guardados só neste computador, fora da Library.</p>
+  <p class="c-field__hint">Sem ele, Claims de notas apagadas e recriadas começam do zero e contradições não são procuradas. São cerca de {{.SizeMB}} MB ({{if .BundledRuntime}}modelo e tokenizador; o ONNX Runtime já vem com o app{{else}}modelo, tokenizador e ONNX Runtime{{end}}), conferidos por soma de verificação e guardados só neste computador, fora da Library.</p>
   {{if .Err}}<p class="c-notice c-notice--error" role="alert"><span class="c-notice__label">Erro</span> O download falhou: {{.Err}}</p>{{end}}
   <div class="o-cluster">
     <button class="c-button c-button--primary" type="button" hx-post="/settings/model/download" hx-target="#similarity-model" hx-swap="outerHTML">Baixar modelo de similaridade</button>

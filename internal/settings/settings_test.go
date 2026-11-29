@@ -132,3 +132,31 @@ func TestNewProvider(t *testing.T) {
 		t.Errorf("OpenAI-compatible: %v %q %v", p, model, err)
 	}
 }
+
+func TestFirstRun(t *testing.T) {
+	tests := []struct {
+		name string
+		st   settings.Settings
+		want bool
+	}{
+		{name: "fresh install", st: settings.Defaults(), want: true},
+		{name: "a Library was opened before", st: settings.Settings{LastLibrary: "/notes"}, want: false},
+		{name: "guide finished or skipped", st: settings.Settings{Onboarded: true}, want: false},
+	}
+	for _, tt := range tests {
+		if got := tt.st.FirstRun(); got != tt.want {
+			t.Errorf("%s: FirstRun() = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestOnboardedRoundTrips(t *testing.T) {
+	s := &settings.Store{ConfigDir: t.TempDir()}
+	if _, err := s.Update(func(st *settings.Settings) { st.Onboarded = true }); err != nil {
+		t.Fatal(err)
+	}
+	st, err := s.Load()
+	if err != nil || !st.Onboarded || st.FirstRun() {
+		t.Errorf("Load() = %+v, %v", st, err)
+	}
+}

@@ -17,6 +17,7 @@ import (
 var (
 	getenv      = os.Getenv
 	newProvider = settings.NewProvider
+	executable  = os.Executable
 )
 
 // settingsBackend connects the settings file, the usage ledger and the LLM
