@@ -100,6 +100,8 @@ type questionView struct {
 	Kind    review.ItemKind
 	Recheck bool
 	Tier    questions.Tier
+	// Link is true for a Question about how two Notes relate (M8).
+	Link bool
 }
 
 type correctionView struct {
@@ -120,6 +122,8 @@ type correctionView struct {
 	// correction of the Note was just proposed.
 	CanReportNote bool
 	NoteReported  bool
+	// Link names both Notes of a Question about a Link (M8), or is nil.
+	Link *linkNotes
 	// NextHref continues the session: the next Question or, after the
 	// last one, the block's end.
 	NextHref  string
@@ -175,7 +179,7 @@ func sourceHref(path string, start, end int) string {
 
 func (s *Server) showReview(w http.ResponseWriter, r *http.Request, v *reviewView) {
 	if c := v.Correction; c != nil {
-		c.CanReportNote = !c.NoteReported && s.noteErrorReporter() != nil
+		c.CanReportNote = !c.NoteReported && c.Link == nil && s.noteErrorReporter() != nil
 	}
 	s.show(w, r, appView{Open: true, Screen: "review", Focus: true, Review: v})
 }
@@ -224,7 +228,7 @@ func questionScreen(b workspace.ReviewBlock, pos int, draft string, n *notice) *
 	it, q := b.Items[pos], b.Questions[pos]
 	return &reviewView{
 		Screen: "question", Notice: n, BlockID: b.ID, Position: pos + 1, Total: len(b.Items), Draft: draft,
-		Question: &questionView{Pos: pos, Prompt: q.Prompt, Kind: it.Kind, Recheck: it.Recheck, Tier: q.Tier},
+		Question: &questionView{Pos: pos, Prompt: q.Prompt, Kind: it.Kind, Recheck: it.Recheck, Tier: q.Tier, Link: pos < len(b.Links) && b.Links[pos] != nil},
 	}
 }
 
@@ -288,6 +292,7 @@ func correctionScreen(c workspace.Correction) *reviewView {
 		Disputed: c.Answer.Disputed, Voided: c.Answer.Voided,
 		CanDispute: !c.Answer.Disputed && c.Answer.Verdict != review.Correct,
 		NextHref:   "/review", BlockDone: done,
+		Link: linkNotesOf(c.Link),
 	}
 	if c.Claim.StartLine > 0 {
 		cv.Lines = strconv.Itoa(c.Claim.StartLine)

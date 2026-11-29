@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/us0p/alexandria-app/internal/challenge"
+
 	"github.com/us0p/alexandria-app/internal/web"
 )
 
@@ -31,6 +33,7 @@ func TestParseFlags(t *testing.T) {
 		{name: "serve", args: []string{"-serve=127.0.0.1:8765"}, want: Config{Serve: "127.0.0.1:8765"}},
 		{name: "both", args: []string{"--serve", ":0", "--library", "/n"}, want: Config{Library: "/n", Serve: ":0"}},
 		{name: "machine dirs", args: []string{"--config-dir", "/c", "--cache-dir", "/k"}, want: Config{ConfigDir: "/c", CacheDir: "/k"}},
+		{name: "dev level size", args: []string{"--dev-level-questions", "4"}, want: Config{DevLevelQuestions: 4}},
 		{name: "unknown flag", args: []string{"--nope"}, wantErr: true},
 		{name: "stray argument", args: []string{"/notes"}, wantErr: true},
 	}
@@ -192,5 +195,14 @@ func TestServeReportsAClosedListener(t *testing.T) {
 func TestListenAndServeBadAddress(t *testing.T) {
 	if err := ListenAndServe(t.Context(), testLog(&bytes.Buffer{}), "not-an-address", http.NotFoundHandler()); err == nil {
 		t.Error("ListenAndServe accepted a bad address")
+	}
+}
+
+func TestCapLevelsForDevelopment(t *testing.T) {
+	saved := challenge.Levels
+	t.Cleanup(func() { challenge.Levels = saved })
+	capLevels(12)
+	if got := []int{challenge.Levels[0].Questions, challenge.Levels[1].Questions, challenge.Levels[2].Questions}; got[0] != 10 || got[1] != 12 || got[2] != 12 {
+		t.Errorf("capped levels = %v, want 10 12 12", got)
 	}
 }

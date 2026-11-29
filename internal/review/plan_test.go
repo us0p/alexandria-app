@@ -143,3 +143,27 @@ func TestBlocks(t *testing.T) {
 		t.Errorf("NextBlock of 3 = %v", claimIDs(got))
 	}
 }
+
+func TestLinkIntakeIsSeparateFromClaimIntake(t *testing.T) {
+	links := []string{"link:a", "link:b", "link:c", "link:d", "link:e"}
+	plan := review.Plan(review.PlanInput{
+		End: day(1), Queue: queue(4), NewPerDay: 2, IntroducedToday: 1,
+		LinkQueue: links, NewLinksPerDay: 3, LinksIntroducedToday: 1,
+		InReview: []review.InReview{{ClaimID: "link:z", Card: review.Card{Due: day(0)}}},
+		Rechecks: []string{"link:y"},
+	})
+	want := []string{"link:z:due", "link:y:new", "q00:new", "link:a:new", "link:b:new"}
+	if got := claimIDs(plan); !slices.Equal(got, want) {
+		t.Errorf("plan = %v\nwant   %v", got, want)
+	}
+	// A full Claim intake leaves the Link intake untouched, and the other
+	// way round.
+	plan = review.Plan(review.PlanInput{End: day(1), Queue: queue(4), NewPerDay: 2, IntroducedToday: 2, LinkQueue: links, NewLinksPerDay: 3})
+	if got := claimIDs(plan); !slices.Equal(got, []string{"link:a:new", "link:b:new", "link:c:new"}) {
+		t.Errorf("plan with a full Claim intake = %v", got)
+	}
+	plan = review.Plan(review.PlanInput{End: day(1), Queue: queue(4), NewPerDay: 2, LinkQueue: links, NewLinksPerDay: 3, LinksIntroducedToday: 5})
+	if got := claimIDs(plan); !slices.Equal(got, []string{"q00:new", "q01:new"}) {
+		t.Errorf("plan with a full Link intake = %v", got)
+	}
+}

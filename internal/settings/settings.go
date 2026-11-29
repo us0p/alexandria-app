@@ -34,6 +34,8 @@ func (p ProviderKind) Valid() bool { return p == ProviderGemini || p == Provider
 // Defaults.
 const (
 	DefaultNewClaimsPerDay = 10
+	// DefaultNewLinksPerDay is the daily intake of new Link items (M8).
+	DefaultNewLinksPerDay = 3
 	// EnvAPIKey is the environment variable read when no key is saved.
 	EnvAPIKey = "GEMINI_API_KEY" //nolint:gosec // the name of a variable, not a credential
 )
@@ -51,6 +53,9 @@ type Settings struct {
 	// NewClaimsPerDay caps how many new Claims enter the Daily Review per
 	// day (used from M4). Extraction itself is not limited by it.
 	NewClaimsPerDay int `json:"newClaimsPerDay"`
+	// NewLinksPerDay caps how many new Link items (Questions about how two
+	// Notes relate) enter the Daily Review per day: an intake of its own.
+	NewLinksPerDay int `json:"newLinksPerDay,omitempty"`
 	// LastLibrary is the Library folder opened last, reopened on startup.
 	LastLibrary string `json:"lastLibrary,omitempty"`
 }
@@ -62,6 +67,7 @@ func Defaults() Settings {
 		Model:            llm.DefaultGeminiModel,
 		DailyTokenBudget: llm.DefaultDailyBudget,
 		NewClaimsPerDay:  DefaultNewClaimsPerDay,
+		NewLinksPerDay:   DefaultNewLinksPerDay,
 	}
 }
 
@@ -79,6 +85,9 @@ func (s Settings) normalize() Settings {
 	}
 	if s.NewClaimsPerDay <= 0 {
 		s.NewClaimsPerDay = d.NewClaimsPerDay
+	}
+	if s.NewLinksPerDay <= 0 {
+		s.NewLinksPerDay = d.NewLinksPerDay
 	}
 	s.APIKey = strings.TrimSpace(s.APIKey)
 	s.BaseURL = strings.TrimSpace(s.BaseURL)

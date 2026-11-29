@@ -44,6 +44,7 @@ type settingsView struct {
 	DefaultBaseURL   string
 	DailyTokenBudget int
 	NewClaimsPerDay  int
+	NewLinksPerDay   int
 	SpentToday       int
 	// Similarity is the similarity model section.
 	Similarity *modelView
@@ -84,6 +85,7 @@ func (s *Server) fillSettingsView(v *settingsView, st settings.Settings) {
 	v.Available = true
 	v.Provider, v.Model, v.BaseURL = st.Provider, st.Model, st.BaseURL
 	v.DailyTokenBudget, v.NewClaimsPerDay = st.DailyTokenBudget, st.NewClaimsPerDay
+	v.NewLinksPerDay = st.NewLinksPerDay
 	key, fromEnv := st.Key(s.settings.Getenv)
 	v.KeyMask = settings.Mask(key)
 	switch {
@@ -122,6 +124,11 @@ func formSettings(r *http.Request, saved settings.Settings) (settings.Settings, 
 	}
 	if st.NewClaimsPerDay, err = positive(r.PostFormValue("newClaimsPerDay")); err != nil {
 		return st, fmt.Errorf("novas Claims por dia: %w", err)
+	}
+	if raw := r.PostFormValue("newLinksPerDay"); raw != "" {
+		if st.NewLinksPerDay, err = positive(raw); err != nil {
+			return st, fmt.Errorf("novas conexões por dia: %w", err)
+		}
 	}
 	if st.Provider == settings.ProviderOpenAI {
 		if st.Model == "" {

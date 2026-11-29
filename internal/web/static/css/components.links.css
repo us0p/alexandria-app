@@ -1,0 +1,27 @@
+/* Components: Link items (M8), the reader's "Relações" and the
+   "Conexões" row of the "Desafios" screen. */
+
+.c-relations {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-3);
+}
+
+.c-relation__line {
+  margin: 0;
+  font-family: var(--font-read);
+}
+
+.c-relation__why {
+  margin: var(--space-1) 0 0;
+  font-family: var(--font-read);
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.c-levels__kind {
+  margin: var(--space-2) 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}

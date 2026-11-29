@@ -110,6 +110,8 @@ type challengeView struct {
 	Notice *notice
 	Topic  string
 	Level  challenge.Level
+	// Kind is the Timed or the Connection Challenge (M8).
+	Kind challenge.Kind
 	// Retry offers to try the preparation again after it failed.
 	Retry bool
 
@@ -252,7 +254,7 @@ func expected(q questions.Stored) string {
 
 func challengeScreen(r workspace.ChallengeRun) *challengeView {
 	v := &challengeView{
-		RunID: r.ID, Topic: r.Challenge.Topic, Level: r.Challenge.Level, Total: len(r.Items), Combo: r.Combo,
+		RunID: r.ID, Topic: r.Challenge.Topic, Level: r.Challenge.Level, Kind: r.Challenge.Kind, Total: len(r.Items), Combo: r.Combo,
 	}
 	if n := len(r.Answers); n > 0 {
 		a := r.Answers[n-1]
@@ -341,7 +343,7 @@ func (s *Server) handlePrepareChallenge(w http.ResponseWriter, r *http.Request) 
 		s.show(w, r, s.challenges(r.Context(), errorNotice("Desafio inválido.")))
 		return
 	}
-	s.showChallenge(w, r, &challengeView{Screen: "preparing", Topic: topic, Level: level})
+	s.showChallenge(w, r, &challengeView{Screen: "preparing", Topic: topic, Level: level, Kind: kindOf(r.URL.Query())})
 }
 
 func (s *Server) handleStartChallenge(w http.ResponseWriter, r *http.Request) {
@@ -359,7 +361,21 @@ func (s *Server) handleStartChallenge(w http.ResponseWriter, r *http.Request) {
 		s.show(w, r, s.challenges(r.Context(), errorNotice("Desafio inválido.")))
 		return
 	}
-	run, err := cw.StartChallenge(r.Context(), topic, level)
+	kind := kindOf(r.PostForm)
+	var (
+		run workspace.ChallengeRun
+		err error
+	)
+	if kind == challenge.KindConnection {
+		conn := s.connectionWorkspace()
+		if conn == nil {
+			s.challengeUnavailable(w, r)
+			return
+		}
+		run, err = conn.StartConnectionChallenge(r.Context(), topic, level)
+	} else {
+		run, err = cw.StartChallenge(r.Context(), topic, level)
+	}
 	var blocked *workspace.BlockedError
 	switch {
 	case errors.As(err, &blocked):
@@ -371,7 +387,7 @@ func (s *Server) handleStartChallenge(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		s.log.Error("start challenge", "topic", topic, "level", level, "err", err)
 		s.showChallenge(w, r, &challengeView{
-			Screen: "preparing", Topic: topic, Level: level, Retry: true,
+			Screen: "preparing", Topic: topic, Level: level, Kind: kind, Retry: true,
 			Notice: errorNotice("Não foi possível preparar as perguntas. %s", describeLLMError(err)),
 		})
 		return

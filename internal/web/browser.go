@@ -45,6 +45,8 @@ type readerView struct {
 	ClaimsHref string
 	// Excerpt is the passage a Correction pointed at, when asked for.
 	Excerpt *excerptView
+	// Relations are the Note's Link items with their relations (M8).
+	Relations []relationView
 }
 
 type typedLinkView struct {
@@ -116,6 +118,7 @@ func (s *Server) notesPage(q url.Values) appView {
 			b.Reader.NoteHref = notesHref(b.Topic, p)
 			b.Reader.ClaimsHref = claimsHref(b.Topic, p)
 			b.Reader.Excerpt = excerpt(b.Reader.Note, q.Get("lines"))
+			s.relationsFor(context.Background(), b.Reader)
 			if q.Get("view") == "claims" {
 				b.Reader.View = "claims"
 				b.Reader.Claims, _ = s.claimsFor(context.Background(), p)

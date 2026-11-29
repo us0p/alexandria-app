@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/us0p/alexandria-app/internal/challenge"
 	"github.com/us0p/alexandria-app/internal/llm"
 	"github.com/us0p/alexandria-app/internal/settings"
 	"github.com/us0p/alexandria-app/internal/web"
@@ -37,6 +38,10 @@ type Config struct {
 	// ExtractOnly, a comma-separated list of Note paths, limits Claim
 	// extraction to those Notes: a development aid to keep a run cheap.
 	ExtractOnly string
+	// DevLevelQuestions, when above 0, caps how many Questions each
+	// Challenge Level asks: a development aid to try a Challenge on a
+	// small Topic (a few Links). Never set in a release.
+	DevLevelQuestions int
 }
 
 // ParseFlags reads the command line (without the program name).
@@ -49,6 +54,7 @@ func ParseFlags(args []string, output io.Writer) (Config, error) {
 	fs.StringVar(&c.ConfigDir, "config-dir", "", "per-machine config directory (default: the user config directory); for development")
 	fs.StringVar(&c.CacheDir, "cache-dir", "", "per-machine cache directory (default: the user cache directory); for development")
 	fs.StringVar(&c.ExtractOnly, "extract-only", "", "extract Claims only from these comma-separated Note paths; for development")
+	fs.IntVar(&c.DevLevelQuestions, "dev-level-questions", 0, "cap the Questions of every Challenge Level at this number; for development")
 	if err := fs.Parse(args); err != nil {
 		return Config{}, err
 	}
@@ -67,6 +73,10 @@ func NewServer(log *slog.Logger, c Config, opts web.Options) (*web.Server, error
 	if err != nil {
 		return nil, err
 	}
+	if c.DevLevelQuestions > 0 {
+		capLevels(c.DevLevelQuestions)
+		log.Warn("development: Challenge Levels capped", "questions", c.DevLevelQuestions)
+	}
 	store := &settings.Store{ConfigDir: dirs.ConfigDir}
 	st, err := store.Load()
 	if err != nil {
@@ -76,8 +86,11 @@ func NewServer(log *slog.Logger, c Config, opts web.Options) (*web.Server, error
 	if opts.Settings == nil {
 		opts.Settings = backend
 	}
-	dirs.Extraction = workspace.ExtractionConfig{NewExtractor: backend.extractor, Only: c.extractOnly(), Log: log}
-	dirs.Review = workspace.ReviewConfig{NewGenerator: backend.generator, NewCorrector: backend.corrector, NewClaimsPerDay: backend.newClaimsPerDay}
+	dirs.Extraction = workspace.ExtractionConfig{NewExtractor: backend.extractor, NewInferrer: backend.inferrer, Only: c.extractOnly(), Log: log}
+	dirs.Review = workspace.ReviewConfig{
+		NewGenerator: backend.generator, NewCorrector: backend.corrector,
+		NewClaimsPerDay: backend.newClaimsPerDay, NewLinksPerDay: backend.newLinksPerDay,
+	}
 	dirs.NoteEdits = workspace.NoteEditConfig{NewProvider: backend.correctionLLM}
 	models := newModelManager(dirs.CacheDir)
 	dirs.Continuity = workspace.ContinuityConfig{NewEmbedder: models.embedder, NewJudge: backend.judge, Log: log}
@@ -176,4 +189,12 @@ func ListenAndServe(ctx context.Context, log *slog.Logger, addr string, h http.H
 		return err
 	}
 	return Serve(ctx, log, l, h)
+}
+
+// capLevels caps the Questions of every Challenge Level at n
+// (--dev-level-questions).
+func capLevels(n int) {
+	for i := range challenge.Levels {
+		challenge.Levels[i].Questions = min(challenge.Levels[i].Questions, n)
+	}
 }

@@ -62,6 +62,13 @@ type PlanInput struct {
 	IntroducedToday int
 	// NewPerDay is the daily intake of new Claims.
 	NewPerDay int
+	// LinkQueue are the Link items (M8) that have not entered review, in
+	// the order they were recorded. They have their own intake:
+	// NewLinksPerDay minus LinksIntroducedToday. Due and Rechecked Link
+	// items come in through InReview and Rechecks, like Claims.
+	LinkQueue            []string
+	LinksIntroducedToday int
+	NewLinksPerDay       int
 }
 
 // Item is one Claim of the Daily Review.
@@ -75,7 +82,8 @@ type Item struct {
 // Plan returns the Questions due today, one per Claim: the due cards
 // (earliest due first), then the Rechecks of Claims that are not due, then
 // today's new intake from the head of the queue, at most NewPerDay minus the
-// Claims already introduced today.
+// Claims already introduced today, then the new Link items, at most
+// NewLinksPerDay minus the Link items already introduced today.
 func Plan(in PlanInput) []Item {
 	recheck := map[string]bool{}
 	for _, id := range in.Rechecks {
@@ -108,6 +116,18 @@ func Plan(in PlanInput) []Item {
 	}
 	room := max(in.NewPerDay-in.IntroducedToday, 0)
 	for _, id := range in.Queue {
+		if room == 0 {
+			break
+		}
+		if seen[id] || inReview[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, Item{ClaimID: id, Kind: KindNew})
+		room--
+	}
+	room = max(in.NewLinksPerDay-in.LinksIntroducedToday, 0)
+	for _, id := range in.LinkQueue {
 		if room == 0 {
 			break
 		}

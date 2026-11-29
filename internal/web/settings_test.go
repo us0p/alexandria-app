@@ -85,7 +85,7 @@ func TestSettingsScreenNeverRendersTheKey(t *testing.T) {
 		t.Fatal("the settings page renders the API key")
 	}
 	mustContain(t, body, "Configurações", "••••9876", "Chave salva neste computador", "Remover a chave salva",
-		`name="dailyTokenBudget"`, `value="200000"`, `name="newClaimsPerDay"`, `value="10"`, "Usados hoje neste computador: 1234",
+		`name="dailyTokenBudget"`, `value="200000"`, `name="newClaimsPerDay"`, `value="10"`, `name="newLinksPerDay"`, `value="3"`, "Usados hoje neste computador: 1234",
 		"Testar conexão", `hx-post="/settings/models"`, `aria-current="page">Configurações`)
 }
 
@@ -119,9 +119,13 @@ func TestSaveSettingsKeepsTheKeyWhenBlankAndWakesExtraction(t *testing.T) {
 
 	form := validForm()
 	form.Set("model", "gemini-2.5-flash")
+	form.Set("newLinksPerDay", "5")
 	rec := postForm(t, srv, "/settings", form)
 	mustContain(t, rec.Body.String(), "Configurações salvas.")
 	got, _ := fs.Load()
+	if got.NewLinksPerDay != 5 {
+		t.Errorf("new links per day = %d, want 5", got.NewLinksPerDay)
+	}
 	if got.APIKey != secretKey || got.Model != "gemini-2.5-flash" || got.DailyTokenBudget != 50000 {
 		t.Errorf("saved = %+v", got)
 	}
@@ -146,6 +150,7 @@ func TestSaveSettingsValidates(t *testing.T) {
 	cases := map[string]func(url.Values){
 		"budget":       func(f url.Values) { f.Set("dailyTokenBudget", "-3") },
 		"claims a day": func(f url.Values) { f.Set("newClaimsPerDay", "abc") },
+		"links a day":  func(f url.Values) { f.Set("newLinksPerDay", "0") },
 		"base url":     func(f url.Values) { f.Set("provider", "openai"); f.Set("baseUrl", "localhost:11434") },
 		"model":        func(f url.Values) { f.Set("provider", "openai"); f.Set("model", "") },
 	}

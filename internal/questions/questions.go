@@ -195,3 +195,7 @@ func normalize(s string) string {
 	s = accents.Replace(strings.ToLower(strings.TrimSpace(s)))
 	return strings.Trim(s, " .,;:!?\"'`*_()[]")
 }
+
+// Stamp gives a Question built outside this package (the derived Questions
+// about Links) its stable id, derived from its content like every other.
+func Stamp(q Question) Question { return withID(q) }

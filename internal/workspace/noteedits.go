@@ -194,6 +194,11 @@ func (w *Workspace) ReportNoteError(ctx context.Context, answerID, comment strin
 	if err != nil {
 		return c, noteedit.Edit{}, err
 	}
+	if c.Claim.ID == "" {
+		// An answer about a Link (M8) rests on no single passage to
+		// correct.
+		return c, noteedit.Edit{}, ErrNoClaimToCorrect
+	}
 	e, err := w.FlagClaim(ctx, c.Claim.ID, comment)
 	return c, e, err
 }

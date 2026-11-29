@@ -30,9 +30,12 @@ linters:
   settings:
     misspell:
       locale: US
-      # UI copy is Portuguese: "Progresso" is a screen, not "Progression".
+      # UI copy is Portuguese: "Progresso" is a screen, not "Progression";
+      # and misspell splits "relação" at the "ç" and reads "rela" as a typo
+      # of "real".
       ignore-rules:
         - progresso
+        - rela
     nolintlint:
       require-explanation: true
       require-specific: true

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/us0p/alexandria-app/internal/challenge"
+	"github.com/us0p/alexandria-app/internal/links"
 	"github.com/us0p/alexandria-app/internal/projection"
 	"github.com/us0p/alexandria-app/internal/questions"
 	"github.com/us0p/alexandria-app/internal/review"
@@ -97,6 +98,13 @@ type TopicChallenge struct {
 	Claims int
 	Seen   int
 	Levels [3]ChallengeLevel
+	// Links counts the Topic's Link items (both Notes share the Topic and
+	// have Claims, and the relation is known) and LinksSeen those answered
+	// in the Daily Review. Connection holds the levels of the Topic's
+	// Connection Challenge, whose Progress is its own (M8).
+	Links      int
+	LinksSeen  int
+	Connection [3]ChallengeLevel
 }
 
 // ChallengeRun is a run with its Questions, as the session shows it.
@@ -126,9 +134,30 @@ func (r ChallengeRun) Next() int {
 // draw from. Each seen Claim gets one auto-checked Question when the run is
 // prepared, so the draw is over Claims and no Question repeats in a run.
 func seenClaims(ids []string) []challenge.Question {
+	return seenItems(challenge.KindTimed, ids)
+}
+
+// seenItems maps a Topic's seen Claims (Timed) or Link items (Connection)
+// to the shape the Challenge rules draw from.
+func seenItems(k challenge.Kind, ids []string) []challenge.Question {
 	out := make([]challenge.Question, len(ids))
 	for i, id := range ids {
-		out[i] = challenge.Question{ID: id, Source: challenge.SourceClaim, Format: challenge.FormatMultipleChoice, Seen: true}
+		out[i] = challenge.Question{ID: id, Source: k.Source(), Format: challenge.FormatMultipleChoice, Seen: true}
+	}
+	return out
+}
+
+// levelsOf is where the three levels of a Topic stand for a Kind.
+func levelsOf(p challenge.Progress, eligible int) [3]ChallengeLevel {
+	var out [3]ChallengeLevel
+	for i, spec := range challenge.Levels {
+		lp := p.Level(spec.Level)
+		missing := challenge.Missing(eligible, spec.Level)
+		out[i] = ChallengeLevel{
+			LevelSpec: spec, Unlocked: p.Unlocked(spec.Level), Missing: missing,
+			Blocked:     challenge.Draw{Missing: missing}.BlockedReason(),
+			Completions: lp.Completions, Record: lp.Record,
+		}
 	}
 	return out
 }
@@ -174,7 +203,39 @@ func (w *Workspace) topicChallenges(ctx context.Context) ([]TopicChallenge, erro
 		}
 		out = append(out, t)
 	}
+	if err := w.connectionLevels(ctx, out); err != nil {
+		return nil, err
+	}
 	return out, nil
+}
+
+// connectionLevels fills in the Connection Challenge of every Topic.
+func (w *Workspace) connectionLevels(ctx context.Context, topics []TopicChallenge) error {
+	db := w.cache.DB()
+	conns, err := projection.ConnectionTopics(ctx, db)
+	if err != nil {
+		return err
+	}
+	byTopic := map[string]projection.TopicLinks{}
+	for _, c := range conns {
+		byTopic[c.Topic] = c
+	}
+	progressOf, err := projection.AllChallengeProgress(ctx, db, challenge.KindConnection)
+	if err != nil {
+		return err
+	}
+	for i := range topics {
+		t := &topics[i]
+		c := byTopic[t.Topic]
+		p, ok := progressOf[t.Topic]
+		if !ok {
+			p = challenge.NewProgress(challenge.KindConnection, t.Topic)
+		}
+		seen := c.Seen()
+		t.Links, t.LinksSeen = len(c.Links), len(seen)
+		t.Connection = levelsOf(p, len(challenge.Eligible(challenge.KindConnection, seenItems(challenge.KindConnection, seen))))
+	}
+	return nil
 }
 
 // OpenChallenge returns the run in progress, if any. Looking ends the runs
@@ -202,7 +263,19 @@ func (w *Workspace) OpenChallenge(ctx context.Context) (ChallengeRun, bool, erro
 // Question is ready. A run of the same Challenge in progress is resumed;
 // one of another Challenge is abandoned.
 func (w *Workspace) StartChallenge(ctx context.Context, topic string, level challenge.Level) (ChallengeRun, error) {
-	ch := challenge.Challenge{Kind: challenge.KindTimed, Topic: topic, Level: level}
+	return w.startChallenge(ctx, challenge.Challenge{Kind: challenge.KindTimed, Topic: topic, Level: level})
+}
+
+// StartConnectionChallenge prepares and starts a run of a Topic's
+// Connection Challenge (M8): the same rules as StartChallenge, drawn from
+// the Topic's Link items seen in the Daily Review, with Progress of its
+// own.
+func (w *Workspace) StartConnectionChallenge(ctx context.Context, topic string, level challenge.Level) (ChallengeRun, error) {
+	return w.startChallenge(ctx, challenge.Challenge{Kind: challenge.KindConnection, Topic: topic, Level: level})
+}
+
+func (w *Workspace) startChallenge(ctx context.Context, ch challenge.Challenge) (ChallengeRun, error) {
+	topic, level := ch.Topic, ch.Level
 	if err := ch.Validate(); err != nil {
 		return ChallengeRun{}, err
 	}
@@ -236,6 +309,9 @@ func (w *Workspace) StartChallenge(ctx context.Context, topic string, level chal
 		return ChallengeRun{}, fmt.Errorf("%w: %s level %d", challenge.ErrLevelLocked, topic, level)
 	}
 	seen, err := w.seenOf(ctx, topic)
+	if ch.Kind == challenge.KindConnection {
+		seen, err = w.seenLinksOf(ctx, topic)
+	}
 	if err != nil {
 		return ChallengeRun{}, err
 	}
@@ -287,7 +363,7 @@ func (w *Workspace) prepare(ctx context.Context, ch challenge.Challenge, seen []
 				pool = append(pool, id)
 			}
 		}
-		draw, err := challenge.DrawQuestions(ch, seenClaims(pool), rng)
+		draw, err := challenge.DrawQuestions(ch, seenItems(ch.Kind, pool), rng)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -301,7 +377,7 @@ func (w *Workspace) prepare(ctx context.Context, ch challenge.Challenge, seen []
 		for i, q := range draw.Questions {
 			claimIDs[i] = q.ID
 		}
-		qs, err := w.challengeQuestions(ctx, claimIDs)
+		qs, err := w.topicQuestions(ctx, ch.Topic, claimIDs)
 		if err != nil {
 			lastErr = err
 		}
@@ -314,7 +390,7 @@ func (w *Workspace) prepare(ctx context.Context, ch challenge.Challenge, seen []
 			}
 			items = append(items, challenge.Item{ClaimID: q.ClaimID, QuestionID: q.ID})
 			drawn = append(drawn, challenge.Question{
-				ID: q.ID, Source: challenge.SourceClaim, Format: challengeFormat(q.Format), Seen: true, Text: q.Prompt, Options: q.Options,
+				ID: q.ID, Source: ch.Kind.Source(), Format: challengeFormat(q.Format), Seen: true, Text: q.Prompt, Options: q.Options,
 			})
 		}
 		if len(drawn) == len(claimIDs) {
@@ -343,20 +419,31 @@ func challengeFormat(f questions.Format) challenge.Format {
 	return challenge.FormatOpen
 }
 
-// challengeQuestions returns an auto-checked Question for each Claim, at
-// the tier its Knowledge Level calls for, as the Daily Review does. A
+// topicQuestions returns an auto-checked Question for each Claim or Link
+// item of a run of topic, at the tier its Knowledge Level calls for, as the
+// Daily Review does. A
 // usable Question of any auto-checked format already in the pool comes
 // first. The rest are made in batches: first in a preferred format that
 // rotates over the run (so a run mixes formats), then as a cloze and then
 // as a true statement, both derived without the LLM, so a failing LLM still
 // leaves a playable run. A nil entry means no Question could be made.
-func (w *Workspace) challengeQuestions(ctx context.Context, claimIDs []string) ([]*questions.Question, error) {
+//
+// A Link item's Questions (M8) are derived (linkQuestion), so the pool is
+// not searched first:
+// the derived Question is the one in the pool when the relation is
+// unchanged, and a pool Question about an older relation is never asked.
+// The cloze round asks a Link item "which Note completes this sentence?",
+// with the Topic's other Notes as options.
+func (w *Workspace) topicQuestions(ctx context.Context, topic string, claimIDs []string) ([]*questions.Question, error) {
 	w.rv.mu.Lock()
 	defer w.rv.mu.Unlock()
 	db := w.cache.DB()
 	out := make([]*questions.Question, len(claimIDs))
 	preferred := func(i int) questions.Format { return autoFormats[i%len(autoFormats)] }
 	for i, id := range claimIDs {
+		if links.IsItemID(id) {
+			continue
+		}
 		card, err := projection.CardOf(ctx, db, id)
 		if err != nil {
 			return nil, err
@@ -386,7 +473,7 @@ func (w *Workspace) challengeQuestions(ctx context.Context, claimIDs []string) (
 		)
 		for i, q := range out {
 			if q == nil {
-				reqs, idx = append(reqs, QuestionRequest{ClaimID: claimIDs[i], Format: round(i)}), append(idx, i)
+				reqs, idx = append(reqs, QuestionRequest{ClaimID: claimIDs[i], Format: round(i), Topic: topic}), append(idx, i)
 			}
 		}
 		if len(reqs) == 0 {
@@ -563,6 +650,9 @@ func (w *Workspace) challengeRun(ctx context.Context, id string) (ChallengeRun, 
 	for _, tc := range topics {
 		if tc.Topic == r.Challenge.Topic {
 			out.Levels = tc.Levels
+			if r.Challenge.Kind == challenge.KindConnection {
+				out.Levels = tc.Connection
+			}
 		}
 	}
 	return out, nil

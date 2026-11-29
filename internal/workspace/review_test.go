@@ -14,6 +14,7 @@ import (
 
 	"github.com/us0p/alexandria-app/internal/claims"
 	"github.com/us0p/alexandria-app/internal/library"
+	"github.com/us0p/alexandria-app/internal/links"
 	"github.com/us0p/alexandria-app/internal/llm"
 	"github.com/us0p/alexandria-app/internal/noteedit"
 	"github.com/us0p/alexandria-app/internal/questions"
@@ -61,6 +62,16 @@ type fakeLLM struct {
 	judgements    int
 	// hold, when set, blocks extraction until it is closed.
 	hold chan struct{}
+	// inferences counts the Link relations inferred (M8).
+	inferences int
+	// lastCorr is the user content of the last Correction.
+	lastCorr string
+}
+
+func (f *fakeLLM) lastCorrection() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.lastCorr
 }
 
 var (
@@ -119,8 +130,12 @@ func (f *fakeLLM) Generate(_ context.Context, req llm.Request) (llm.Response, er
 		f.fixes++
 		f.lastFix = req.User
 		return llm.Response{Text: `{"changed": true, "lines": ["O fato corrigido."], "reason": "Estava errado."}`, Usage: llm.Usage{Total: 30}}, nil
+	case links.InferPrompt:
+		f.inferences++
+		return llm.Response{Text: `{"relation":"expands","rationale":"O hub aprofunda o assunto da nota ligada."}`, Model: "inf", Usage: llm.Usage{Total: 40}}, nil
 	case review.CorrectionPrompt:
 		f.corrections++
+		f.lastCorr = req.User
 		answer := ""
 		if m := answerTag.FindStringSubmatch(req.User); m != nil {
 			answer = m[1]
