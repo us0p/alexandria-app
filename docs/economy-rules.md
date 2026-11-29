@@ -72,6 +72,7 @@ One-time, tiered where listed, and none is secret. None rewards volume. Each is 
 
 - Level n (1–5) needs at least n × 20% of the Topic's active Claims to be Mature (FSRS stability ≥ 21 days). Level 1 is the floor. **Level 5 also needs at least 20 Claims.** The comparison uses exact integer arithmetic.
 - Adding a Note adds Claims that are not Mature yet, so it can lower the level.
+- Only active Claims count, toward the Topic Level and toward Mature Claims: a Claim matched to an older one (M7) counts once, as the Claim it continues as, and a Retired or Purged Claim counts zero. A match, a Retirement or a Revalidation recomputes every Topic, since a restored Claim brings its card back and a retired one may move to another Note. A level above the Topic's best so far is celebrated once. A new Topic's first level is not.
 - The Topic Level shows on Desafios and in the Topic list.
 
 ## Celebrations

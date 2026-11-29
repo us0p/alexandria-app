@@ -248,11 +248,25 @@ func (a *applier) apply() error {
 		}
 		return a.noteExtracted(x)
 	}
-	if r, ok, err := claims.RetiredKind.Decode(e); err != nil || ok {
+	if _, ok, err := claims.RetiredKind.Decode(e); err != nil || ok {
 		if err != nil {
 			return err
 		}
-		return a.topicLevelsOfClaim(r.ClaimID)
+		// The Claim may have moved to the Note it was matched in instead
+		// (M7), and its Note may be gone: every Topic is recomputed.
+		return a.allTopicLevels()
+	}
+	if _, ok, err := claims.MatchingKind.Decode(e); err != nil || ok {
+		if err != nil {
+			return err
+		}
+		return a.claimsMerged()
+	}
+	if _, ok, err := claims.MatchResolvedKind.Decode(e); err != nil || ok {
+		if err != nil {
+			return err
+		}
+		return a.claimsMerged()
 	}
 	if ap, ok, err := noteedit.AppliedKind.Decode(e); err != nil || ok {
 		if err != nil {
@@ -590,12 +604,43 @@ func (a *applier) noteExtracted(x claims.NoteExtracted) error {
 			}
 		}
 	}
+	if len(x.Kept) > 0 || len(x.Retired) > 0 {
+		// Revalidation kept or retired Claims of earlier versions, and a
+		// retired one may have moved to another Note instead.
+		return a.allTopicLevels()
+	}
 	return a.topicLevelsOfNote(x.NotePath)
 }
 
+// claimsMerged follows a match applied or accepted (M7): the new Claim
+// continues as the old one, which may be restored from Retired with its
+// card, so the Mature count and the Topic Levels can change without an
+// answer.
+func (a *applier) claimsMerged() error {
+	if err := a.matureClaims(); err != nil {
+		return err
+	}
+	return a.allTopicLevels()
+}
+
+// allTopicLevels recomputes the Topic Level of every Topic.
+func (a *applier) allTopicLevels() error {
+	levels, err := topicLevelsFor(a.ctx, a.tx, nil)
+	if err != nil {
+		return err
+	}
+	return a.recordTopicLevels(levels)
+}
+
 func (a *applier) topicLevelsOfClaim(claimID string) error {
+	// An answer to a Claim matched to an older one counts for the Claim it
+	// continues as (the Review projector moved it there).
+	claimID, err := CanonicalClaim(a.ctx, a.tx, claimID)
+	if err != nil {
+		return err
+	}
 	var path string
-	err := a.tx.QueryRowContext(a.ctx, `SELECT note_path FROM claims WHERE id = ?`, claimID).Scan(&path)
+	err = a.tx.QueryRowContext(a.ctx, `SELECT note_path FROM claims WHERE id = ?`, claimID).Scan(&path)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -633,6 +678,12 @@ func (a *applier) topicLevels(topics []string) error {
 	if err != nil {
 		return err
 	}
+	return a.recordTopicLevels(levels)
+}
+
+// recordTopicLevels records the Topic Levels computed, celebrating a level
+// above a Topic's best.
+func (a *applier) recordTopicLevels(levels []TopicLevel) error {
 	for _, tl := range levels {
 		var best int
 		err := a.tx.QueryRowContext(a.ctx, `SELECT best FROM economy_topic_levels WHERE topic = ?`, tl.Topic).Scan(&best)
