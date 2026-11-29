@@ -146,14 +146,72 @@ func TestProgressPartialXPUntilCompleted(t *testing.T) {
 	want := []challenge.Reward{
 		{XP: 15},
 		{XP: 36, Coins: 50, FirstCompletion: true, NewRecord: true, Unlocked: 2},
-		{},       // level 1 already completed: no partial XP
-		{XP: 12}, // level 2 never completed: partial XP
+		{PartialXPWithheld: true}, // level 1 already completed: no partial XP
+		{XP: 12},                  // level 2 never completed: partial XP
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("rewards = %+v\nwant      %+v", got, want)
 	}
-	if challenge.PartialXP != challenge.PartialXPEveryRun {
-		t.Error("Apply must follow the product owner's rule: partial XP on every run")
+	if challenge.PartialXP != challenge.PartialXPUntilCompleted {
+		t.Error("Apply must follow the product owner's rule: partial XP only until the level is completed")
+	}
+}
+
+func TestApplyPaysPartialXPOnlyUntilTheLevelIsCompleted(t *testing.T) {
+	const s = time.Second
+	tests := []struct {
+		name     string
+		outcomes []challenge.Outcome
+		want     []challenge.Reward
+	}{
+		{
+			name:     "timeouts before the first completion pay partial XP",
+			outcomes: []challenge.Outcome{timedOut(1, 9), timedOut(1, 4)},
+			want:     []challenge.Reward{{XP: 27}, {XP: 12}},
+		},
+		{
+			name:     "a timeout after the first completion pays 0",
+			outcomes: []challenge.Outcome{completed(1, 5, s), timedOut(1, 9)},
+			want: []challenge.Reward{
+				{XP: 45, Coins: 50, FirstCompletion: true, NewRecord: true, Unlocked: 2},
+				{PartialXPWithheld: true},
+			},
+		},
+		{
+			name:     "a timeout with nothing answered withholds nothing",
+			outcomes: []challenge.Outcome{completed(1, 5, s), timedOut(1, 0)},
+			want: []challenge.Reward{
+				{XP: 45, Coins: 50, FirstCompletion: true, NewRecord: true, Unlocked: 2},
+				{},
+			},
+		},
+		{
+			name:     "only a new record earns XP after the first completion",
+			outcomes: []challenge.Outcome{completed(1, 5, s), timedOut(1, 9), completed(1, 3, s), completed(1, 8, s)},
+			want: []challenge.Reward{
+				{XP: 45, Coins: 50, FirstCompletion: true, NewRecord: true, Unlocked: 2},
+				{PartialXPWithheld: true},
+				{},
+				{XP: 54, NewRecord: true},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := challenge.NewProgress(challenge.KindTimed, "golang")
+			var got []challenge.Reward
+			for i, o := range tt.outcomes {
+				var r challenge.Reward
+				var err error
+				if p, r, err = p.Apply(o); err != nil {
+					t.Fatalf("outcome %d: %v", i+1, err)
+				}
+				got = append(got, r)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("rewards = %+v\nwant      %+v", got, tt.want)
+			}
+		})
 	}
 }
 

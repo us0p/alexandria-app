@@ -1,6 +1,6 @@
 # Challenge rules
 
-The rules of the Timed Challenge and the Connection Challenge (M5, M8), implemented as pure values in `internal/challenge`. The product owner decided them. This note records the constants chosen and one open recommendation.
+The rules of the Timed Challenge and the Connection Challenge (M5, M8), implemented as pure values in `internal/challenge`. The product owner decided them. This note records the constants chosen and the reasons behind them.
 
 ## Model
 
@@ -36,7 +36,7 @@ A typical short multiple-choice Question has a 12-word prompt and four 3-word op
 - **Combo**: the consecutive correct answers the run ends on. A wrong answer scores nothing and resets the Combo to 0.
 - **Multiplier**: `1 + Combo / Questions`. A flawless run gives 2.0×.
 - **Completed run XP**: `base × Multiplier`, computed with exact integer arithmetic and rounded to the nearest XP, with halves rounded up.
-- **Timed-out run XP**: `base × answered / Questions`, with wrong answers counted as answered. No multiplier applies, and the run is not a completion: it unlocks nothing, earns no Coins and sets no record.
+- **Timed-out run XP**: `base × answered / Questions`, with wrong answers counted as answered. No multiplier applies, and the run is not a completion: it unlocks nothing, earns no Coins and sets no record. This partial XP is paid only until the level has been completed once (see "Partial XP" below).
 - **Rechecks**: every wrongly answered Question, for the caller to flag. A Challenge never changes FSRS schedules.
 - **Impecável**: level 3 completed with every answer correct (`EarnsImpecavel`). Its Achievement is in `docs/economy-rules.md`.
 
@@ -49,15 +49,15 @@ Level 2 has 15 Questions and base XP 60. With 14 right and the 10th wrong, answe
 - The Personal Record for each (Topic, Level) is the best completed run. A higher multiplier wins. If two runs have the same multiplier, the one with more time left wins. Multipliers are compared as exact fractions.
 - The first completion of a level earns its full XP and 50 Coins.
 - A later completion earns its full XP only when it sets a new Personal Record. Otherwise it earns 0 XP. It never earns Coins.
-- A timed-out run earns its partial XP (see the next section).
+- A timed-out run earns its partial XP only while the level has never been completed for that Topic and Kind. After the first completion it earns 0 XP (see the next section).
 
-## Recommendation: limit partial XP
+## Partial XP: only until the first completion
 
-**This is flagged for the product owner.** The current rule pays partial XP on *every* timed-out run, and that opens the farming loop the research describes (arXiv 2203.16175: XP farming by replaying timed content). Wrong answers count as answered, so a user can click through 9 of 10 answers at random and let the clock run out. That earns 90% of the base XP every time, with no learning and no record needed. Once a level has been completed, a careless timeout pays more than a careful replay that falls short of the record, which earns 0. The incentive points the wrong way.
+**The product owner decided this rule** (`PartialXP = PartialXPUntilCompleted`). A timed-out run earns its partial XP only while its level has never been completed for that Topic and Kind. After the first completion, a timeout earns 0 XP, and only a completion that sets a new Personal Record earns XP. The Timed and the Connection Challenge keep separate Progress, so a Topic's Conexões level 1 still pays partial XP after its Timed level 1 is completed.
 
-Recommended rule: **pay partial XP only while the level has never been completed for that Topic** (`PartialXPUntilCompleted`). A learner still working towards the first clear gets credit for progress. After that, timeouts follow the same rule as replays: XP has to be earned by doing better. A softer alternative would be to count only correct answers in partial XP, but that still pays for every replay.
+Why: paying partial XP on *every* timed-out run opens the farming loop the research describes (arXiv 2203.16175: XP farming by replaying timed content). Wrong answers count as answered, so a user could click through 9 of 10 answers at random and let the clock run out, earning 90% of the base XP every time, with no learning and no record needed. Once a level had been completed, a careless timeout paid more than a careful replay that fell short of the record, which earns 0: the incentive pointed the wrong way. With this rule a learner still working towards the first clear gets credit for progress; after that, timeouts follow the same rule as replays, and XP has to be earned by doing better. A softer alternative, counting only correct answers in partial XP, was not chosen because it still pays for every replay.
 
-The code follows the product owner's rule by default: `PartialXP = PartialXPEveryRun`. Switching to the recommendation means changing that one constant. `Progress.ApplyWith` accepts either policy, and both are tested.
+The earlier rule, `PartialXPEveryRun`, stays in the code: `Progress.ApplyWith` accepts either policy, and both are tested. A timeout that the policy did not pay carries `Reward.PartialXPWithheld`, so the outcome screen and the "Sair" notice can say why it earned nothing ("o nível já foi concluído"). The Challenges projector is at version 3, so a cache derived under the earlier rule rebuilds.
 
 ## Sessions (how the app runs the rules)
 
@@ -69,7 +69,7 @@ The code follows the product owner's rule by default: `PartialXP = PartialXPEver
 - **Timing** is the server's. `challenge.started` carries the start time. Each answer is timed against it, and that duration is recorded in `challenge.answered`. The countdown in the page is for display only. When it reaches zero, it asks the server for the run.
 - **Ending.** A run past its budget ends as a timeout when it is next looked at. So does a run the user leaves ("Sair") and a run left open when the app closed. These end as an abandoned timeout, never as a completion.
 - **Events:** `challenge.started`, `challenge.answered`, `challenge.finished` (the Outcome) and `challenge.impecavel_met` (for the Achievements in M9). A wrong answer raises a `review.recheck_flagged` with source `challenge`; a Challenge never records a Daily Review answer, so FSRS schedules do not change.
-- **Rewards are derived, not recorded.** The projection replays the `challenge.finished` Outcomes through `Progress.Apply` in the log's order (`eventlog.Compare`), and the Reward that returns is what the run earned: its XP, its Coins, a new record, an unlock. Nothing records Coins next to a run, so a crash cannot keep the end and lose the Coins. When two devices both first-complete a level offline, the merged log has one first completion, the run that sorts first: it earns the full XP and the 50 Coins, and the other is a replay. The outcome screen reads the Reward from the projection right after the end is recorded, so it shows what the ledger holds. Before a sync, a device shows its own view, which the merge can change. `coins.earned` stays for Coins no other event implies; the Coins of Daily Missions and Achievements (M9) must be derived from their own events the same way.
+- **Rewards are derived, not recorded.** The projection replays the `challenge.finished` Outcomes through `Progress.Apply` in the log's order (`eventlog.Compare`), and the Reward that returns is what the run earned: its XP, its Coins, a new record, an unlock. Nothing records Coins next to a run, so a crash cannot keep the end and lose the Coins. When two devices both first-complete a level offline, the merged log has one first completion, the run that sorts first: it earns the full XP and the 50 Coins, and the other is a replay. Likewise, a timeout from one device that sorts after the other device's first completion earns 0 XP once the logs merge, though it showed partial XP on its own device before the sync. The outcome screen reads the Reward from the projection right after the end is recorded, so it shows what the ledger holds. Before a sync, a device shows its own view, which the merge can change. `coins.earned` stays for Coins no other event implies; the Coins of Daily Missions and Achievements (M9) must be derived from their own events the same way.
 
 ## Connection Challenge sessions (M8)
 

@@ -344,3 +344,162 @@ func TestAnEndTheRulesRefuseEndsTheRunWithNothing(t *testing.T) {
 	}
 	h.checkChallengeRebuild("an end at a locked level")
 }
+
+// timeOut records answered right answers to run id, times it out and
+// returns the Reward the projection derived.
+func timeOut(t *testing.T, h *reviewHarness, id string, answered int) challenge.Reward {
+	t.Helper()
+	r, ok, err := projection.ChallengeRunByID(t.Context(), h.db(), id)
+	if err != nil || !ok {
+		t.Fatalf("run %s: %v %v", id, ok, err)
+	}
+	live, err := r.Run()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range answered {
+		it := r.Items[i]
+		if err := live.Answer(true, time.Duration(i+1)*time.Second); err != nil {
+			t.Fatal(err)
+		}
+		put(h, challenge.AnsweredKind, challenge.Answered{RunID: id, Position: i, ClaimID: it.ClaimID, QuestionID: it.QuestionID, Response: "x", Correct: true, At: time.Duration(i+1) * time.Second})
+	}
+	if err := live.Timeout(); err != nil {
+		t.Fatal(err)
+	}
+	o, err := live.Outcome()
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(h, challenge.FinishedKind, challenge.Finished{RunID: id, Day: "2026-11-02", Outcome: o})
+	r, _, err = projection.ChallengeRunByID(t.Context(), h.db(), id)
+	if err != nil || r.Reward == nil {
+		t.Fatalf("run %s has no Reward: %v", id, err)
+	}
+	return *r.Reward
+}
+
+func TestPartialXPIsPaidOnlyUntilTheLevelIsCompleted(t *testing.T) {
+	h := newReviewHarness(t)
+	setup(h)
+	timed := level1("go")
+	connection := challenge.Challenge{Kind: challenge.KindConnection, Topic: "go", Level: challenge.Level1}
+
+	if r := timeOut(t, h, startRun(h, timed, 10), 4); r != (challenge.Reward{XP: 12}) {
+		t.Errorf("timeout before the first completion = %+v, want 12 XP", r)
+	}
+	h.checkChallengeRebuild("a timeout before the first completion")
+	if r := finish(t, h, startRun(h, timed, 10)); !r.FirstCompletion {
+		t.Fatalf("first completion = %+v", r)
+	}
+	if r := timeOut(t, h, startRun(h, timed, 10), 9); r != (challenge.Reward{PartialXPWithheld: true}) {
+		t.Errorf("timeout after the first completion = %+v, want 0 XP", r)
+	}
+	h.checkChallengeRebuild("a timeout after the first completion")
+
+	// The Connection Challenge of the same Topic has its own Progress: its
+	// level 1 has never been completed, so its timeout still pays.
+	if r := timeOut(t, h, startRun(h, connection, 10), 5); r != (challenge.Reward{XP: 15}) {
+		t.Errorf("Connection timeout before its first completion = %+v, want 15 XP", r)
+	}
+	if r := finish(t, h, startRun(h, connection, 10)); !r.FirstCompletion {
+		t.Fatalf("Connection first completion = %+v", r)
+	}
+	if r := timeOut(t, h, startRun(h, connection, 10), 5); r != (challenge.Reward{PartialXPWithheld: true}) {
+		t.Errorf("Connection timeout after its first completion = %+v, want 0 XP", r)
+	}
+	h.checkChallengeRebuild("Connection timeouts")
+
+	// Only the two timeouts before each first completion paid partial XP.
+	if total, _ := projection.ChallengeXPTotal(t.Context(), h.db()); total != 12+60+15+60 {
+		t.Errorf("total XP = %d", total)
+	}
+}
+
+// offlineTimeout is the events a device writes when it plays level 1 of
+// "go" and lets 9 of its 10 Questions answered time out.
+func offlineTimeout(d *device, start, end int) (run string, events []eventlog.Event) {
+	started := event(d, start, challenge.StartedKind, challenge.Started{
+		Challenge: level1("go"), Items: []challenge.Item{{ClaimID: "c1", QuestionID: "q1"}}, Budget: time.Minute, StartedAt: epoch,
+	})
+	o := challenge.Outcome{
+		Challenge: level1("go"), Questions: 10, Answered: 9, Correct: 9, Combo: 9, Multiplier: 1,
+		RunXP: challenge.TimeoutXP(30, 9, 10),
+	}
+	finished := event(d, end, challenge.FinishedKind, challenge.Finished{RunID: started.ID, Day: "2026-11-01", Outcome: o})
+	return started.ID, []eventlog.Event{started, finished}
+}
+
+func TestAMergedTimeoutAfterTheOtherDevicesFirstCompletionPaysNothing(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		timeoutEnd    int
+		wantTimeoutXP challenge.Reward
+		wantTotalXP   int
+	}{
+		{"the timeout sorts after the completion", 50, challenge.Reward{PartialXPWithheld: true}, 60},
+		{"the timeout sorts before the completion", 30, challenge.Reward{XP: 27}, 27 + 60},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a, b := &device{t: t, name: "dev-a"}, &device{t: t, name: "dev-b"}
+			runA, fromA := offlineFirstCompletion(a, 10, 40)
+			runB, fromB := offlineTimeout(b, 20, c.timeoutEnd)
+			open := func(src cache.Source) *cache.Cache {
+				cc, _, err := cache.Open(t.Context(), cache.Config{
+					BaseDir: t.TempDir(), LibraryID: "0194b3a0-0000-7000-8000-000000000003", Source: src, Projectors: allProjectors(),
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = cc.Close() })
+				return cc
+			}
+
+			// Device B alone has never completed the level: its timeout pays.
+			src := &syncedSource{arrived: map[string][]eventlog.Event{}}
+			merged := open(src)
+			src.deliver(fromB...)
+			if _, err := merged.CatchUp(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if r, _, _ := projection.ChallengeRunByID(t.Context(), merged.DB(), runB); *r.Reward != (challenge.Reward{XP: 27}) {
+				t.Fatalf("B alone: %+v", *r.Reward)
+			}
+
+			// After the sync, the log order decides.
+			src.deliver(fromA...)
+			if _, err := merged.CatchUp(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			db := merged.DB()
+			if r, _, _ := projection.ChallengeRunByID(t.Context(), db, runB); *r.Reward != c.wantTimeoutXP {
+				t.Errorf("timeout %s: %+v, want %+v", runB, *r.Reward, c.wantTimeoutXP)
+			}
+			if r, _, _ := projection.ChallengeRunByID(t.Context(), db, runA); !r.Reward.FirstCompletion || r.Reward.XP != 60 {
+				t.Errorf("completion %s: %+v", runA, *r.Reward)
+			}
+			if xp, _ := projection.ChallengeXPTotal(t.Context(), db); xp != c.wantTotalXP {
+				t.Errorf("total XP = %d, want %d", xp, c.wantTotalXP)
+			}
+
+			// Every order of arrival gives the same state as a full replay.
+			all := append(append([]eventlog.Event{}, fromA...), fromB...)
+			eventlog.Sort(all)
+			src2 := &syncedSource{arrived: map[string][]eventlog.Event{}}
+			interleaved := open(src2)
+			for _, e := range all {
+				src2.deliver(e)
+				if _, err := interleaved.CatchUp(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			incremental := challengeState(t, db)
+			if _, err := merged.Rebuild(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if rebuilt := challengeState(t, merged.DB()); rebuilt != incremental || rebuilt != challengeState(t, interleaved.DB()) {
+				t.Errorf("states differ\nincremental:\n%s\nrebuilt:\n%s", incremental, rebuilt)
+			}
+		})
+	}
+}

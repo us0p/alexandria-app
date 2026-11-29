@@ -33,8 +33,9 @@ type Challenges struct{}
 // Name implements cache.Projector.
 func (Challenges) Name() string { return "challenges" }
 
-// Version implements cache.Projector.
-func (Challenges) Version() int { return 2 }
+// Version implements cache.Projector. Version 3 derives the Rewards under
+// challenge.PartialXPUntilCompleted, so older caches rebuild.
+func (Challenges) Version() int { return 3 }
 
 // Migrate implements cache.Projector.
 func (Challenges) Migrate(ctx context.Context, tx *sql.Tx) error {
