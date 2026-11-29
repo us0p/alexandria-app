@@ -67,6 +67,9 @@ func run(log *slog.Logger) error {
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
+		// Matches the installed .desktop file, so the desktop shows its
+		// name and icon for the window (packaging/linux).
+		Linux: application.LinuxOptions{ApplicationID: launch.AppID},
 	})
 	picker.app = app
 	picker.window = app.Window.NewWithOptions(application.WebviewWindowOptions{

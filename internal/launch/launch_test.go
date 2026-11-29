@@ -283,3 +283,25 @@ func TestLibraryOnTheCommandLineSkipsTheGuide(t *testing.T) {
 		t.Error("--library opens the Library, not the guide")
 	}
 }
+
+func TestAppIDIsAValidApplicationID(t *testing.T) {
+	// GTK and D-Bus: at least two dot-separated elements of [A-Za-z0-9_-],
+	// none starting with a digit. The .desktop file is named after it.
+	elems := strings.Split(AppID, ".")
+	if len(elems) < 2 {
+		t.Fatalf("AppID %q needs two elements", AppID)
+	}
+	for _, e := range elems {
+		if e == "" || (e[0] >= '0' && e[0] <= '9') || strings.Trim(e, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != "" {
+			t.Errorf("invalid element %q in %q", e, AppID)
+		}
+	}
+	desktop := filepath.Join("..", "..", "packaging", "linux", AppID+".desktop")
+	data, err := os.ReadFile(desktop)
+	if err != nil {
+		t.Fatalf("the .desktop file must be named after AppID: %v", err)
+	}
+	if !strings.Contains(string(data), "StartupWMClass="+AppID) || !strings.Contains(string(data), "Icon="+AppID) {
+		t.Errorf("%s does not use the AppID:\n%s", desktop, data)
+	}
+}

@@ -15,6 +15,10 @@ formatters:
   enable:
     - gofumpt
     - goimports
+  exclusions:
+    # Packaging caches (scripts/package-in-docker.sh unpacks a Go toolchain there).
+    paths:
+      - build/
   settings:
     goimports:
       local-prefixes:
@@ -48,6 +52,8 @@ linters:
       require-explanation: true
       require-specific: true
   exclusions:
+    paths:
+      - build/
     presets:
       - std-error-handling
     rules:

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Alexandria
+GenericName=Revisão espaçada
+Comment=Revisão espaçada das suas notas em Markdown
+Exec=alexandria
+Icon=io.github.us0p.alexandria
+Terminal=false
+Categories=Education;Office;
+Keywords=notes;markdown;flashcards;spaced repetition;notas;revisão;
+StartupWMClass=io.github.us0p.alexandria

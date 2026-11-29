@@ -12,3 +12,7 @@ testdata/**/.alexandria/
 
 # Embedding model and ONNX Runtime fetched by `make embed-model`; never committed
 /.models/
+
+# Release packages (`make package`) and the Windows resources it generates
+/dist/
+/cmd/alexandria/*.syso

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Alexandria app icon. Colours from docs/design-system.md: carbon base,
+       orange (energy) letter, pearl-aqua and periwinkle book spines. -->
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="#1B1B1E"/>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="none" stroke="#38383E" stroke-width="16"/>
+  <!-- A shelf of three books -->
+  <rect x="236" y="700" width="552" height="36" rx="12" fill="#6D676E"/>
+  <!-- The "A": two legs and a crossbar -->
+  <path d="M512 196 L300 700 L392 700 L438 584 L586 584 L632 700 L724 700 Z M466 508 L512 388 L558 508 Z"
+        fill="#FAA916" fill-rule="evenodd"/>
+  <rect x="236" y="760" width="180" height="40" rx="12" fill="#69D1C5"/>
+  <rect x="432" y="760" width="160" height="40" rx="12" fill="#8980F5"/>
+  <rect x="608" y="760" width="180" height="40" rx="12" fill="#7EBCE6"/>
+</svg>

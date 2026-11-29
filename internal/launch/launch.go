@@ -26,6 +26,10 @@ import (
 	"github.com/us0p/alexandria-app/internal/workspace"
 )
 
+// AppID identifies the app to the desktop: the Linux application id and
+// .desktop file name, and the macOS bundle identifier.
+const AppID = "io.github.us0p.alexandria"
+
 // Config is what the command line asks for.
 type Config struct {
 	// Library is a folder to open at startup, or "".
