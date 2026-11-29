@@ -52,6 +52,8 @@ func linkServer(t *testing.T, n int) (*Server, *workspace.Workspace) {
 	p := llm.ProviderFunc(linkLLM)
 	cfg := workspace.Config{
 		ConfigDir: t.TempDir(), CacheDir: t.TempDir(),
+		// A fixed seed, so no test depends on a random Challenge draw.
+		Challenges: workspace.ChallengeConfig{Seed: func() uint64 { return 1 }},
 		Extraction: workspace.ExtractionConfig{
 			NewExtractor: func(context.Context) (claims.Extractor, error) { return claims.Extractor{LLM: p}, nil },
 			NewInferrer:  func(context.Context) (links.Inferrer, error) { return links.Inferrer{LLM: p}, nil },

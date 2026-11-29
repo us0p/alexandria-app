@@ -88,6 +88,8 @@ func reviewServerWith(t *testing.T, lines int, p llm.Provider) (*Server, *worksp
 	}
 	cfg := workspace.Config{
 		ConfigDir: t.TempDir(), CacheDir: t.TempDir(),
+		// A fixed seed, so no test depends on a random Challenge draw.
+		Challenges: workspace.ChallengeConfig{Seed: func() uint64 { return 1 }},
 		Extraction: workspace.ExtractionConfig{NewExtractor: func(context.Context) (claims.Extractor, error) { return claims.Extractor{LLM: p}, nil }},
 		Review: workspace.ReviewConfig{
 			NewGenerator: func(context.Context) (questions.Generator, error) { return questions.Generator{LLM: p}, nil },
