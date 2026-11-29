@@ -3,7 +3,8 @@
 ;   makensis -DVERSION=1.2.3 -DARCH=amd64 -DSTAGE=<folder> \
 ;            -DWEBVIEW2=<MicrosoftEdgeWebview2Setup.exe> -DOUTFILE=<setup.exe> alexandria.nsi
 ;
-; STAGE holds alexandria.exe, onnxruntime.dll and licenses/. The installer is
+; STAGE holds alexandria.exe, onnxruntime.dll and licenses/ (Alexandria's
+; MIT license and the third-party notices). The installer is
 ; per user (no administrator rights), installs WebView2 only when it is
 ; missing, and its uninstaller removes only what it installed: settings
 ; (%APPDATA%\alexandria), the downloaded model (%LOCALAPPDATA%\alexandria)
@@ -56,11 +57,11 @@ BrandingText "${PRODUCT} ${VERSION}"
 VIProductVersion "${VERSION}.0"
 VIFileVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "${PRODUCT}"
-VIAddVersionKey "FileDescription" "Instalador do ${PRODUCT}"
+VIAddVersionKey "FileDescription" "${PRODUCT} installer"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "CompanyName" "${PRODUCT}"
-VIAddVersionKey "LegalCopyright" "${PRODUCT}"
+VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 Luan Lopes. MIT License."
 
 ; Optional code signing: scripts/package.sh defines SIGN_CMD (a command
 ; taking the file path as %1) when signing secrets are configured.
@@ -74,7 +75,7 @@ VIAddVersionKey "LegalCopyright" "${PRODUCT}"
 !define MUI_ABORTWARNING
 !define MUI_COMPONENTSPAGE_NODESC
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
-!define MUI_FINISHPAGE_RUN_TEXT "Abrir o ${PRODUCT}"
+!define MUI_FINISHPAGE_RUN_TEXT "Open ${PRODUCT}"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_COMPONENTS
@@ -83,22 +84,22 @@ VIAddVersionKey "LegalCopyright" "${PRODUCT}"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
-!insertmacro MUI_LANGUAGE "PortugueseBR"
+!insertmacro MUI_LANGUAGE "English"
 
 Function .onInit
   SetShellVarContext current
   ${IfNot} ${AtLeastWin10}
-    MessageBox MB_OK|MB_ICONSTOP "O ${PRODUCT} precisa do Windows 10 ou mais recente."
+    MessageBox MB_OK|MB_ICONSTOP "${PRODUCT} needs Windows 10 or newer."
     Abort
   ${EndIf}
   !if "${ARCH}" == "arm64"
     ${IfNot} ${IsNativeARM64}
-      MessageBox MB_OK|MB_ICONSTOP "Este instalador é para Windows ARM64. Baixe o instalador x64 (alexandria-windows-amd64-setup.exe)."
+      MessageBox MB_OK|MB_ICONSTOP "This installer is for Windows ARM64. Download the x64 installer (alexandria-windows-amd64-setup.exe)."
       Abort
     ${EndIf}
   !else
     ${IfNot} ${IsNativeAMD64}
-      MessageBox MB_OK|MB_ICONSTOP "Este instalador é para Windows x64. Baixe o instalador ARM64 (alexandria-windows-arm64-setup.exe)."
+      MessageBox MB_OK|MB_ICONSTOP "This installer is for Windows x64. Download the ARM64 installer (alexandria-windows-arm64-setup.exe)."
       Abort
     ${EndIf}
   !endif
@@ -111,22 +112,22 @@ Function InstallWebView2
   ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\${WEBVIEW2_KEY}" "pv"
   ${If} $0 != ""
   ${AndIf} $0 != "0.0.0.0"
-    DetailPrint "WebView2 já instalado ($0)."
+    DetailPrint "WebView2 already installed ($0)."
     Return
   ${EndIf}
   ReadRegStr $0 HKCU "Software\${WEBVIEW2_KEY}" "pv"
   ${If} $0 != ""
   ${AndIf} $0 != "0.0.0.0"
-    DetailPrint "WebView2 já instalado para este usuário ($0)."
+    DetailPrint "WebView2 already installed for this user ($0)."
     Return
   ${EndIf}
-  DetailPrint "Instalando o WebView2 Runtime…"
+  DetailPrint "Installing the WebView2 Runtime…"
   InitPluginsDir
   SetOutPath "$PLUGINSDIR\webview2"
   File "/oname=MicrosoftEdgeWebview2Setup.exe" "${WEBVIEW2}"
   ExecWait '"$PLUGINSDIR\webview2\MicrosoftEdgeWebview2Setup.exe" /silent /install' $1
   ${If} $1 != 0
-    MessageBox MB_OK|MB_ICONEXCLAMATION "Não foi possível instalar o WebView2 (código $1). O ${PRODUCT} precisa dele para abrir a janela; instale-o em https://go.microsoft.com/fwlink/p/?LinkId=2124703"
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Could not install WebView2 (code $1). ${PRODUCT} needs it to open its window; install it from https://go.microsoft.com/fwlink/p/?LinkId=2124703"
   ${EndIf}
 FunctionEnd
 
@@ -160,7 +161,7 @@ Section "${PRODUCT}" SecApp
   WriteRegDWORD HKCU "${UNINST_KEY}" "EstimatedSize" "$0"
 SectionEnd
 
-Section /o "Atalho na área de trabalho" SecDesktop
+Section /o "Desktop shortcut" SecDesktop
   SetShellVarContext current
   CreateShortcut "$DESKTOP\${PRODUCT}.lnk" "$INSTDIR\${EXE}"
 SectionEnd
@@ -182,5 +183,5 @@ Section "Uninstall"
 
   DeleteRegKey HKCU "${UNINST_KEY}"
   DeleteRegKey HKCU "${REGKEY}"
-  DetailPrint "Suas notas, as pastas .alexandria, as configurações e o modelo baixado foram mantidos."
+  DetailPrint "Your notes, the .alexandria folders, your settings and the downloaded model were kept."
 SectionEnd
