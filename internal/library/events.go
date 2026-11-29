@@ -1,7 +1,9 @@
 package library
 
 import (
+	"path"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/us0p/alexandria-app/internal/eventlog"
@@ -69,7 +71,9 @@ func NewScanApplied(res ScanResult) ScanApplied {
 }
 
 // ClosedGaps returns the paths a Scan's diff adds (new Notes and the new
-// paths of renamed ones) that were Knowledge Gaps in before, sorted.
+// paths of renamed ones) that were Knowledge Gaps in before, sorted. A Gap
+// of a bare file name ([x](stack.md), [[stack]]) is filled by a Note of
+// that name anywhere in the Library, as Resolve finds it.
 func ClosedGaps(before Snapshot, diff Diff) []string {
 	var added []string
 	added = append(added, diff.Added...)
@@ -81,10 +85,13 @@ func ClosedGaps(before Snapshot, diff Diff) []string {
 	}
 	var out []string
 	for _, g := range New(before).KnowledgeGaps() {
-		if slices.Contains(added, g.Target) {
-			out = append(out, g.Target)
+		bare := !strings.Contains(g.Target, "/")
+		for _, a := range added {
+			if a == g.Target || (bare && path.Base(a) == g.Target) {
+				out = append(out, a)
+			}
 		}
 	}
 	slices.Sort(out)
-	return out
+	return slices.Compact(out)
 }

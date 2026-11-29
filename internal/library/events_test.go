@@ -81,3 +81,20 @@ func TestClosedGapsAreNewPathsThatLinksAlreadyPointedTo(t *testing.T) {
 		t.Errorf("closed = %v, want %v (diff %+v)", got, want, res.Diff)
 	}
 }
+
+// A Link written as a bare file name is filled by a Note of that name in
+// any folder; a Link with a folder only at that path.
+func TestClosedGapsOfBareLinksAreFilledAnywhere(t *testing.T) {
+	m := fstest.MapFS{
+		"notes/ai/a.md": file(note("a", "A")+"See [hooks](hooks.md), [[skills]] and [tools](../x/tools.md).\n", t0),
+		"notes/b.md":    file(note("b", "B")+"Also [hooks](hooks.md).\n", t0),
+	}
+	before := mustScan(t, m, Snapshot{}).Snapshot
+	m["notes/ai/hooks.md"] = file(note("hooks", "Hooks"), t0)
+	m["other/skills.md"] = file(note("skills", "Skills"), t0)
+	m["notes/y/tools.md"] = file(note("tools", "Tools"), t0)
+	res := mustScan(t, m, before)
+	if got, want := ClosedGaps(before, res.Diff), []string{"notes/ai/hooks.md", "other/skills.md"}; !slices.Equal(got, want) {
+		t.Errorf("closed = %v, want %v", got, want)
+	}
+}
