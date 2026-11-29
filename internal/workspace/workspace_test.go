@@ -21,8 +21,19 @@ func newMachine(t *testing.T) machine {
 	return machine{config: t.TempDir(), cache: t.TempDir()}
 }
 
+// cfg is a Config on the machine. Its Challenges draw with testSeed, so
+// no test depends on a random draw.
 func (m machine) cfg() workspace.Config {
-	return workspace.Config{ConfigDir: m.config, CacheDir: m.cache}
+	return workspace.Config{ConfigDir: m.config, CacheDir: m.cache, Challenges: seeded(testSeed)}
+}
+
+// testSeed is the seed every test Challenge draws with unless it picks
+// another one.
+const testSeed = 1
+
+// seeded is a ChallengeConfig whose draws all use seed.
+func seeded(seed uint64) workspace.ChallengeConfig {
+	return workspace.ChallengeConfig{Seed: func() uint64 { return seed }}
 }
 
 func writeNote(t *testing.T, root, rel, content string) {
