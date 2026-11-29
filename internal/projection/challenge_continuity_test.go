@@ -26,7 +26,7 @@ func TestHarnessDumpsEveryProjectedTable(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = rows.Close() }()
-	dumped := slices.Concat(claimTables, reviewTables, challengeTables)
+	dumped := slices.Concat(claimTables, reviewTables, challengeTables, linkTables)
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
@@ -43,7 +43,7 @@ func TestHarnessDumpsEveryProjectedTable(t *testing.T) {
 	for _, p := range allProjectors() {
 		names = append(names, p.Name())
 	}
-	for _, want := range []string{"notes", "claims", "review", "note_edits", "challenges", "coins"} {
+	for _, want := range []string{"notes", "claims", "review", "note_edits", "challenges", "coins", "links"} {
 		if !slices.Contains(names, want) {
 			t.Errorf("projectors = %v, missing %s", names, want)
 		}

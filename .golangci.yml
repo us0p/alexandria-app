@@ -30,6 +30,10 @@ linters:
   settings:
     misspell:
       locale: US
+      # Portuguese UI copy: misspell splits "relação" at the "ç" and reads
+      # "rela" as a typo of "real".
+      ignore-rules:
+        - rela
     nolintlint:
       require-explanation: true
       require-specific: true

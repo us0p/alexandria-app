@@ -190,11 +190,13 @@ func OpenRechecks(ctx context.Context, q Querier) ([]Recheck, error) {
 }
 
 // IntroducedOn counts the Claims whose first answer was given in a block of
-// day d: the Claims that entered review that day.
+// day d: the Claims that entered review that day. Link items have their own
+// intake (LinksIntroducedOn).
 func IntroducedOn(ctx context.Context, q Querier, d review.Day) (int, error) {
 	var n int
 	err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM review_answers a
-		WHERE a.day = ? AND a.seq = (SELECT MIN(b.seq) FROM review_answers b WHERE b.claim_id = a.claim_id)`, string(d)).Scan(&n)
+		WHERE a.day = ? AND a.claim_id NOT LIKE 'link:%'
+			AND a.seq = (SELECT MIN(b.seq) FROM review_answers b WHERE b.claim_id = a.claim_id)`, string(d)).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("count introduced claims: %w", err)
 	}
