@@ -43,6 +43,12 @@ func leafNote(i int, fact string) string {
 // and waits for extraction and relation inference.
 func newLinkEnv(t *testing.T, n, claimsPerDay, linksPerDay int) *reviewEnv {
 	t.Helper()
+	return newSeededLinkEnv(t, testSeed, n, claimsPerDay, linksPerDay)
+}
+
+// newSeededLinkEnv is newLinkEnv whose Challenges draw with seed.
+func newSeededLinkEnv(t *testing.T, seed uint64, n, claimsPerDay, linksPerDay int) *reviewEnv {
+	t.Helper()
 	e := &reviewEnv{t: t, root: t.TempDir(), m: newMachine(t), clock: &testClock{t: time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC)}, llm: &fakeLLM{}}
 	writeNote(t, e.root, "hub.md", hubNote(n))
 	for i := 1; i <= n; i++ {
@@ -50,6 +56,7 @@ func newLinkEnv(t *testing.T, n, claimsPerDay, linksPerDay int) *reviewEnv {
 	}
 	writeNote(t, e.root, "empty.md", "---\ntags: [t]\n---\n# Vazia\n")
 	e.cfg = e.m.cfg()
+	e.cfg.Challenges = seeded(seed)
 	e.cfg.Clock = e.clock
 	e.cfg.Extraction = workspace.ExtractionConfig{
 		NewExtractor: func(context.Context) (claims.Extractor, error) { return claims.Extractor{LLM: e.llm}, nil },
@@ -214,8 +221,41 @@ func TestLinkQuestionsInTheDailyReview(t *testing.T) {
 	}
 }
 
+// linkQuestionKind names the three Questions a Connection Challenge asks
+// about a Link item.
+type linkQuestionKind string
+
+const (
+	relationChoice linkQuestionKind = "relation type"
+	noteChoice     linkQuestionKind = "which Note"
+	trueFalse      linkQuestionKind = "true/false"
+)
+
+// TestConnectionChallengeRunsOnSeenLinksWithItsOwnProgress plays a run per
+// seed. The seeds are fixed, so the runs are the same on every machine,
+// and chosen so every kind of Question is asked: seeds 1 and 2 leave the
+// depends-on Link off a "which Note" slot, and seed 3 puts it on one.
 func TestConnectionChallengeRunsOnSeenLinksWithItsOwnProgress(t *testing.T) {
-	e := newLinkEnv(t, 12, 1, 12)
+	asked := map[linkQuestionKind]int{}
+	for _, seed := range []uint64{1, 2, 3} {
+		t.Run(fmt.Sprint("seed ", seed), func(t *testing.T) {
+			for k, n := range connectionRun(t, seed) {
+				asked[k] += n
+			}
+		})
+	}
+	for _, k := range []linkQuestionKind{relationChoice, noteChoice, trueFalse} {
+		if asked[k] == 0 {
+			t.Errorf("no seed asked a %s Question: %v", k, asked)
+		}
+	}
+}
+
+// connectionRun plays a level 1 Connection Challenge drawn with seed and
+// returns how many Questions of each kind it asked.
+func connectionRun(t *testing.T, seed uint64) map[linkQuestionKind]int {
+	t.Helper()
+	e := newSeededLinkEnv(t, seed, 12, 1, 12)
 	conn := func() workspace.TopicChallenge {
 		ts, err := e.w.ChallengeTopics(t.Context())
 		if err != nil {
@@ -245,28 +285,37 @@ func TestConnectionChallengeRunsOnSeenLinksWithItsOwnProgress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	formats := map[questions.Format]int{}
-	noteChoice := 0
+	asked := map[linkQuestionKind]int{}
 	for i, it := range r.Items {
 		q := r.Questions[i]
 		if !links.IsItemID(it.ClaimID) || !challengeFormatOK(q.Format) {
 			t.Fatalf("item %d: %+v %+v", i, it, q.Question)
 		}
-		formats[q.Format]++
-		if strings.HasPrefix(q.Prompt, "Qual nota completa a frase?") {
-			noteChoice++
+		switch {
+		case strings.HasPrefix(q.Prompt, "Qual nota completa a frase?"):
+			asked[noteChoice]++
+			// The hub expands N02…N12, so "Hub expande _____" has a
+			// second true option and is never asked. Only N01 has its
+			// own relation: "Hub depende de _____" has one true option,
+			// and the Notes the hub expands are wrong ones.
+			if q.Prompt != "Qual nota completa a frase? Hub depende de _____." || q.Options[q.Correct] != "N01" {
+				t.Errorf("which Note Question %q, answer %q", q.Prompt, q.Options[q.Correct])
+			}
 			for _, o := range q.Options {
-				if !strings.HasPrefix(o, "N") && o != "Vazia" {
-					t.Errorf("note option %q is not a Note of the Topic", o)
+				if (!strings.HasPrefix(o, "N") && o != "Vazia") || (o == "N01") != (o == q.Options[q.Correct]) {
+					t.Errorf("note option %q is not a wrong Note of the Topic", o)
 				}
 			}
+		case q.Format == questions.FormatTrueFalse:
+			asked[trueFalse]++
+		case q.Format == questions.FormatMultipleChoice:
+			asked[relationChoice]++
+		default:
+			t.Errorf("item %d: unexpected format %s", i, q.Format)
 		}
 	}
-	// The hub links every Note with the same relation, so no "which Note"
-	// Question can be made without a second true option: the formats
-	// fall back to the relation type and true/false.
-	if noteChoice != 0 || formats[questions.FormatTrueFalse] == 0 || formats[questions.FormatMultipleChoice] == 0 {
-		t.Errorf("formats = %v, %d note choices", formats, noteChoice)
+	if asked[trueFalse] == 0 || asked[relationChoice] == 0 {
+		t.Errorf("asked = %v, want the relation type and true/false in every run", asked)
 	}
 	if gens, _, _ := e.llm.counts(); gens != gensBefore {
 		t.Errorf("Link Questions called the generator %d times; they are derived", gens-gensBefore)
@@ -287,6 +336,7 @@ func TestConnectionChallengeRunsOnSeenLinksWithItsOwnProgress(t *testing.T) {
 	if td := e.today(); td.Rechecks != 1 {
 		t.Errorf("rechecks = %d, want the missed Link", td.Rechecks)
 	}
+	return asked
 }
 
 func challengeFormatOK(f questions.Format) bool {
