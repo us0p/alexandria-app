@@ -206,3 +206,29 @@ func TestCapLevelsForDevelopment(t *testing.T) {
 		t.Errorf("capped levels = %v, want 10 12 12", got)
 	}
 }
+
+// TestNormalRunKeepsTheLevelSizes: without --dev-level-questions (or with a
+// value that is not positive), a run asks the full 10 / 15 / 20 Questions.
+func TestNormalRunKeepsTheLevelSizes(t *testing.T) {
+	saved := challenge.Levels
+	t.Cleanup(func() { challenge.Levels = saved })
+	for _, args := range [][]string{nil, {"--dev-level-questions", "0"}, {"--dev-level-questions", "-3"}} {
+		c, err := ParseFlags(args, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.ConfigDir, c.CacheDir = t.TempDir(), t.TempDir()
+		var logs bytes.Buffer
+		srv, err := NewServer(testLog(&logs), c, web.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = srv.Close()
+		if challenge.Levels != saved {
+			t.Errorf("args %v changed the levels to %+v", args, challenge.Levels)
+		}
+		if strings.Contains(logs.String(), "capped") {
+			t.Errorf("args %v logged a cap:\n%s", args, logs.String())
+		}
+	}
+}
