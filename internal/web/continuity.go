@@ -47,6 +47,10 @@ type ModelStatus struct {
 	Err error
 	// Dir is where the model lives.
 	Dir string
+	// Bytes is roughly what a download fetches; BundledRuntime says the
+	// ONNX Runtime library ships with the app, so it is not part of it.
+	Bytes          int64
+	BundledRuntime bool
 }
 
 func (s *Server) registerContinuity() {
@@ -361,6 +365,10 @@ type modelView struct {
 	TotalMB     int64
 	Err         string
 	Dir         string
+	// SizeMB is the download size; BundledRuntime says it leaves out the
+	// ONNX Runtime library, which ships with the app.
+	SizeMB         int64
+	BundledRuntime bool
 }
 
 func (s *Server) modelView() *modelView {
@@ -372,6 +380,7 @@ func (s *Server) modelView() *modelView {
 		Available: true, Installed: st.Installed, Downloading: st.Downloading, Dir: st.Dir,
 		File: st.Progress.File, Index: st.Progress.Index, Files: st.Progress.Files,
 		DoneMB: st.Progress.Done >> 20, TotalMB: st.Progress.Total >> 20,
+		SizeMB: (st.Bytes + 1<<19) >> 20, BundledRuntime: st.BundledRuntime,
 	}
 	if st.Progress.Total > 0 {
 		v.Percent = int(st.Progress.Done * 100 / st.Progress.Total)
