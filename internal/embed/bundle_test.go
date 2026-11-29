@@ -2,8 +2,11 @@ package embed
 
 import (
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 )
 
@@ -133,5 +136,36 @@ func TestPresent(t *testing.T) {
 	}
 	if Present(dir, append(as, Asset{Name: "libonnxruntime.so"})) {
 		t.Error("runtime missing")
+	}
+}
+
+func TestDownloadKeepsTheArchiveForTheNextPlatform(t *testing.T) {
+	libX, libY := []byte("x-library"), []byte("y-library")
+	pkg := zipOf(t, map[string][]byte{"runtimes/x/native/lib.so": libX, "runtimes/y/native/lib.dll": libY})
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		_, _ = w.Write(pkg)
+	}))
+	defer srv.Close()
+	cache := t.TempDir()
+	for _, a := range []Asset{
+		{Name: "lib.so", URL: srv.URL, SHA: sha(libX), Entry: "runtimes/x/native/lib.so", ArchiveSHA: sha(pkg)},
+		{Name: "lib.dll", URL: srv.URL, SHA: sha(libY), Entry: "runtimes/y/native/lib.dll", ArchiveSHA: sha(pkg)},
+	} {
+		dir := t.TempDir()
+		d := Downloader{Client: srv.Client(), Assets: []Asset{a}, ArchiveDir: cache}
+		if err := d.Download(t.Context(), dir); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, a.Name)); err != nil {
+			t.Errorf("%s not extracted: %v", a.Name, err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, packageFile)); !os.IsNotExist(err) {
+			t.Errorf("the archive belongs in ArchiveDir, not in %s", dir)
+		}
+	}
+	if hits.Load() != 1 {
+		t.Errorf("archive fetched %d times, want once", hits.Load())
 	}
 }

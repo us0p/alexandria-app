@@ -212,6 +212,10 @@ type Downloader struct {
 	Assets []Asset
 	// Progress, when set, is called as bytes arrive.
 	Progress func(DownloadProgress)
+	// ArchiveDir, when set, keeps a downloaded archive there for the next
+	// Download (packaging several platforms from one NuGet package);
+	// otherwise the archive is deleted once its file is extracted.
+	ArchiveDir string
 }
 
 // ErrChecksum is returned when a downloaded file does not match its pin.
@@ -254,6 +258,12 @@ func (d Downloader) fetch(ctx context.Context, dir string, a Asset, report func(
 		return d.get(ctx, a.URL, dst, a.SHA, report)
 	}
 	archive := filepath.Join(dir, packageFile)
+	if d.ArchiveDir != "" {
+		if err := os.MkdirAll(d.ArchiveDir, 0o750); err != nil {
+			return fmt.Errorf("embed: %w", err)
+		}
+		archive = filepath.Join(d.ArchiveDir, a.ArchiveSHA+"-"+packageFile)
+	}
 	if sum, err := fileSHA(archive); err != nil || sum != a.ArchiveSHA {
 		if err := d.get(ctx, a.URL, archive, a.ArchiveSHA, report); err != nil {
 			return err
@@ -262,8 +272,10 @@ func (d Downloader) fetch(ctx context.Context, dir string, a Asset, report func(
 	if err := extract(archive, a.Entry, dst, a.SHA); err != nil {
 		return err
 	}
-	// The package holds every platform; only this one's library is kept.
-	_ = os.Remove(archive)
+	if d.ArchiveDir == "" {
+		// The package holds every platform; only this one's library is kept.
+		_ = os.Remove(archive)
+	}
 	return nil
 }
 

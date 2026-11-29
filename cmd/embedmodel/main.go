@@ -24,6 +24,7 @@ type options struct {
 	runtimeOnly bool
 	goos        string
 	goarch      string
+	archiveDir  string
 }
 
 func main() {
@@ -45,6 +46,7 @@ func parse(args []string, out io.Writer) (options, error) {
 	fs.BoolVar(&o.runtimeOnly, "runtime-only", false, "fetch only the ONNX Runtime library")
 	fs.StringVar(&o.goos, "goos", runtime.GOOS, "target operating system of the runtime library")
 	fs.StringVar(&o.goarch, "goarch", runtime.GOARCH, "target architecture of the runtime library")
+	fs.StringVar(&o.archiveDir, "archive-dir", "", "keep the downloaded ONNX Runtime package in this folder for the next run")
 	return o, fs.Parse(args)
 }
 
@@ -65,7 +67,7 @@ func run(o options) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	last := ""
-	d := embed.Downloader{Assets: assets, Progress: func(p embed.DownloadProgress) {
+	d := embed.Downloader{Assets: assets, ArchiveDir: o.archiveDir, Progress: func(p embed.DownloadProgress) {
 		if p.File != last {
 			last = p.File
 			fmt.Fprintf(os.Stderr, "[%d/%d] %s\n", p.Index, p.Files, p.File)
