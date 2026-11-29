@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the release package of Alexandria for one platform into dist/:
 #
-#   linux   dist/alexandria-linux-<arch>.tar.gz     binary, ONNX Runtime, icon, .desktop
+#   linux   dist/alexandria-linux-<arch>.tar.gz     binary, ONNX Runtime, icon, .desktop, licenses/
 #   darwin  dist/alexandria-darwin-arm64.zip        Alexandria.app (ad-hoc signed by default)
 #   windows dist/alexandria-windows-<arch>-setup.exe NSIS installer with the WebView2 bootstrapper
 #
@@ -107,8 +107,11 @@ log "building $EXE $VERSION for $PLATFORM"
 CGO_ENABLED=1 GOOS=$GOOS GOARCH=$GOARCH go build -trimpath -tags production \
   -ldflags "$LDFLAGS" -o "$BUILD/bin/$EXE" ./cmd/alexandria
 
+# licenses copies Alexandria's own MIT license (LICENSE) next to the
+# third-party notices it bundles: ONNX Runtime (MIT) and IBM Plex (OFL).
 licenses() {
   mkdir -p "$1"
+  cp LICENSE "$1/Alexandria-LICENSE.txt"
   cp packaging/licenses/* "$1/"
   cp internal/web/static/fonts/OFL.txt "$1/IBMPlex-OFL.txt"
 }

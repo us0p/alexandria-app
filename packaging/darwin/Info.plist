@@ -19,6 +19,8 @@
   <string>@VERSION@</string>
   <key>CFBundleGetInfoString</key>
   <string>Revisão espaçada das suas notas</string>
+  <key>NSHumanReadableCopyright</key>
+  <string>Copyright (c) 2026 Luan Lopes. MIT License.</string>
   <key>CFBundleIconFile</key>
   <string>alexandria</string>
   <key>CFBundleDevelopmentRegion</key>

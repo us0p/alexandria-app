@@ -71,3 +71,7 @@ Flags of `cmd/alexandria`:
 - `scripts/package-in-docker.sh` runs the Linux build inside `ubuntu:24.04`, like the release, so a newer distribution does not raise the glibc requirement.
 - `make test-install` tests `install.sh` in clean `ubuntu:24.04`, `fedora:44` and Arch containers against a fake release served from `dist/` (`ALEXANDRIA_RELEASE_URL`): dependencies, checksum, `--version`, a checksum mismatch, upgrade, `--uninstall`, unsupported platforms and the refusal of a non-local `http://` release URL.
 - `.github/workflows/release.yml` builds every target on a native runner with `make package`, runs the install tests and writes `checksums.txt`. A pushed `v*` tag then creates the GitHub Release with every package, `checksums.txt` and `install.sh`. Running the workflow by hand (**Actions → Release → Run workflow**) is a dry run: the same builds and tests, with the packages kept as workflow artifacts. Code signing and notarization steps are in place and skip themselves until their secrets exist (listed at the top of the workflow).
+
+## License
+
+Alexandria is released under the [MIT License](LICENSE), copyright (c) 2026 Luan Lopes. Every package ships a `licenses/` folder (in `Contents/Resources/licenses` on macOS) with this license and the notices of what it bundles: ONNX Runtime (MIT) and the IBM Plex fonts (SIL Open Font License 1.1).
