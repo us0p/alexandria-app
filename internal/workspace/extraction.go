@@ -12,6 +12,7 @@ import (
 	"github.com/us0p/alexandria-app/internal/claims"
 	"github.com/us0p/alexandria-app/internal/eventlog"
 	"github.com/us0p/alexandria-app/internal/library"
+	"github.com/us0p/alexandria-app/internal/links"
 	"github.com/us0p/alexandria-app/internal/llm"
 	"github.com/us0p/alexandria-app/internal/projection"
 )
@@ -30,6 +31,11 @@ type ExtractionConfig struct {
 	Recheck time.Duration
 	// Log reports failures; nil discards them.
 	Log *slog.Logger
+	// NewInferrer builds the inferrer of Link relations (M8) from the
+	// current settings. When the queue has no Note to extract, it infers
+	// the relation of one untyped Link item, under the same Budget and
+	// pauses. Nil leaves relations uninferred.
+	NewInferrer func(ctx context.Context) (links.Inferrer, error)
 }
 
 // Status is where a Note version is in extraction.
@@ -90,7 +96,9 @@ type queue struct {
 	mu      sync.Mutex
 	running string
 	failed  map[versionKey]error
-	paused  error
+	// failedLinks are the relation inferences that failed (M8).
+	failedLinks map[relationKey]error
+	paused      error
 	// auto is true when the pause lifts by itself after Recheck (Budget,
 	// rate limit, network); otherwise it waits for Wake (settings saved,
 	// "Tentar de novo").
@@ -109,7 +117,7 @@ func newQueue(w *Workspace, cfg ExtractionConfig) *queue {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	q := &queue{w: w, cfg: cfg, log: log, failed: map[versionKey]error{}, wake: make(chan struct{}, 1)}
+	q := &queue{w: w, cfg: cfg, log: log, failed: map[versionKey]error{}, failedLinks: map[relationKey]error{}, wake: make(chan struct{}, 1)}
 	if len(cfg.Only) > 0 {
 		q.only = map[string]bool{}
 		for _, p := range cfg.Only {
@@ -232,7 +240,7 @@ func (q *queue) step(ctx context.Context) bool {
 		return false
 	}
 	if !ok {
-		return false
+		return q.inferStep(ctx)
 	}
 	x, err := q.cfg.NewExtractor(ctx)
 	if err != nil {

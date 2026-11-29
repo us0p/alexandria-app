@@ -62,6 +62,11 @@
         <input class="c-field__input" type="number" name="newClaimsPerDay" min="1" step="1" value="{{.NewClaimsPerDay}}" required>
         <span class="c-field__hint">Quantas Claims novas entram na revisão diária. A extração em si não é limitada.</span>
       </label>
+      <label class="c-field">
+        <span class="c-field__label">Novas conexões por dia</span>
+        <input class="c-field__input" type="number" name="newLinksPerDay" min="1" step="1" value="{{.NewLinksPerDay}}" required>
+        <span class="c-field__hint">Quantos links entre notas entram na revisão diária, com perguntas sobre como as duas notas se relacionam. Contam à parte das Claims.</span>
+      </label>
     </fieldset>
 
     <div class="o-cluster">

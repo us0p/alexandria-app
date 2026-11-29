@@ -173,6 +173,13 @@ func TestReviewBuildersUseTheSettings(t *testing.T) {
 	if b.newClaimsPerDay() != 3 {
 		t.Errorf("intake = %d", b.newClaimsPerDay())
 	}
+	if b.newLinksPerDay() != settings.DefaultNewLinksPerDay {
+		t.Errorf("link intake = %d, want the default", b.newLinksPerDay())
+	}
+	inf, err := b.inferrer(t.Context())
+	if err != nil || inf.Model != "fake" || inf.LLM == nil {
+		t.Errorf("inferrer = %+v, %v", inf, err)
+	}
 }
 
 func TestCorrectionLLMFollowsTheSettings(t *testing.T) {

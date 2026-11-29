@@ -118,6 +118,10 @@ func Open(ctx context.Context, root string, cfg Config) (*Workspace, error) {
 		_ = w.Close()
 		return nil, err
 	}
+	if err := w.syncLinksLocked(ctx); err != nil {
+		_ = w.Close()
+		return nil, err
+	}
 	if cfg.Continuity.NewEmbedder != nil {
 		if w.cont, err = newContinuity(w, cfg.Continuity, cfg.CacheDir); err != nil {
 			_ = w.Close()
@@ -236,6 +240,9 @@ func (w *Workspace) Observe(res library.ScanResult) (library.Snapshot, error) {
 	w.applied = snap
 	w.mu.Unlock()
 	err := w.writeSnapshotFile(snap)
+	if lerr := w.syncLinksLocked(context.Background()); lerr != nil {
+		err = errors.Join(err, lerr)
+	}
 	w.WakeExtraction()
 	return snap, err
 }
@@ -268,6 +275,9 @@ func (w *Workspace) ApplyScan(ctx context.Context, res library.ScanResult) error
 		return err
 	}
 	if err := w.proposeLinkUpdates(ctx, before, res); err != nil {
+		return err
+	}
+	if err := w.syncLinks(ctx); err != nil {
 		return err
 	}
 	w.WakeExtraction()

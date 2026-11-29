@@ -76,8 +76,11 @@ func NewServer(log *slog.Logger, c Config, opts web.Options) (*web.Server, error
 	if opts.Settings == nil {
 		opts.Settings = backend
 	}
-	dirs.Extraction = workspace.ExtractionConfig{NewExtractor: backend.extractor, Only: c.extractOnly(), Log: log}
-	dirs.Review = workspace.ReviewConfig{NewGenerator: backend.generator, NewCorrector: backend.corrector, NewClaimsPerDay: backend.newClaimsPerDay}
+	dirs.Extraction = workspace.ExtractionConfig{NewExtractor: backend.extractor, NewInferrer: backend.inferrer, Only: c.extractOnly(), Log: log}
+	dirs.Review = workspace.ReviewConfig{
+		NewGenerator: backend.generator, NewCorrector: backend.corrector,
+		NewClaimsPerDay: backend.newClaimsPerDay, NewLinksPerDay: backend.newLinksPerDay,
+	}
 	dirs.NoteEdits = workspace.NoteEditConfig{NewProvider: backend.correctionLLM}
 	models := newModelManager(dirs.CacheDir)
 	dirs.Continuity = workspace.ContinuityConfig{NewEmbedder: models.embedder, NewJudge: backend.judge, Log: log}

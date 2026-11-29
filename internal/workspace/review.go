@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/us0p/alexandria-app/internal/claims"
 	"github.com/us0p/alexandria-app/internal/eventlog"
+	"github.com/us0p/alexandria-app/internal/links"
 	"github.com/us0p/alexandria-app/internal/llm"
 	"github.com/us0p/alexandria-app/internal/progress"
 	"github.com/us0p/alexandria-app/internal/projection"
@@ -29,6 +31,9 @@ type ReviewConfig struct {
 	// Location decides the day boundary (local midnight); nil is
 	// time.Local.
 	Location *time.Location
+	// NewLinksPerDay returns the daily intake of new Link items (M8); nil
+	// or a value below 1 means DefaultNewLinksPerDay.
+	NewLinksPerDay func() int
 	// Freezer protects missed days in the Streak (M9); nil protects none.
 	Freezer progress.Freezer
 }
@@ -110,6 +115,12 @@ type ReviewToday struct {
 	Streak   progress.Streak
 	InReview int
 	Mature   int
+	// NewLinks counts the Link items entering review today (their own
+	// intake, NewLinksPerDay), LinksInReview the Link items in review and
+	// LinksMature the Mature ones among them (M8).
+	NewLinks      int
+	LinksInReview int
+	LinksMature   int
 }
 
 // plan builds today's Daily Review.
@@ -135,13 +146,20 @@ func (w *Workspace) plan(ctx context.Context, today review.Day) ([]review.Item, 
 	for _, r := range rechecks {
 		ids = append(ids, r.ClaimID)
 	}
+	lp, err := w.linkPlan(ctx, today)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	plan := review.Plan(review.PlanInput{
-		End:             today.End(w.rv.cfg.Location),
-		InReview:        cards,
-		Rechecks:        ids,
-		Queue:           queue,
-		IntroducedToday: introduced,
-		NewPerDay:       w.rv.newPerDay(),
+		End:                  today.End(w.rv.cfg.Location),
+		InReview:             append(slices.Clone(cards), lp.cards...),
+		Rechecks:             append(ids, lp.rechecks...),
+		Queue:                queue,
+		IntroducedToday:      introduced,
+		NewPerDay:            w.rv.newPerDay(),
+		LinkQueue:            lp.queue,
+		LinksIntroducedToday: lp.introduced,
+		NewLinksPerDay:       w.rv.newLinksPerDay(),
 	})
 	return plan, cards, queue, nil
 }
@@ -166,12 +184,17 @@ func (w *Workspace) ReviewToday(ctx context.Context) (ReviewToday, error) {
 		}
 	}
 	for _, it := range plan {
-		switch it.Kind {
-		case review.KindNew:
+		switch {
+		case it.Kind == review.KindNew && links.IsItemID(it.ClaimID):
+			t.NewLinks++
+		case it.Kind == review.KindNew:
 			t.New++
-		case review.KindRecheck:
+		case it.Kind == review.KindRecheck:
 			t.Rechecks++
 		}
+	}
+	if err := w.linkTotals(ctx, &t); err != nil {
+		return t, err
 	}
 	t.Queue = len(queue) - t.New
 	open, ok, err := projection.OpenBlock(ctx, db, today)
@@ -263,6 +286,9 @@ type ReviewBlock struct {
 	projection.Block
 	Questions []questions.Stored // aligned with Items
 	Claims    []claims.Claim     // aligned with Items
+	// Links is aligned with Items: the Link item of an item about a Link
+	// (M8), nil for a Claim.
+	Links []*projection.LinkItem
 }
 
 // Block returns a block of the Daily Review.
@@ -275,10 +301,16 @@ func (w *Workspace) Block(ctx context.Context, id string) (ReviewBlock, error) {
 	if !ok {
 		return ReviewBlock{}, fmt.Errorf("block %s: %w", id, ErrUnknownBlock)
 	}
-	rb := ReviewBlock{Block: b, Questions: make([]questions.Stored, len(b.Items)), Claims: make([]claims.Claim, len(b.Items))}
+	rb := ReviewBlock{Block: b, Questions: make([]questions.Stored, len(b.Items)), Claims: make([]claims.Claim, len(b.Items)), Links: make([]*projection.LinkItem, len(b.Items))}
 	for i, it := range b.Items {
 		if rb.Questions[i], _, err = projection.QuestionByID(ctx, db, it.QuestionID); err != nil {
 			return rb, err
+		}
+		if links.IsItemID(it.ClaimID) {
+			if rb.Links[i], err = linkOf(ctx, db, it.ClaimID); err != nil {
+				return rb, err
+			}
+			continue
 		}
 		row, _, err := projection.ClaimByID(ctx, db, it.ClaimID)
 		if err != nil {
@@ -378,6 +410,8 @@ type Correction struct {
 	Question questions.Stored
 	Claim    claims.Claim
 	Block    projection.Block
+	// Link is the Link item of an answer about a Link (M8), or nil.
+	Link *projection.LinkItem
 }
 
 // Answer corrects the answer to the Question at position pos of a block
@@ -404,7 +438,16 @@ func (w *Workspace) Answer(ctx context.Context, blockID string, pos int, text st
 		return Correction{}, err
 	}
 	item, q, c := rb.Items[pos], rb.Questions[pos], rb.Claims[pos]
-	corr, err := corrector.Correct(ctx, review.CorrectionInput{Claim: c.Text, Source: c.Quote, Question: q.Prompt, Expected: q.Answer, Answer: text})
+	in := review.CorrectionInput{Claim: c.Text, Source: c.Quote, Question: q.Prompt, Expected: q.Answer, Answer: text}
+	if l := rb.Links[pos]; l != nil {
+		// A Question about a Link is corrected against the relation, the
+		// lines around the Link and both Notes' Claims.
+		in.Claim = l.Subject().Statement()
+		if in.Source, err = w.linkCorrectionSource(ctx, *l); err != nil {
+			return Correction{}, err
+		}
+	}
+	corr, err := corrector.Correct(ctx, in)
 	if err != nil {
 		return Correction{}, err
 	}
@@ -438,11 +481,17 @@ func (w *Workspace) Correction(ctx context.Context, answerID string) (Correction
 	if out.Question, _, err = projection.QuestionByID(ctx, db, a.QuestionID); err != nil {
 		return out, err
 	}
-	row, _, err := projection.ClaimByID(ctx, db, a.ClaimID)
-	if err != nil {
-		return out, err
+	if links.IsItemID(a.ClaimID) {
+		if out.Link, err = linkOf(ctx, db, a.ClaimID); err != nil {
+			return out, err
+		}
+	} else {
+		row, _, err := projection.ClaimByID(ctx, db, a.ClaimID)
+		if err != nil {
+			return out, err
+		}
+		out.Claim = row.Claim
 	}
-	out.Claim = row.Claim
 	b, _, err := projection.BlockByID(ctx, db, a.BlockID)
 	out.Block = b
 	return out, err
@@ -517,6 +566,9 @@ type QuestionRequest struct {
 	// Prefer is a Question to use when it is still in the pool and of the
 	// format asked, for example the one a Recheck is about.
 	Prefer string
+	// Topic, for a Link item, is the Topic whose other Notes are the wrong
+	// options of a "which Note completes this sentence?" Question.
+	Topic string
 }
 
 // Questions returns a Question for each request, from the Claim's pool or
@@ -539,6 +591,17 @@ func (w *Workspace) questionsFor(ctx context.Context, reqs []QuestionRequest) ([
 		derived []questions.Question
 	)
 	for i, r := range reqs {
+		if links.IsItemID(r.ClaimID) {
+			q, fresh, err := w.linkQuestion(ctx, r)
+			if err != nil {
+				return nil, err
+			}
+			if fresh {
+				derived = append(derived, *q)
+			}
+			out[i] = q
+			continue
+		}
 		row, ok, err := projection.ClaimByID(ctx, db, r.ClaimID)
 		if err != nil {
 			return nil, err

@@ -21,7 +21,7 @@ func TestLoadWithoutFileGivesDefaults(t *testing.T) {
 	if st != settings.Defaults() {
 		t.Errorf("Load = %+v, want defaults", st)
 	}
-	if st.NewClaimsPerDay != 10 || st.DailyTokenBudget != llm.DefaultDailyBudget || st.Model != llm.DefaultGeminiModel {
+	if st.NewClaimsPerDay != 10 || st.NewLinksPerDay != 3 || st.DailyTokenBudget != llm.DefaultDailyBudget || st.Model != llm.DefaultGeminiModel {
 		t.Errorf("defaults = %+v", st)
 	}
 }
@@ -29,7 +29,7 @@ func TestLoadWithoutFileGivesDefaults(t *testing.T) {
 func TestSaveWritesMode0600AndRoundTrips(t *testing.T) {
 	dir := t.TempDir()
 	s := &settings.Store{ConfigDir: dir}
-	want := settings.Settings{Provider: settings.ProviderOpenAI, Model: "llama3", APIKey: " sk-secret ", BaseURL: "http://localhost:11434/v1", DailyTokenBudget: 5000, NewClaimsPerDay: 3}
+	want := settings.Settings{Provider: settings.ProviderOpenAI, Model: "llama3", APIKey: " sk-secret ", BaseURL: "http://localhost:11434/v1", DailyTokenBudget: 5000, NewClaimsPerDay: 3, NewLinksPerDay: 2}
 	if err := s.Save(want); err != nil {
 		t.Fatal(err)
 	}

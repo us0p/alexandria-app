@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/us0p/alexandria-app/internal/claims"
+	"github.com/us0p/alexandria-app/internal/links"
 	"github.com/us0p/alexandria-app/internal/llm"
 	"github.com/us0p/alexandria-app/internal/questions"
 	"github.com/us0p/alexandria-app/internal/review"
@@ -96,4 +97,20 @@ func (b *settingsBackend) correctionLLM(ctx context.Context) (llm.Provider, erro
 func (b *settingsBackend) judge(ctx context.Context) (claims.Judge, error) {
 	c, model, err := b.client(ctx)
 	return claims.Judge{LLM: c, Model: model}, err
+}
+
+// inferrer builds the inferrer of Link relations (M8) from the current
+// settings, behind the same retrying, budgeted Client as extraction.
+func (b *settingsBackend) inferrer(ctx context.Context) (links.Inferrer, error) {
+	c, model, err := b.client(ctx)
+	return links.Inferrer{LLM: c, Model: model}, err
+}
+
+// newLinksPerDay is the daily intake of new Link items from the settings.
+func (b *settingsBackend) newLinksPerDay() int {
+	st, err := b.store.Load()
+	if err != nil {
+		return settings.DefaultNewLinksPerDay
+	}
+	return st.NewLinksPerDay
 }
