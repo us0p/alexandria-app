@@ -12,7 +12,9 @@
 #   3. aborts on a checksum mismatch without installing anything,
 #   4. upgrades when run again (a newer version replaces the old one),
 #   5. --uninstall removes the app and leaves a Library untouched,
-#   6. refuses unsupported platforms (32-bit, Intel Mac).
+#   6. refuses unsupported platforms (32-bit, Intel Mac),
+#   7. refuses a plain http:// ALEXANDRIA_RELEASE_URL that is not this
+#      machine (the local test server is the only http:// allowed).
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -89,15 +91,17 @@ before=$(find $H/notes $H/.config/alexandria $H/.cache/alexandria -type f -exec 
 
 # 3. A wrong checksum aborts before anything is installed.
 if as_tester sh /work/install.sh --version vbad >/tmp/bad.log 2>&1; then fail "checksum mismatch did not abort"; fi
-grep -q "SHA-256 de alexandria-linux-.* não confere" /tmp/bad.log || { cat /tmp/bad.log; fail "no mismatch message"; }
+grep -q "SHA-256 of alexandria-linux-.* does not match" /tmp/bad.log || { cat /tmp/bad.log; fail "no mismatch message"; }
 [ ! -e $H/.local/share/alexandria ] || fail "a mismatched download was installed"
 pass "checksum mismatch aborts and installs nothing"
 
 # 1, 2. Install v1.0.0: deps, checksum, binary.
 as_tester sh /work/install.sh --version 1.0.0 >/tmp/install.log 2>&1 || { cat /tmp/install.log; fail "install"; }
 cat /tmp/install.log
-grep -q "SHA-256 conferido" /tmp/install.log || fail "checksum not reported verified"
+grep -q "SHA-256 verified" /tmp/install.log || fail "checksum not reported verified"
 pass "checksum verified"
+grep -q "warning: downloading over plain HTTP from $URL" /tmp/install.log || fail "no warning for the local http:// URL"
+pass "the local http:// test server is allowed, with a warning"
 # The runtime packages install.sh must have installed, per distribution.
 case "$ID" in
   ubuntu | debian) PKGS="libgtk-4-1 libwebkitgtk-6.0-4"; installed() { dpkg-query -W -f='${Status}' "$1" | grep -q "install ok installed"; } ;;
@@ -122,9 +126,9 @@ pass "launcher, .desktop entry, icon and ONNX Runtime in place"
 
 # 4. Re-running upgrades to the latest.
 as_tester sh /work/install.sh >/tmp/upgrade.log 2>&1 || { cat /tmp/upgrade.log; fail "upgrade"; }
-grep -q "Atualizando de v1.0.0 para v1.1.0" /tmp/upgrade.log || { cat /tmp/upgrade.log; fail "no upgrade message"; }
+grep -q "Upgrading from v1.0.0 to v1.1.0" /tmp/upgrade.log || { cat /tmp/upgrade.log; fail "no upgrade message"; }
 [ "$(cat $H/.local/share/alexandria/VERSION)" = v1.1.0 ] || fail "not upgraded"
-grep -q "Dependências já instaladas" /tmp/upgrade.log || fail "deps reinstalled on upgrade"
+grep -q "Dependencies already installed" /tmp/upgrade.log || fail "deps reinstalled on upgrade"
 pass "re-running upgrades v1.0.0 -> v1.1.0 (deps already present, no sudo)"
 
 # 5. Uninstall leaves the Library and app data alone.
@@ -136,18 +140,28 @@ done
 after=$(find $H/notes $H/.config/alexandria $H/.cache/alexandria -type f -exec sha256sum {} + | sort)
 [ "$before" = "$after" ] || fail "uninstall changed the Library or app data"
 pass "--uninstall removes the app and leaves the Library, settings and model untouched"
-as_tester sh /work/install.sh --uninstall | grep -q "não está instalado" || fail "second uninstall"
+as_tester sh /work/install.sh --uninstall | grep -q "Alexandria is not installed" || fail "second uninstall"
 pass "--uninstall is idempotent"
 
 # 6. Unsupported platforms fail clearly (uname is faked).
 mkdir -p /tmp/fake
-for case in "Linux i686 32 bits" "Linux armv7l 32 bits" "Darwin x86_64 Intel" "FreeBSD amd64 suportado"; do
+for case in "Linux i686 32-bit" "Linux armv7l 32-bit" "Darwin x86_64 Intel" "FreeBSD amd64 unsupported"; do
   set -- $case
   printf '#!/bin/sh\ncase "$1" in -s) echo %s ;; -m) echo %s ;; esac\n' "$1" "$2" >/tmp/fake/uname
   chmod +x /tmp/fake/uname
   if PATH=/tmp/fake:$PATH sh /work/install.sh >/tmp/unsup.log 2>&1; then fail "$1 $2 accepted"; fi
   grep -q "$3" /tmp/unsup.log || { cat /tmp/unsup.log; fail "$1 $2 message"; }
   pass "$1 $2 refused: $(cat /tmp/unsup.log)"
+done
+
+# 7. Downloads are HTTPS only: a plain http:// release URL that is not this
+# machine is refused before anything is downloaded or installed, even when
+# it tries to hide behind user info.
+for bad in http://example.com/release http://127.0.0.1@example.com/release http://localhost.example.com/release; do
+  if sudo -H -u tester env ALEXANDRIA_RELEASE_URL=$bad PATH="$PATH" sh /work/install.sh >/tmp/http.log 2>&1; then fail "$bad accepted"; fi
+  grep -q "refusing plain HTTP" /tmp/http.log || { cat /tmp/http.log; fail "$bad message"; }
+  [ ! -e $H/.local/share/alexandria ] || fail "$bad installed something"
+  pass "$bad refused: $(cat /tmp/http.log)"
 done
 echo "ALL PASSED"
 EOS

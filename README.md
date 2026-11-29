@@ -17,7 +17,7 @@ Releases ship for **Linux** (x64, arm64), **macOS on Apple Silicon** (Intel Macs
 curl -fsSL https://raw.githubusercontent.com/us0p/alexandria-app/main/install.sh | sh
 ```
 
-- It detects the OS and architecture, downloads the matching archive from GitHub Releases and checks its SHA-256 against the release's `checksums.txt` before installing anything.
+- It detects the OS and architecture, downloads the matching archive from GitHub Releases over HTTPS only (redirects included) and checks its SHA-256 against the release's `checksums.txt` before installing anything. `ALEXANDRIA_RELEASE_URL` points it at a mirror; it must be `https://`, and plain `http://` is accepted only on `localhost`, `127.0.0.1` or `[::1]`, for local tests, with a warning.
 - On Linux it installs the GTK 4 and WebKitGTK 6.0 runtime packages with apt, dnf, zypper or pacman (asking for sudo only for that step), puts the app in `~/.local/share/alexandria`, the `alexandria` launcher in `~/.local/bin` and a menu entry with its icon. The build needs glibc 2.39 or newer (Ubuntu 24.04, Fedora 40, Debian 13, current Arch).
 - On macOS it installs `Alexandria.app` into `~/Applications`.
 - Options: `--version v1.2.3` (or `ALEXANDRIA_VERSION`) pins a release, `--system` installs for every user (`/opt/alexandria` or `/Applications`, with sudo), `--no-deps` skips the system packages. Running it again upgrades.
@@ -37,7 +37,7 @@ curl -fsSL https://raw.githubusercontent.com/us0p/alexandria-app/main/install.sh
 The packages are not code-signed yet (that needs paid Apple and Microsoft accounts), so the first launch shows a warning when the app did not come through `install.sh`:
 
 - **macOS** (Gatekeeper, "Alexandria cannot be opened because the developer cannot be verified"): in Finder, right-click (or Control-click) `Alexandria.app` → **Open** → **Open**. Or, in Terminal: `xattr -dr com.apple.quarantine ~/Applications/Alexandria.app`. `install.sh` downloads with curl, which does not quarantine the file, so it opens directly.
-- **Windows** (SmartScreen, "O Windows protegeu o computador"): click **Mais informações** → **Executar assim mesmo**.
+- **Windows** (SmartScreen, "Windows protected your PC"): click **More info** → **Run anyway**.
 
 ## Development setup
 
@@ -69,5 +69,5 @@ Flags of `cmd/alexandria`:
 - `make package` builds the release package for this machine into `dist/`: `alexandria-linux-<arch>.tar.gz`, `alexandria-darwin-arm64.zip` (an ad-hoc signed `Alexandria.app`) or `alexandria-windows-<arch>-setup.exe` (NSIS). It downloads the pinned ONNX Runtime NuGet package once into `build/ort/cache`, checks its SHA-256 and the library's, and puts the library beside the binary (in `Contents/Frameworks` on macOS). The app looks there first and falls back to the per-machine cache. The script is `scripts/package.sh`; its header lists the settings (cross compiler, signing hooks).
 - Windows needs NSIS 3 and a cgo compiler; the release uses [llvm-mingw](https://github.com/mstorsjo/llvm-mingw). The same toolchain cross-compiles from Linux: `GOOS=windows GOARCH=arm64 CC=aarch64-w64-mingw32-clang make package`.
 - `scripts/package-in-docker.sh` runs the Linux build inside `ubuntu:24.04`, like the release, so a newer distribution does not raise the glibc requirement.
-- `make test-install` tests `install.sh` in clean `ubuntu:24.04`, `fedora:44` and Arch containers against a fake release served from `dist/` (`ALEXANDRIA_RELEASE_URL`): dependencies, checksum, `--version`, a checksum mismatch, upgrade and `--uninstall`.
+- `make test-install` tests `install.sh` in clean `ubuntu:24.04`, `fedora:44` and Arch containers against a fake release served from `dist/` (`ALEXANDRIA_RELEASE_URL`): dependencies, checksum, `--version`, a checksum mismatch, upgrade, `--uninstall`, unsupported platforms and the refusal of a non-local `http://` release URL.
 - `.github/workflows/release.yml` builds every target on a native runner with `make package`, runs the install tests and writes `checksums.txt`. A pushed `v*` tag then creates the GitHub Release with every package, `checksums.txt` and `install.sh`. Running the workflow by hand (**Actions → Release → Run workflow**) is a dry run: the same builds and tests, with the packages kept as workflow artifacts. Code signing and notarization steps are in place and skip themselves until their secrets exist (listed at the top of the workflow).

@@ -1,26 +1,30 @@
 #!/bin/sh
-# Instalador do Alexandria para Linux e macOS.
+# Alexandria installer for Linux and macOS.
 #
 #   curl -fsSL https://raw.githubusercontent.com/us0p/alexandria-app/main/install.sh | sh
 #   curl -fsSL https://raw.githubusercontent.com/us0p/alexandria-app/main/install.sh | sh -s -- --version v1.2.3
 #
-# Opções:
-#   --version <tag>  instala essa versão (padrão: a mais recente; ou ALEXANDRIA_VERSION)
-#   --system         instala para todos os usuários: /opt/alexandria no Linux,
-#                    /Applications no macOS (pede sudo)
-#   --no-deps        não instala as dependências do sistema (Linux)
-#   --uninstall      remove o app; nunca toca nas suas notas, nas pastas
-#                    .alexandria/, nas configurações nem no modelo baixado
-#   -h, --help       mostra esta ajuda
+# Options:
+#   --version <tag>  install this version (default: the latest; or ALEXANDRIA_VERSION)
+#   --system         install for every user: /opt/alexandria on Linux,
+#                    /Applications on macOS (asks for sudo)
+#   --no-deps        do not install the system dependencies (Linux)
+#   --uninstall      remove the app; never touches your notes, the
+#                    .alexandria/ folders, your settings or the downloaded model
+#   -h, --help       show this help
 #
-# Ambiente:
-#   ALEXANDRIA_VERSION      como --version
-#   ALEXANDRIA_RELEASE_URL  base das releases (padrão: https://github.com/us0p/alexandria-app/releases);
-#                           os arquivos ficam em <base>/latest/download/<arquivo> e
-#                           <base>/download/<tag>/<arquivo>. Útil para testes e espelhos.
+# Environment:
+#   ALEXANDRIA_VERSION      like --version
+#   ALEXANDRIA_RELEASE_URL  base URL of the releases (default: https://github.com/us0p/alexandria-app/releases);
+#                           files live at <base>/latest/download/<file> and
+#                           <base>/download/<tag>/<file>. Useful for tests and mirrors.
+#                           It must be https://; plain http:// is accepted only on
+#                           localhost, 127.0.0.1 or [::1] (a local test server).
 #
-# Rodar de novo atualiza a instalação. Cada download é conferido contra o
-# checksums.txt da release antes de qualquer arquivo ser instalado.
+# Downloads use HTTPS only, redirects included: checksums.txt comes over the
+# same channel as the archive, so a downgrade to plain HTTP would let an
+# attacker replace both. Every download is checked against the release's
+# checksums.txt before any file is installed. Running it again upgrades.
 set -eu
 
 APP_ID=io.github.us0p.alexandria
@@ -32,27 +36,32 @@ DEPS=1
 TMP=""
 
 say() { printf '%s\n' "$*"; }
-warn() { printf 'aviso: %s\n' "$*" >&2; }
+warn() { printf 'warning: %s\n' "$*" >&2; }
 die() {
-  printf 'erro: %s\n' "$*" >&2
+  printf 'error: %s\n' "$*" >&2
   exit 1
 }
 
 usage() {
   cat <<'EOF_USAGE'
-Instalador do Alexandria para Linux e macOS.
+Alexandria installer for Linux and macOS.
 
-Uso: install.sh [--version <tag>] [--system] [--no-deps] [--uninstall]
+Usage: install.sh [--version <tag>] [--system] [--no-deps] [--uninstall]
 
-  --version <tag>  instala essa versão (padrão: a mais recente; ou ALEXANDRIA_VERSION)
-  --system         instala para todos os usuários: /opt/alexandria no Linux,
-                   /Applications no macOS (pede sudo)
-  --no-deps        não instala as dependências do sistema (Linux)
-  --uninstall      remove o app; nunca toca nas suas notas, nas pastas
-                   .alexandria/, nas configurações nem no modelo baixado
-  -h, --help       mostra esta ajuda
+  --version <tag>  install this version (default: the latest; or ALEXANDRIA_VERSION)
+  --system         install for every user: /opt/alexandria on Linux,
+                   /Applications on macOS (asks for sudo)
+  --no-deps        do not install the system dependencies (Linux)
+  --uninstall      remove the app; never touches your notes, the
+                   .alexandria/ folders, your settings or the downloaded model
+  -h, --help       show this help
 
-Rodar de novo atualiza a instalação.
+Environment:
+  ALEXANDRIA_VERSION      like --version
+  ALEXANDRIA_RELEASE_URL  base URL of the releases; https:// only (plain http://
+                          is accepted only on localhost, 127.0.0.1 or [::1])
+
+Running it again upgrades the installation.
 EOF_USAGE
 }
 
@@ -66,7 +75,7 @@ parse_args() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --version)
-        [ $# -ge 2 ] || die "--version precisa de uma tag, por exemplo --version v1.2.3"
+        [ $# -ge 2 ] || die "--version needs a tag, for example --version v1.2.3"
         VERSION=$2
         shift
         ;;
@@ -78,7 +87,7 @@ parse_args() {
         usage
         exit 0
         ;;
-      *) die "opção desconhecida: $1 (veja --help)" ;;
+      *) die "unknown option: $1 (see --help)" ;;
     esac
     shift
   done
@@ -94,27 +103,27 @@ detect_platform() {
     Linux) OS=linux ;;
     Darwin) OS=darwin ;;
     MINGW* | MSYS* | CYGWIN* | Windows_NT)
-      die "no Windows, use o instalador alexandria-windows-<arquitetura>-setup.exe da página de releases: $RELEASE_URL"
+      die "on Windows, use the alexandria-windows-<architecture>-setup.exe installer from the releases page: $RELEASE_URL"
       ;;
-    *) die "sistema não suportado: $os. O Alexandria roda em Linux, macOS (Apple Silicon) e Windows." ;;
+    *) die "unsupported system: $os. Alexandria runs on Linux, macOS (Apple Silicon) and Windows." ;;
   esac
   case "$machine" in
     x86_64 | amd64) ARCH=amd64 ;;
     aarch64 | arm64) ARCH=arm64 ;;
     i?86 | armv6* | armv7* | armhf | arm | x86)
-      die "sistemas de 32 bits não são suportados ($machine). Use um sistema de 64 bits (x86_64 ou arm64)."
+      die "32-bit systems are not supported ($machine). Use a 64-bit system (x86_64 or arm64)."
       ;;
-    *) die "arquitetura não suportada: $machine. Há builds para x86_64 e arm64." ;;
+    *) die "unsupported architecture: $machine. There are builds for x86_64 and arm64." ;;
   esac
   if [ "$OS" = linux ] && command -v getconf >/dev/null 2>&1 && [ "$(getconf LONG_BIT 2>/dev/null || echo 64)" = 32 ]; then
-    die "sistemas de 32 bits não são suportados (kernel $machine com espaço de usuário de 32 bits)."
+    die "32-bit systems are not supported (a $machine kernel with a 32-bit user space)."
   fi
   if [ "$OS" = darwin ] && [ "$ARCH" = amd64 ]; then
     # A shell running under Rosetta on Apple Silicon reports x86_64.
     if [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" = 1 ]; then
       ARCH=arm64
     else
-      die "Macs com processador Intel não são suportados: o ONNX Runtime, que o Alexandria usa, não tem build para macOS Intel. É preciso um Mac com Apple Silicon (M1 ou mais recente)."
+      die "Intel Macs are not supported: ONNX Runtime, which Alexandria uses, has no build for Intel macOS. You need a Mac with Apple Silicon (M1 or newer)."
     fi
   fi
 }
@@ -128,24 +137,76 @@ as_root() {
   elif command -v doas >/dev/null 2>&1; then
     doas "$@"
   else
-    die "é preciso ser administrador para: $* (instale sudo ou rode como root)"
+    die "administrator rights are needed for: $* (install sudo or run as root)"
   fi
 }
 
 need_root_notice() {
   if [ "$(id -u)" -ne 0 ]; then
     say "$1"
-    say "O sudo pode pedir a sua senha agora."
+    say "sudo may ask for your password now."
   fi
 }
 
+# check_release_url sets LOCAL_HTTP=1 when ALEXANDRIA_RELEASE_URL is a plain
+# http:// URL on this machine (a test server), and refuses every other
+# http:// URL and any other scheme: downloads are HTTPS only.
+LOCAL_HTTP=0
+check_release_url() {
+  case "$RELEASE_URL" in
+    https://*) return 0 ;;
+    http://*) ;;
+    *) die "ALEXANDRIA_RELEASE_URL must be an https:// URL: $RELEASE_URL" ;;
+  esac
+  authority=${RELEASE_URL#http://}
+  authority=${authority%%/*}
+  case "$authority" in
+    *@*) host="" ;; # user info could hide the real host; refuse it
+    \[*\]*) host=${authority#\[}; host=${host%%\]*} ;;
+    *) host=${authority%%:*} ;;
+  esac
+  case "$host" in
+    localhost | 127.0.0.1 | ::1)
+      LOCAL_HTTP=1
+      warn "downloading over plain HTTP from $RELEASE_URL: allowed only because it is this machine (for tests)"
+      ;;
+    *) die "refusing plain HTTP for ALEXANDRIA_RELEASE_URL ($RELEASE_URL): use https://. Only localhost, 127.0.0.1 and [::1] may use http://, for local tests." ;;
+  esac
+}
+
+# fetch downloads $1 to $2 over HTTPS only, redirects included, so the
+# archive and checksums.txt cannot be swapped on a downgraded connection.
+# The only exception is a local test server (check_release_url).
 fetch() {
   if command -v curl >/dev/null 2>&1; then
-    curl -fsSL --retry 3 --proto '=https,http' -o "$2" "$1"
+    if [ "$LOCAL_HTTP" -eq 1 ]; then
+      curl -fsSL --retry 3 --proto '=http,https' --proto-redir '=https' -o "$2" "$1"
+    else
+      curl -fsSL --retry 3 --proto '=https' --proto-redir '=https' -o "$2" "$1"
+    fi
   elif command -v wget >/dev/null 2>&1; then
-    wget -q -O "$2" "$1"
+    if [ "$LOCAL_HTTP" -eq 1 ]; then
+      wget -q -O "$2" "$1"
+      return
+    fi
+    case "$1" in
+      https://*) ;;
+      *) die "refusing to download a non-HTTPS URL: $1" ;;
+    esac
+    # wget cannot refuse an HTTPS-to-HTTP redirect by itself (--https-only
+    # covers only recursive downloads), so read the redirects it followed
+    # and discard the file if any of them left HTTPS.
+    wget --https-only -S -O "$2" "$1" 2>"$2.log" || {
+      rm -f "$2" "$2.log"
+      return 1
+    }
+    if grep -qi '^ *location: *http:' "$2.log"; then
+      rm -f "$2" "$2.log"
+      die "$1 redirected to plain HTTP; refusing the download"
+    fi
+    rm -f "$2.log"
   else
-    die "é preciso curl ou wget para baixar o Alexandria"
+    die "curl or wget is needed to download Alexandria"
   fi
 }
 
@@ -157,7 +218,7 @@ sha256_of() {
   elif command -v openssl >/dev/null 2>&1; then
     openssl dgst -sha256 "$1" | awk '{print $NF}'
   else
-    die "é preciso sha256sum, shasum ou openssl para conferir o download"
+    die "sha256sum, shasum or openssl is needed to verify the download"
   fi
 }
 
@@ -181,18 +242,18 @@ download_release() {
     darwin) ASSET="alexandria-darwin-arm64.zip" ;;
   esac
   TMP=$(mktemp -d 2>/dev/null || mktemp -d -t alexandria)
-  say "Baixando $ASSET ($VERSION)…"
+  say "Downloading $ASSET ($VERSION)…"
   fetch "$(release_file_url checksums.txt)" "$TMP/checksums.txt" ||
-    die "não foi possível baixar checksums.txt de $(release_file_url checksums.txt)"
+    die "could not download checksums.txt from $(release_file_url checksums.txt)"
   fetch "$(release_file_url "$ASSET")" "$TMP/$ASSET" ||
-    die "não foi possível baixar $(release_file_url "$ASSET")"
+    die "could not download $(release_file_url "$ASSET")"
   want=$(awk -v f="$ASSET" '$2 == f || $2 == "*" f { print $1; exit }' "$TMP/checksums.txt")
-  [ -n "$want" ] || die "checksums.txt não lista $ASSET; download abortado"
+  [ -n "$want" ] || die "checksums.txt does not list $ASSET; download aborted"
   got=$(sha256_of "$TMP/$ASSET")
   if [ "$got" != "$want" ]; then
-    die "o SHA-256 de $ASSET não confere (esperado $want, recebido $got). O arquivo pode estar corrompido ou adulterado; nada foi instalado."
+    die "the SHA-256 of $ASSET does not match (expected $want, got $got). The file may be corrupted or tampered with; nothing was installed."
   fi
-  say "SHA-256 conferido: $got"
+  say "SHA-256 verified: $got"
 }
 
 # --- Linux -----------------------------------------------------------------
@@ -225,7 +286,7 @@ pkg_installed() {
 install_linux_deps() {
   linux_deps
   if [ -z "$PM" ]; then
-    warn "nenhum gerenciador de pacotes conhecido (apt, dnf, zypper, pacman). Instale o GTK 4 e o WebKitGTK 6.0 manualmente."
+    warn "no known package manager (apt, dnf, zypper, pacman). Install GTK 4 and WebKitGTK 6.0 manually."
     return 0
   fi
   missing=""
@@ -233,10 +294,10 @@ install_linux_deps() {
     pkg_installed "$p" || missing="$missing $p"
   done
   if [ -z "$missing" ]; then
-    say "Dependências já instaladas: $PKGS"
+    say "Dependencies already installed: $PKGS"
     return 0
   fi
-  need_root_notice "O Alexandria precisa das bibliotecas do sistema GTK 4 e WebKitGTK 6.0 para abrir a janela. Instalando com $PM:$missing"
+  need_root_notice "Alexandria needs the GTK 4 and WebKitGTK 6.0 system libraries to open its window. Installing with $PM:$missing"
   # $missing is a list of package names; splitting it is intended.
   # shellcheck disable=SC2086
   case "$PM" in
@@ -288,15 +349,15 @@ install_linux() {
   download_release
   mkdir -p "$TMP/x"
   tar -xzf "$TMP/$ASSET" -C "$TMP/x"
-  [ -x "$TMP/x/alexandria/alexandria" ] || die "o pacote não contém o executável alexandria"
+  [ -x "$TMP/x/alexandria/alexandria" ] || die "the package does not contain the alexandria executable"
   new_version=$(cat "$TMP/x/alexandria/VERSION" 2>/dev/null || echo "$VERSION")
   if [ -f "$APP_DIR/VERSION" ]; then
-    say "Atualizando de $(cat "$APP_DIR/VERSION") para $new_version em $APP_DIR"
+    say "Upgrading from $(cat "$APP_DIR/VERSION") to $new_version in $APP_DIR"
   else
-    say "Instalando $new_version em $APP_DIR"
+    say "Installing $new_version in $APP_DIR"
   fi
   if [ "$SYSTEM" -eq 1 ]; then
-    need_root_notice "A instalação para todos os usuários (--system) escreve em /opt e /usr/local."
+    need_root_notice "The install for every user (--system) writes to /opt and /usr/local."
   fi
   run_in_place mkdir -p "$(dirname "$APP_DIR")" "$BIN_DIR" "$APPS_DIR" "$ICON_DIR"
   run_in_place rm -rf "$APP_DIR.new"
@@ -310,13 +371,13 @@ install_linux() {
   refresh_desktop
 
   if ! "$APP_DIR/alexandria" --version >/dev/null 2>&1; then
-    warn "o Alexandria foi instalado, mas não abriu. Confira se o GTK 4 e o WebKitGTK 6.0 estão instalados: $APP_DIR/alexandria --version"
+    warn "Alexandria was installed but did not start. Check that GTK 4 and WebKitGTK 6.0 are installed: $APP_DIR/alexandria --version"
   fi
-  say "Pronto: $("$APP_DIR/alexandria" --version 2>/dev/null || echo "alexandria $new_version") instalado."
-  say "Abra pelo menu de aplicativos ou rode: alexandria"
+  say "Done: $("$APP_DIR/alexandria" --version 2>/dev/null || echo "alexandria $new_version") installed."
+  say "Open it from the applications menu or run: alexandria"
   case ":$PATH:" in
     *":$BIN_DIR:"*) ;;
-    *) say "Dica: $BIN_DIR não está no PATH. Adicione-o ao seu shell para rodar \`alexandria\` no terminal." ;;
+    *) say "Tip: $BIN_DIR is not in your PATH. Add it in your shell to run \`alexandria\` from a terminal." ;;
   esac
 }
 
@@ -335,13 +396,13 @@ uninstall_linux_scope() {
     return 1
   fi
   if [ "$SYSTEM" -eq 1 ]; then
-    need_root_notice "Removendo a instalação para todos os usuários em /opt e /usr/local."
+    need_root_notice "Removing the install for every user in /opt and /usr/local."
   fi
   remove_link "$BIN_DIR/alexandria" "$APP_DIR"
   run_in_place rm -f "$APPS_DIR/$APP_ID.desktop" "$ICON_DIR/$APP_ID.png"
   run_in_place rm -rf "$APP_DIR"
   refresh_desktop
-  say "Removido: $APP_DIR"
+  say "Removed: $APP_DIR"
   return 0
 }
 
@@ -355,9 +416,9 @@ uninstall_linux() {
     if uninstall_linux_scope; then removed=1; fi
   fi
   SYSTEM=$saved
-  if [ "$removed" -eq 0 ]; then say "O Alexandria não está instalado."; fi
-  say "Mantidos: suas notas e as pastas .alexandria/ das Libraries, as configurações (${XDG_CONFIG_HOME:-$HOME/.config}/alexandria) e o modelo baixado (${XDG_CACHE_HOME:-$HOME/.cache}/alexandria)."
-  say "As bibliotecas GTK 4 e WebKitGTK 6.0 continuam instaladas, pois outros programas podem usá-las."
+  if [ "$removed" -eq 0 ]; then say "Alexandria is not installed."; fi
+  say "Kept: your notes and the Libraries' .alexandria/ folders, your settings (${XDG_CONFIG_HOME:-$HOME/.config}/alexandria) and the downloaded model (${XDG_CACHE_HOME:-$HOME/.cache}/alexandria)."
+  say "The GTK 4 and WebKitGTK 6.0 libraries stay installed, since other programs may use them."
 }
 
 # --- macOS -----------------------------------------------------------------
@@ -380,12 +441,12 @@ install_darwin() {
   else
     unzip -q "$TMP/$ASSET" -d "$TMP/x"
   fi
-  [ -d "$TMP/x/Alexandria.app" ] || die "o pacote não contém Alexandria.app"
+  [ -d "$TMP/x/Alexandria.app" ] || die "the package does not contain Alexandria.app"
   mkdir -p "$APPS" 2>/dev/null || as_root mkdir -p "$APPS"
   if [ ! -w "$APPS" ]; then
-    need_root_notice "Instalar em $APPS precisa de permissão de administrador."
+    need_root_notice "Installing into $APPS needs administrator rights."
   fi
-  if [ -d "$APPS/Alexandria.app" ]; then say "Atualizando $APPS/Alexandria.app"; fi
+  if [ -d "$APPS/Alexandria.app" ]; then say "Upgrading $APPS/Alexandria.app"; fi
   mac_run rm -rf "$APPS/Alexandria.app.new"
   mac_run cp -R "$TMP/x/Alexandria.app" "$APPS/Alexandria.app.new"
   mac_run rm -rf "$APPS/Alexandria.app"
@@ -393,8 +454,8 @@ install_darwin() {
   # A download through curl is not quarantined, but a copy may be; the app
   # is not notarized yet, so Gatekeeper would block it.
   mac_run xattr -dr com.apple.quarantine "$APPS/Alexandria.app" 2>/dev/null || true
-  say "Pronto: $("$APPS/Alexandria.app/Contents/MacOS/alexandria" --version 2>/dev/null || echo Alexandria) instalado em $APPS."
-  say "Abra pelo Launchpad ou rode: open \"$APPS/Alexandria.app\""
+  say "Done: $("$APPS/Alexandria.app/Contents/MacOS/alexandria" --version 2>/dev/null || echo Alexandria) installed in $APPS."
+  say "Open it from Launchpad or run: open \"$APPS/Alexandria.app\""
 }
 
 uninstall_darwin() {
@@ -402,16 +463,17 @@ uninstall_darwin() {
   for APPS in "$HOME/Applications" /Applications; do
     if [ -d "$APPS/Alexandria.app" ]; then
       mac_run rm -rf "$APPS/Alexandria.app"
-      say "Removido: $APPS/Alexandria.app"
+      say "Removed: $APPS/Alexandria.app"
       removed=1
     fi
   done
-  if [ "$removed" -eq 0 ]; then say "O Alexandria não está instalado."; fi
-  say "Mantidos: suas notas e as pastas .alexandria/ das Libraries, as configurações e o modelo baixado (em ~/Library/Application Support/alexandria e ~/Library/Caches/alexandria)."
+  if [ "$removed" -eq 0 ]; then say "Alexandria is not installed."; fi
+  say "Kept: your notes and the Libraries' .alexandria/ folders, your settings and the downloaded model (in ~/Library/Application Support/alexandria and ~/Library/Caches/alexandria)."
 }
 
 main() {
   parse_args "$@"
+  if [ "$ACTION" = install ]; then check_release_url; fi
   detect_platform
   case "$ACTION-$OS" in
     install-linux) install_linux ;;
