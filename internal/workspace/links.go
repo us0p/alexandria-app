@@ -412,3 +412,9 @@ func (w *Workspace) seenLinksOf(ctx context.Context, topic string) ([]string, er
 	}
 	return nil, nil
 }
+
+// PendingRelations returns the untyped knowledge items whose relation is
+// still to be inferred from the current versions of their Notes.
+func (w *Workspace) PendingRelations(ctx context.Context) ([]projection.LinkItem, error) {
+	return projection.PendingRelations(ctx, w.cache.DB())
+}

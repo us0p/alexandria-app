@@ -9,7 +9,7 @@
     <div class="c-stats__item"><dt>Coins</dt><dd><span class="c-chip c-chip--coins"><span aria-hidden="true">●</span> {{.Coins}}</span></dd></div>
   </dl>
   {{if .Due}}
-  <p class="c-daily__detail">{{.Due}} {{plural .Due "pergunta" "perguntas"}}{{if .New}} · {{.New}} {{plural .New "Claim nova" "Claims novas"}}{{end}}{{if .Rechecks}} · <span class="c-chip c-chip--small c-chip--info">{{.Rechecks}} Recheck</span>{{end}}{{if .Queue}} · {{.Queue}} na fila para os próximos dias{{end}}</p>
+  <p class="c-daily__detail">{{.Due}} {{plural .Due "pergunta" "perguntas"}}{{if .New}} · {{.New}} {{plural .New "Claim nova" "Claims novas"}}{{end}}{{if .NewLinks}} · {{.NewLinks}} {{plural .NewLinks "conexão nova" "conexões novas"}}{{end}}{{if .Rechecks}} · <span class="c-chip c-chip--small c-chip--info">{{.Rechecks}} Recheck</span>{{end}}{{if .Queue}} · {{.Queue}} na fila para os próximos dias{{end}}</p>
   {{if .Streak.AtRisk}}<p class="c-daily__detail">Complete um bloco hoje para manter o Streak.</p>{{end}}
   {{if .Enabled}}
   <form method="post" action="/review/start" hx-disabled-elt="find button">
@@ -49,7 +49,8 @@
 {{define "reviewQuestion"}}{{with .Question}}<article class="c-question o-stack">
   <p class="o-cluster c-question__meta">
     {{if .Recheck}}<span class="c-chip c-chip--small c-chip--info"><span aria-hidden="true">↻</span> Recheck</span>{{end}}
-    {{if eq .Kind "new"}}<span class="c-chip c-chip--small c-chip--pending">Claim nova</span>{{end}}
+    {{if eq .Kind "new"}}<span class="c-chip c-chip--small c-chip--pending">{{if .Link}}Conexão nova{{else}}Claim nova{{end}}</span>{{end}}
+    {{if .Link}}<span class="c-chip c-chip--small c-chip--type">Conexão entre notas</span>{{end}}
     {{with tierLabel .Tier}}<span class="c-question__tier">Pergunta de {{.}}</span>{{end}}
   </p>
   <h1 class="c-question__prompt">{{.Prompt}}</h1>
@@ -78,6 +79,10 @@
     <div><dt>Correção</dt><dd>{{.Explanation}}</dd></div>
     <div><dt>Resposta esperada</dt><dd>{{.Expected}}</dd></div>
   </dl>
+  {{with .Link}}<figure class="c-correction__source">
+    <blockquote class="c-correction__quote"><a class="c-correction__link" href="{{.SourceHref}}">{{.Source}}</a> {{.Verb}} <a class="c-correction__link" href="{{.TargetHref}}">{{.Target}}</a>.{{with .Rationale}} {{.}}{{end}}</blockquote>
+    <figcaption>Releia as duas notas: <a class="c-correction__link" href="{{.SourceHref}}">{{.Source}}</a> · <a class="c-correction__link" href="{{.TargetHref}}">{{.Target}}</a></figcaption>
+  </figure>{{end}}
   {{if .Quote}}<figure class="c-correction__source">
     <blockquote class="c-correction__quote">{{.Quote}}</blockquote>
     <figcaption><a class="c-correction__link" href="{{.SourceHref}}">{{.NotePath}}{{with .Lines}} · linhas {{.}}{{end}}</a></figcaption>

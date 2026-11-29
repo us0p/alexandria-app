@@ -4,7 +4,7 @@
   {{if .Unavailable}}
   <p class="c-challenges__lede">Abra uma Library para jogar os Desafios.</p>
   {{else}}
-  <p class="c-challenges__lede">Responda às perguntas de um Topic antes de o tempo acabar. Só entram Claims que você já respondeu na Daily Review; um erro vira Recheck na próxima Daily Review.</p>
+  <p class="c-challenges__lede">Responda às perguntas de um Topic antes de o tempo acabar. Só entram Claims que você já respondeu na Daily Review; um erro vira Recheck na próxima Daily Review. As Conexões seguem as mesmas regras com perguntas sobre os links entre as notas do Topic, e têm progresso próprio.</p>
   {{with .Open}}
   <p class="c-notice c-notice--info" role="status"><span class="c-notice__label">Info</span>
     Desafio em andamento: {{.Challenge.Topic}}, nível {{.Challenge.Level}}.
@@ -35,6 +35,26 @@
       </li>
       {{end}}
     </ol>
+    {{if .Links}}<p class="c-levels__kind">Conexões · {{.LinksSeen}} de {{.Links}} {{plural .Links "conexão vista" "conexões vistas"}}: perguntas sobre como as notas do Topic se relacionam.</p>
+    <ol class="c-levels" aria-label="Conexões de {{.Topic}}">
+      {{range .Connection}}
+      <li class="c-level{{if not .Unlocked}} c-level--locked{{else if .Completed}} c-level--completed{{end}}">
+        <p class="c-level__name">Nível {{.Level}}</p>
+        <p class="c-level__spec">{{.Questions}} perguntas · {{.BaseXP}} XP · {{.TimeSharePercent}}% do tempo</p>
+        <p class="c-level__state">
+          {{if not .Unlocked}}<span class="c-chip c-chip--small c-chip--locked"><span aria-hidden="true">⊘</span> Trancado</span>
+          {{else if .Completed}}<span class="c-chip c-chip--small c-chip--done"><span aria-hidden="true">✓</span> Concluído</span>
+          {{else if .Missing}}<span class="c-chip c-chip--small c-chip--info"><span aria-hidden="true">…</span> Bloqueado</span>
+          {{else}}<span class="c-chip c-chip--small c-chip--level"><span aria-hidden="true">▶</span> Desbloqueado</span>{{end}}
+        </p>
+        {{if not .Unlocked}}<p class="c-level__detail">Conclua o nível anterior de Conexões.</p>
+        {{else if .Missing}}<p class="c-level__detail">{{.Blocked}}</p>{{end}}
+        {{with .Record}}<p class="c-level__record">Recorde <strong>{{multiplier .Multiplier}}</strong> · {{countdown .TimeLeft}} restantes</p>{{end}}
+        {{if .Playable}}<a class="c-button {{if .Completed}}c-button--ghost{{else}}c-button--primary{{end}}" href="{{levelHref "connection" $topic .Level}}">{{if .Completed}}Jogar de novo{{else}}Jogar{{end}}</a>{{end}}
+      </li>
+      {{end}}
+    </ol>
+    {{end}}
   </section>
   {{else}}
   <p class="c-challenges__lede">Nenhum Topic com Claims ainda. Os Topics vêm das tags das notas, e as Claims da extração.</p>
@@ -45,7 +65,7 @@
 
 {{define "challenge"}}<main class="c-focus c-challenge" aria-label="Desafio">
   <header class="c-focus__bar c-hud">
-    <span class="c-focus__title">Desafio · {{.Topic}} · nível {{.Level}}</span>
+    <span class="c-focus__title">Desafio{{if eq .Kind "connection"}} de conexões{{end}} · {{.Topic}} · nível {{.Level}}</span>
     {{if eq .Screen "question"}}
     <span class="c-hud__item"><span class="c-hud__label">Tempo</span>
       <span class="c-hud__time" role="timer" data-countdown data-remaining-ms="{{.RemainingMS}}" data-expire-href="/challenges/runs/{{.RunID}}">{{.Remaining}}</span></span>
@@ -71,10 +91,11 @@
 
 {{define "challengePreparing"}}<section class="c-preparing o-stack" aria-live="polite">
   <h1>{{if .Retry}}O desafio não pôde ser preparado{{else}}Preparando o desafio…{{end}}</h1>
-  <p class="c-focus__lede">As perguntas são escolhidas entre as Claims que você já viu e, se faltar alguma, geradas agora. O tempo só começa quando todas estiverem prontas.</p>
+  <p class="c-focus__lede">As perguntas são escolhidas entre as {{if eq .Kind "connection"}}conexões{{else}}Claims{{end}} que você já viu e, se faltar alguma, geradas agora. O tempo só começa quando todas estiverem prontas.</p>
   <form class="o-cluster" method="post" action="/challenges/start" hx-post="/challenges/start"{{if not .Retry}} hx-trigger="load, submit"{{end}} hx-disabled-elt="find button">
     <input type="hidden" name="topic" value="{{.Topic}}">
     <input type="hidden" name="level" value="{{.Level}}">
+    {{if eq .Kind "connection"}}<input type="hidden" name="kind" value="connection">{{end}}
     <button class="c-button c-button--primary" type="submit">{{if .Retry}}Tentar de novo{{else}}Começar{{end}}</button>
     <span class="htmx-indicator c-focus__busy">Preparando as perguntas…</span>
   </form>
@@ -112,7 +133,7 @@
 
 {{define "challengeOutcome"}}{{with .Outcome}}<section class="c-outcome o-stack{{if .Impecavel}} c-celebration c-celebration--impecavel{{else if .Completed}} c-celebration c-celebration--level{{end}}">
   <header class="c-outcome__hero">
-    <p class="c-outcome__kicker">{{$.Topic}} · nível {{$.Level}}</p>
+    <p class="c-outcome__kicker">{{if eq $.Kind "connection"}}Conexões · {{end}}{{$.Topic}} · nível {{$.Level}}</p>
     <h1 class="c-outcome__title">{{if .Impecavel}}Impecável!{{else if .Completed}}Nível concluído!{{else if .Abandoned}}Desafio abandonado{{else}}Tempo esgotado{{end}}</h1>
     <p class="c-outcome__lede">{{if .Impecavel}}Nível 3 sem nenhum erro.{{else if .Completed}}Todas as perguntas respondidas a tempo.{{else if .Abandoned}}Sair no meio conta como tempo esgotado.{{else}}O tempo acabou antes da última pergunta.{{end}}</p>
     <p class="o-cluster c-outcome__chips">
@@ -143,8 +164,8 @@
   {{end}}
   {{range $a := .Blockers}}<p class="c-outcome__reason"><span class="c-chip c-chip--small c-chip--info"><span aria-hidden="true">…</span> Nível {{$a.Level}} bloqueado</span> {{$a.Blocked}}</p>{{end}}
   <div class="o-cluster">
-    {{with .Next}}{{if .Playable}}<a class="c-button c-button--primary" href="{{challengeHref $.Topic .Level}}">Jogar o nível {{.Level}}</a>{{end}}{{end}}
-    {{with .Again}}{{if .Playable}}<a class="c-button {{if $.Outcome.NextPlayable}}c-button--ghost{{else}}c-button--primary{{end}}" href="{{challengeHref $.Topic .Level}}">Jogar de novo</a>{{end}}{{end}}
+    {{with .Next}}{{if .Playable}}<a class="c-button c-button--primary" href="{{levelHref $.Kind $.Topic .Level}}">Jogar o nível {{.Level}}</a>{{end}}{{end}}
+    {{with .Again}}{{if .Playable}}<a class="c-button {{if $.Outcome.NextPlayable}}c-button--ghost{{else}}c-button--primary{{end}}" href="{{levelHref $.Kind $.Topic .Level}}">Jogar de novo</a>{{end}}{{end}}
     <a class="c-button c-button--ghost" href="/challenges">Voltar aos Desafios</a>
   </div>
 </section>{{end}}{{end}}

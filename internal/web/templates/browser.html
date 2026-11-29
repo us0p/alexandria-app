@@ -110,10 +110,17 @@
 {{if eq .View "claims"}}{{template "claims" .Claims}}{{else}}
 {{with .Excerpt}}<aside class="c-excerpt" aria-label="Trecho da Claim"><p class="c-excerpt__label">Linhas {{.Lines}} da nota</p><p class="c-excerpt__text">{{.Text}}</p></aside>{{end}}
 <div class="c-prose">{{.HTML}}</div>
-{{if .Typed}}
+{{if or .Relations .Typed}}
 <footer class="c-reader__relations">
   <h2 class="c-reader__subtitle">Relações</h2>
-  <ul>
+  <ul class="o-stack c-relations">
+    {{range .Relations}}<li class="c-relation">
+      <p class="c-relation__line">{{if .Outgoing}}Esta nota {{if .Verb}}<strong>{{.Verb}}</strong>{{else}}liga para{{end}} <a class="c-reader__link" href="{{.Href}}">{{.Other}}</a>{{else}}<a class="c-reader__link" href="{{.Href}}">{{.Other}}</a> {{if .Verb}}<strong>{{.Verb}}</strong>{{else}}liga para{{end}} esta nota{{end}}
+        {{if .Inferred}}<span class="c-chip c-chip--small c-chip--info">inferida</span>{{else if .Verb}}<span class="c-chip c-chip--small c-chip--type">tipada</span>{{end}}
+        {{if .Pending}}<span class="c-chip c-chip--small c-chip--pending">{{if .Verb}}reavaliando{{else}}aguardando inferência{{end}}</span>{{end}}
+        {{if not .Asked}}<span class="c-chip c-chip--small c-chip--locked">fora da revisão</span>{{end}}</p>
+      {{with .Rationale}}<p class="c-relation__why">{{.}}</p>{{end}}
+    </li>{{end}}
     {{range .Typed}}<li>{{.Label}} <a class="c-reader__link{{if not .Exists}} c-reader__link--gap{{end}}" href="{{.Href}}">{{.Text}}</a></li>{{end}}
   </ul>
 </footer>
