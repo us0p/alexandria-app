@@ -262,8 +262,11 @@ func TestConnectionChallengeRunsOnSeenLinksWithItsOwnProgress(t *testing.T) {
 			}
 		}
 	}
-	if noteChoice == 0 || formats[questions.FormatTrueFalse] == 0 {
-		t.Errorf("formats = %v, %d note choices: want the formats to rotate", formats, noteChoice)
+	// The hub links every Note with the same relation, so no "which Note"
+	// Question can be made without a second true option: the formats
+	// fall back to the relation type and true/false.
+	if noteChoice != 0 || formats[questions.FormatTrueFalse] == 0 || formats[questions.FormatMultipleChoice] == 0 {
+		t.Errorf("formats = %v, %d note choices", formats, noteChoice)
 	}
 	if gens, _, _ := e.llm.counts(); gens != gensBefore {
 		t.Errorf("Link Questions called the generator %d times; they are derived", gens-gensBefore)
@@ -307,5 +310,35 @@ func removeNote(t *testing.T, root, rel string) {
 	t.Helper()
 	if err := os.Remove(filepath.Join(root, filepath.FromSlash(rel))); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestNoteChoiceNeverOffersASecondTrueOption(t *testing.T) {
+	e := &reviewEnv{t: t, root: t.TempDir(), m: newMachine(t), clock: &testClock{t: time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC)}, llm: &fakeLLM{}}
+	writeNote(t, e.root, "a.md", "---\ntags: [t]\n---\n# A\n\n- expands: [B](b.md)\n- expands: [C](c.md)\n- depends-on: [D](d.md)\n\nO fato de A.\n")
+	for _, n := range []string{"B", "C", "D", "E", "F", "G"} {
+		writeNote(t, e.root, strings.ToLower(n)+".md", "---\ntags: [t]\n---\n# "+n+"\n\nO fato de "+n+".\n")
+	}
+	e.cfg = e.m.cfg()
+	e.cfg.Clock = e.clock
+	e.cfg.Extraction = workspace.ExtractionConfig{NewExtractor: func(context.Context) (claims.Extractor, error) { return claims.Extractor{LLM: e.llm}, nil }}
+	e.cfg.Review = workspace.ReviewConfig{Location: time.UTC}
+	e.w = openWith(t, e.root, e.cfg)
+	e.rescan()
+	id := e.knowledge()["a.md>b.md"].ID
+	qs, err := e.w.Questions(t.Context(), []workspace.QuestionRequest{{ClaimID: id, Format: questions.FormatCloze, Topic: "t"}})
+	if err != nil || qs[0] == nil {
+		t.Fatalf("questions = %v, %v", qs, err)
+	}
+	q := qs[0]
+	if q.Prompt != "Qual nota completa a frase? A expande _____." || q.Options[q.Correct] != "B" {
+		t.Fatalf("question = %+v", q)
+	}
+	if slices.Contains(q.Options, "C") {
+		t.Errorf("options %v offer C, which A also expands", q.Options)
+	}
+	// A new card asks at the definition tier: Notes linked to neither.
+	if slices.Contains(q.Options, "D") || !slices.Contains(q.Options, "E") {
+		t.Errorf("options %v, want the Notes not linked to A or B", q.Options)
 	}
 }

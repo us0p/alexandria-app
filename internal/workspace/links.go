@@ -252,7 +252,8 @@ func (w *Workspace) linkQuestion(ctx context.Context, r QuestionRequest) (q *que
 
 // noteCandidates are the other Notes of a Topic, offered as the wrong
 // options of a "which Note completes this sentence?" Question about l. A
-// Note linked to either Note of l is a closer one.
+// Note linked to either Note of l is a closer one. A Note that would also
+// complete the sentence truly is never offered (alsoTrue).
 func (w *Workspace) noteCandidates(ctx context.Context, topic string, l projection.LinkItem) ([]links.Candidate, error) {
 	db := w.cache.DB()
 	notes, err := projection.TopicNotes(ctx, db, topic)
@@ -267,9 +268,13 @@ func (w *Workspace) noteCandidates(ctx context.Context, topic string, l projecti
 	for _, p := range append(linked[l.Source], linked[l.Target]...) {
 		near[p] = true
 	}
+	also, err := alsoTrue(ctx, db, l)
+	if err != nil {
+		return nil, err
+	}
 	var out []links.Candidate
 	for _, n := range notes {
-		if n.Path == l.Source || n.Path == l.Target {
+		if n.Path == l.Source || n.Path == l.Target || also[n.Path] {
 			continue
 		}
 		out = append(out, links.Candidate{Title: n.Title, Near: near[n.Path]})
@@ -417,4 +422,31 @@ func (w *Workspace) seenLinksOf(ctx context.Context, topic string) ([]string, er
 // still to be inferred from the current versions of their Notes.
 func (w *Workspace) PendingRelations(ctx context.Context) ([]projection.LinkItem, error) {
 	return projection.PendingRelations(ctx, w.cache.DB())
+}
+
+// alsoTrue are the Notes that would also complete the sentence of l
+// truly: those the source Note links to with the same relation, or with a
+// relation not known yet; and, for a "related" Link, every Note linked
+// with the source either way.
+func alsoTrue(ctx context.Context, db projection.Querier, l projection.LinkItem) (map[string]bool, error) {
+	items, err := projection.NoteLinks(ctx, db, l.Source)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, o := range items {
+		if o.ID == l.ID {
+			continue
+		}
+		outgoing := o.Source == l.Source
+		other := o.Target
+		if !outgoing {
+			other = o.Source
+		}
+		vague := o.Relation == "" || o.Relation == links.RelationRelated
+		if l.Relation == links.RelationRelated || (outgoing && (vague || o.Relation == l.Relation)) {
+			out[other] = true
+		}
+	}
+	return out, nil
 }

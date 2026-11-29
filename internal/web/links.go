@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/us0p/alexandria-app/internal/challenge"
 	"github.com/us0p/alexandria-app/internal/projection"
@@ -44,6 +45,9 @@ type relationView struct {
 	Other    string
 	Href     string
 	Verb     string
+	// Object is how an incoming Link reads after the other Note's title:
+	// "depende desta nota", "expande esta nota".
+	Object string
 	// Inferred says the relation was inferred by the LLM, and Rationale
 	// why; Pending, that it is still to be inferred (or re-inferred after
 	// a Note changed).
@@ -58,7 +62,7 @@ type relationView struct {
 func relationsOf(path string, items []projection.LinkItem) []relationView {
 	var out []relationView
 	for _, l := range items {
-		v := relationView{Outgoing: l.Source == path, Inferred: l.Inferred, Rationale: l.Rationale, Asked: l.Askable(), Pending: !l.Current}
+		v := relationView{Outgoing: l.Source == path, Inferred: l.Inferred, Rationale: l.Rationale, Asked: l.Askable(), Pending: l.Knowledge && !l.Current}
 		if v.Outgoing {
 			v.Other, v.Href = l.TargetTitle, noteHref(l.Target)
 		} else {
@@ -66,6 +70,10 @@ func relationsOf(path string, items []projection.LinkItem) []relationView {
 		}
 		if l.Relation != "" {
 			v.Verb = l.Relation.Verb()
+		}
+		v.Object = "liga para esta nota"
+		if v.Verb != "" {
+			v.Object = strings.Replace(v.Verb+" esta nota", " de esta nota", " desta nota", 1)
 		}
 		out = append(out, v)
 	}

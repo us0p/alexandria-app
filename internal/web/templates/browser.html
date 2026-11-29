@@ -115,7 +115,7 @@
   <h2 class="c-reader__subtitle">Relações</h2>
   <ul class="o-stack c-relations">
     {{range .Relations}}<li class="c-relation">
-      <p class="c-relation__line">{{if .Outgoing}}Esta nota {{if .Verb}}<strong>{{.Verb}}</strong>{{else}}liga para{{end}} <a class="c-reader__link" href="{{.Href}}">{{.Other}}</a>{{else}}<a class="c-reader__link" href="{{.Href}}">{{.Other}}</a> {{if .Verb}}<strong>{{.Verb}}</strong>{{else}}liga para{{end}} esta nota{{end}}
+      <p class="c-relation__line">{{if .Outgoing}}Esta nota {{if .Verb}}<strong>{{.Verb}}</strong>{{else}}liga para{{end}} <a class="c-reader__link" href="{{.Href}}">{{.Other}}</a>{{else}}<a class="c-reader__link" href="{{.Href}}">{{.Other}}</a> <strong>{{.Object}}</strong>{{end}}
         {{if .Inferred}}<span class="c-chip c-chip--small c-chip--info">inferida</span>{{else if .Verb}}<span class="c-chip c-chip--small c-chip--type">tipada</span>{{end}}
         {{if .Pending}}<span class="c-chip c-chip--small c-chip--pending">{{if .Verb}}reavaliando{{else}}aguardando inferência{{end}}</span>{{end}}
         {{if not .Asked}}<span class="c-chip c-chip--small c-chip--locked">fora da revisão</span>{{end}}</p>

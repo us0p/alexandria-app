@@ -94,7 +94,9 @@ func TestReaderShowsRelations(t *testing.T) {
 	mustContain(t, body, "Relações", "Esta nota <strong>depende de</strong>", "Stack", "tipada",
 		"<strong>expande</strong>", "inferida", "Recursão aprofunda o assunto da nota ligada.")
 	back := do(t, srv, "GET", "/notes?path=n02.md").Body.String()
-	mustContain(t, back, "Relações", "Recursão</a> <strong>expande</strong> esta nota")
+	mustContain(t, back, "Relações", "Recursão</a> <strong>expande esta nota</strong>")
+	stack := do(t, srv, "GET", "/notes?path=n01.md").Body.String()
+	mustContain(t, stack, "Recursão</a> <strong>depende desta nota</strong>")
 }
 
 func TestLinkQuestionAndItsCorrectionInTheDailyReview(t *testing.T) {
