@@ -363,12 +363,16 @@ func TestChallengeRunRendersAfterItsClaimsArePurged(t *testing.T) {
 	}
 }
 
-// The top bar links every screen of M5 and M7 on the normal screens, marks
-// the current one, and is gone in focus mode.
-func TestTopBarLinksDesafiosAndContinuidade(t *testing.T) {
+// The top bar links every screen on the normal screens, in order, marks
+// the current one, and is gone in focus mode. Conquistas and the Shop are
+// sections of Progresso.
+func TestTopBarLinksEveryScreen(t *testing.T) {
 	srv, ws := seenServer(t, 10)
-	links := []string{`>Hoje</a>`, `href="/notes"`, `href="/challenges"`, `href="/edits"`, `href="/continuity"`, `href="/settings"`}
+	links := []string{`>Hoje</a>`, `href="/notes"`, `href="/challenges"`, `href="/progress"`, `href="/edits"`, `href="/continuity"`, `href="/settings"`}
 	for path, current := range map[string]string{
+		"/progress":        `href="/progress" aria-current="page">Progresso`,
+		"/achievements":    `href="/progress" aria-current="page">Progresso`,
+		"/shop":            `href="/progress" aria-current="page">Progresso`,
 		"/":                `href="/" aria-current="page">Hoje`,
 		"/notes":           `href="/notes" aria-current="page">Notas`,
 		"/challenges":      `href="/challenges" aria-current="page">Desafios`,
@@ -383,6 +387,15 @@ func TestTopBarLinksDesafiosAndContinuidade(t *testing.T) {
 		bar, _, _ = strings.Cut(bar, "</header>")
 		mustContain(t, bar, links...)
 		mustContain(t, bar, current)
+		at := -1
+		for _, l := range links {
+			i := strings.Index(bar, l)
+			if i < at {
+				t.Errorf("%s: %s is out of order in the top bar", path, l)
+			}
+			at = i
+		}
+		mustNotContain(t, bar, `href="/achievements"`, `href="/shop"`, ">Conquistas<", ">Loja<")
 		if n := strings.Count(bar, `aria-current="page"`); n != 1 {
 			t.Errorf("%s: %d current links in the top bar", path, n)
 		}
@@ -392,10 +405,10 @@ func TestTopBarLinksDesafiosAndContinuidade(t *testing.T) {
 	open, _, _ := ws.OpenChallenge(t.Context())
 	body := do(t, srv, http.MethodGet, "/challenges/runs/"+open.ID).Body.String()
 	mustContain(t, body, "o-app--focus")
-	mustNotContain(t, body, "c-topbar", `href="/continuity"`, `href="/challenges"`)
+	mustNotContain(t, body, "c-topbar", `href="/continuity"`, `href="/challenges"`, `href="/progress"`)
 	post(t, srv, "/challenges/runs/"+open.ID+"/leave", nil)
 
 	body = post(t, srv, "/review/start", nil).Body.String()
 	mustContain(t, body, "o-app--focus")
-	mustNotContain(t, body, "c-topbar", `href="/continuity"`, `href="/challenges"`)
+	mustNotContain(t, body, "c-topbar", `href="/continuity"`, `href="/challenges"`, `href="/progress"`)
 }

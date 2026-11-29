@@ -43,7 +43,18 @@
   {{end}}
 </section>{{end}}{{end}}
 
-{{define "achievements"}}<main class="o-stack c-achievements">
+{{define "progress"}}<div class="o-panes o-panes--wide">
+  <nav class="o-panes__nav c-sidenav" aria-label="Progresso">
+    <ul class="c-sidenav__list">
+      <li><a class="c-sidenav__link{{if .Achievements}} is-active{{end}}" href="/achievements"{{if .Achievements}} aria-current="page"{{end}}>Conquistas</a></li>
+      <li><a class="c-sidenav__link{{if .Shop}} is-active{{end}}" href="/shop"{{if .Shop}} aria-current="page"{{end}}>Loja</a></li>
+    </ul>
+  </nav>
+  {{if .Achievements}}{{template "achievements" .Achievements}}{{end}}
+  {{if .Shop}}{{template "shop" .Shop}}{{end}}
+</div>{{end}}
+
+{{define "achievements"}}<main class="o-panes__detail o-stack c-achievements">
   <h1 class="c-achievements__title">Conquistas</h1>
   {{template "notice" .Notice}}
   {{if .Unavailable}}
@@ -72,7 +83,7 @@
   {{end}}
 </main>{{end}}
 
-{{define "shop"}}<main class="o-stack c-shop">
+{{define "shop"}}<main class="o-panes__detail o-stack c-shop">
   <h1 class="c-shop__title">Loja</h1>
   {{template "notice" .Notice}}
   {{if .Unavailable}}

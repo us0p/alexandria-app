@@ -32,6 +32,8 @@ type TopicLeveler interface {
 func (s *Server) registerEconomy() {
 	s.mux.HandleFunc("POST /missions/swap", s.handleSwapMission)
 	s.mux.HandleFunc("POST /celebrations/dismiss", s.handleDismissCelebrations)
+	// Progresso groups Conquistas (its first section) and the Shop.
+	s.mux.HandleFunc("GET /progress", s.page(s.achievementsPage))
 	s.mux.HandleFunc("GET /achievements", s.page(s.achievementsPage))
 	s.mux.HandleFunc("GET /shop", s.page(s.shopPage))
 	s.mux.HandleFunc("POST /shop/freeze", s.handleBuyFreeze)
@@ -134,7 +136,7 @@ func (s *Server) handleDismissCelebrations(w http.ResponseWriter, r *http.Reques
 	s.show(w, r, s.today(nil))
 }
 
-// achievementsView is the "Conquistas" screen.
+// achievementsView is the "Conquistas" section of "Progresso".
 type achievementsView struct {
 	Notice      *notice
 	Unavailable bool
@@ -151,7 +153,7 @@ type achievementGroup struct {
 
 func (s *Server) achievementsPage(url.Values) appView {
 	v := &achievementsView{}
-	out := appView{Open: s.libraryOpen(), Screen: "achievements", Achievements: v}
+	out := appView{Open: s.libraryOpen(), Screen: "progress", Achievements: v}
 	ew := s.economyWorkspace()
 	if ew == nil {
 		v.Unavailable = true
@@ -177,7 +179,7 @@ func (s *Server) achievementsPage(url.Values) appView {
 	return out
 }
 
-// shopView is the Shop.
+// shopView is the Shop, the "Loja" section of "Progresso".
 type shopView struct {
 	Notice      *notice
 	Unavailable bool
@@ -192,7 +194,7 @@ func (s *Server) shopPage(url.Values) appView {
 
 func (s *Server) shop(ctx context.Context, n *notice, bought bool) appView {
 	v := &shopView{Notice: n, Bought: bought}
-	out := appView{Open: s.libraryOpen(), Screen: "shop", Shop: v}
+	out := appView{Open: s.libraryOpen(), Screen: "progress", Shop: v}
 	ew := s.economyWorkspace()
 	if ew == nil {
 		v.Unavailable = true

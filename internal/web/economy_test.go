@@ -29,7 +29,7 @@ func TestDashboardShowsTheDailyMissions(t *testing.T) {
 	// Review, and the extraction of 12 new Claims today met it.
 	mustContain(t, body, "Daily Missions", "Concluir a Daily Review", "Adicionar conhecimento", "✓</span> Feita", "○</span> A fazer",
 		"+10 de 40 Coins hoje", "Complete todas para ganhar +10 de bônus.", `data-countup="0"`, "Começar a Daily Review",
-		`href="/achievements"`, `href="/shop"`)
+		`href="/progress"`, `class="c-daily__coins" href="/shop"`)
 	mustNotContain(t, body, `action="/missions/swap"`, "c-banner", "Você pode trocar")
 	// Nothing to swap to.
 	mustContain(t, post(t, srv, "/missions/swap", url.Values{"mission": {"add_knowledge"}}).Body.String(), "Esta missão não pode ser trocada.")
@@ -66,17 +66,20 @@ func TestCelebrationBannerUntilDismissed(t *testing.T) {
 func TestAchievementsScreen(t *testing.T) {
 	srv, ws := seenServer(t, 10)
 	body := do(t, srv, http.MethodGet, "/achievements").Body.String()
-	mustContain(t, body, `href="/achievements" aria-current="page">Conquistas`, "0 de 18 desbloqueadas", "Streak de 7 dias",
+	mustContain(t, body, `href="/progress" aria-current="page">Progresso`, `aria-label="Progresso"`, `href="/achievements" aria-current="page">Conquistas`, `href="/shop">Loja`, "0 de 18 desbloqueadas", "Streak de 7 dias",
 		`aria-valuemax="7" aria-valuenow="1"`, "1 / 7", "Impecável", "1000 Claims maduras", "Primeira lacuna fechada")
 	playLevel1(t, srv, ws)
 	body = do(t, srv, http.MethodGet, "/achievements").Body.String()
 	mustContain(t, body, "2 de 18 desbloqueadas", "c-achievement--unlocked", "✓</span> Desbloqueada")
+	// Progresso opens on Conquistas.
+	body = do(t, srv, http.MethodGet, "/progress").Body.String()
+	mustContain(t, body, `href="/achievements" aria-current="page">Conquistas`, "2 de 18 desbloqueadas")
 }
 
 func TestShopBuysAStreakFreeze(t *testing.T) {
 	srv, ws := seenServer(t, 10)
 	body := do(t, srv, http.MethodGet, "/shop").Body.String()
-	mustContain(t, body, `href="/shop" aria-current="page">Loja`, "Streak Freeze", "100 Coins", "0 de 2", "Coins insuficientes.", "disabled")
+	mustContain(t, body, `href="/progress" aria-current="page">Progresso`, `href="/achievements">Conquistas`, `href="/shop" aria-current="page">Loja`, "Streak Freeze", "100 Coins", "0 de 2", "Coins insuficientes.", "disabled")
 	mustContain(t, post(t, srv, "/shop/freeze", nil).Body.String(), "Coins insuficientes.")
 
 	playLevel1(t, srv, ws) // 50 Coins for the level, 75 from Achievements

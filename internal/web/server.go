@@ -167,7 +167,8 @@ type appView struct {
 	// in full-screen focus mode.
 	Challenges *challengesView
 	Challenge  *challengeView
-	// Achievements is the "Conquistas" screen and Shop the Shop.
+	// Achievements and Shop are the two sections of "Progresso":
+	// Conquistas and the Shop (Loja).
 	Achievements *achievementsView
 	Shop         *shopView
 	// Badge counts the pending Change Review items and Edit Conflicts; it
@@ -241,7 +242,7 @@ func (s *Server) pageFor(u *url.URL) appView {
 		return s.continuityPage(u.Query())
 	case "/retired":
 		return s.retiredPage(u.Query())
-	case "/achievements":
+	case "/progress", "/achievements":
 		return s.achievementsPage(u.Query())
 	case "/shop":
 		return s.shopPage(u.Query())

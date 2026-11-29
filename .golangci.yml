@@ -30,6 +30,9 @@ linters:
   settings:
     misspell:
       locale: US
+      # UI copy is Portuguese: "Progresso" is a screen, not "Progression".
+      ignore-rules:
+        - progresso
     nolintlint:
       require-explanation: true
       require-specific: true
