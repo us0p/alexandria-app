@@ -62,3 +62,22 @@ func TestIdentityOnlyPrevIsReadAgainAndFilledIn(t *testing.T) {
 		t.Errorf("note = %+v, want the body and size read again", got)
 	}
 }
+
+func TestClosedGapsAreNewPathsThatLinksAlreadyPointedTo(t *testing.T) {
+	m := fstest.MapFS{
+		"a.md":   file(note("a", "A")+"See [stack](stack.md), [queue](queue.md) and [heap](heap.md).\n", t0),
+		"old.md": file(note("old", "Old"), t0),
+	}
+	before := mustScan(t, m, Snapshot{}).Snapshot
+	if got := ClosedGaps(before, Diff{}); got != nil {
+		t.Errorf("an empty diff closes %v", got)
+	}
+	m["stack.md"] = file(note("stack", "Stack"), t0)
+	m["tree.md"] = file(note("tree", "Tree"), t0)
+	delete(m, "old.md")
+	m["queue.md"] = file(note("old", "Old"), t0) // renamed onto a Gap
+	res := mustScan(t, m, before)
+	if got, want := ClosedGaps(before, res.Diff), []string{"queue.md", "stack.md"}; !slices.Equal(got, want) {
+		t.Errorf("closed = %v, want %v (diff %+v)", got, want, res.Diff)
+	}
+}

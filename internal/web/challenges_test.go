@@ -174,9 +174,10 @@ func TestChallengeRunInFocusMode(t *testing.T) {
 		`c-button c-button--primary" href="/challenges/prepare?level=1&amp;topic=recursao">Jogar de novo`)
 	mustNotContain(t, body, "c-celebration--impecavel", "data-countdown", "Jogar o nível 2")
 
-	// The dashboard shows the Coins and counts the Challenge XP today.
+	// The dashboard shows the Coins (50 for the level, 25 for the "first
+	// level" Achievement) and counts the Challenge XP today.
 	body = do(t, srv, http.MethodGet, "/").Body.String()
-	mustContain(t, body, `c-chip c-chip--coins"><span aria-hidden="true">●</span> 50`, "+71 XP")
+	mustContain(t, body, `c-chip c-chip--coins"><span aria-hidden="true">●</span> 75`, "+71 XP")
 	body = do(t, srv, http.MethodGet, "/challenges").Body.String()
 	mustContain(t, body, "Concluído", "Recorde <strong>1,70×</strong>", "Jogar de novo")
 }

@@ -17,8 +17,8 @@ import (
 // claimTables are the Notes and Claims tables.
 var claimTables = []string{"notes", "claims", "claim_extractions", "claim_matches", "claim_purges", "claim_note_meta", "contradictions"}
 
-// continuityDump renders every projected table: the Notes and Claim tables
-// and the review, Note Edit and Challenge ones (dump).
+// continuityDump renders every projected table: the Notes and Claim tables,
+// the review, Note Edit and Challenge ones (dump) and the economy ones.
 func continuityDump(t *testing.T, db *sql.DB) string {
 	t.Helper()
 	var sb strings.Builder
@@ -26,7 +26,7 @@ func continuityDump(t *testing.T, db *sql.DB) string {
 		fmt.Fprintf(&sb, "## %s\n", table)
 		dumpTable(t, db, table, &sb)
 	}
-	return sb.String() + dump(t, db)
+	return sb.String() + dump(t, db) + economyState(t, db)
 }
 
 func (h *reviewHarness) checkContinuityRebuild(step string) {

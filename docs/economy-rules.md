@@ -1,0 +1,84 @@
+# Economy rules
+
+The rules of Daily Missions, Achievements, the Shop and the Topic Level (M9). The product owner decided them. The pure rules live in `internal/economy` and `internal/progress`, the derivation in `projection.Economy`, and the sessions in `internal/workspace/economy.go`.
+
+## Coins are derived, never recorded
+
+Every Coin comes from a source event, applied in `eventlog.Compare` order:
+
+- A Challenge level's first completion: from `challenge.finished` (`projection.Challenges`).
+- Daily Missions and Achievements: from the events that meet them (`projection.Economy`).
+- `coins.earned`: only for Coins that no other event implies.
+
+The economy projector runs after every other projector, so when it applies an event, the other tables already include that event and nothing later. It decides what the event earns from the log up to that point. Each credit has a unique key (`mission:<day>:<id>`, `mission_bonus:<day>`, `achievement:<id>`), so it is paid once per merged log. A sync that brings an event sorting before one already applied makes the cache rebuild, so incremental application equals a full replay. Every Coin source has a two-device merge test.
+
+The economy's own events are facts, never credits:
+
+| Event | Fact |
+|---|---|
+| `mission.drawn` | the day's Daily Missions, as one device drew them |
+| `mission.swapped` | the day's swap |
+| `mission.review_cleared` | a device saw nothing left due in the day's Daily Review |
+| `shop.freeze_bought` | a Streak Freeze purchase, valid or not |
+| `celebration.dismissed` | banners the user closed |
+
+`scan.applied` also carries `closedGaps`: the new paths that Links already pointed to.
+
+## Daily Missions
+
+- **Three per day.** The first is always "Concluir a Daily Review". The other two are drawn from the missions eligible that day, by a shuffle seeded with the local day and the Library id. The same day, Library and eligibility give the same draw on every device.
+- **The draw is recorded** on the first look of the day, so the missions do not change as the day goes on. A device that already sees a synced draw of the day uses that draw. Two devices that draw offline each keep their own.
+- **Eligibility and completion:**
+
+  | Mission | Eligible when | Done when (on that local day) |
+  |---|---|---|
+  | Concluir a Daily Review | always | a device records `mission.review_cleared`, after a block or on the dashboard, when nothing is left due (which includes a day when nothing was due) |
+  | Responder 2 blocos | ≥ 20 items due | a second block of the day is completed |
+  | Completar qualquer nível de Timed Challenge | a level is unlocked and not blocked | a Timed Challenge run is completed (not timed out) |
+  | Completar um nível com combo ≥ 50% | same | a completed run with Combo × 2 ≥ Questions |
+  | Completar um nível de Connection Challenge | never until M8 (`connectionPlayable`) | a completed Connection run |
+  | Resolver todos os Rechecks | Rechecks are pending | an answer clears a Recheck and none are left |
+  | Fechar uma Knowledge Gap | open Knowledge Gaps exist | a Scan adds a Note, or renames one, to a path that was a Gap |
+  | Adicionar conhecimento | always | a Note version's extraction yields ≥ 3 Claims whose text no earlier version of that Note had |
+
+- **One swap per day.** The swapped mission is replaced by the next one in the draw's recorded order. Only the first valid swap of a day, in log order, counts. A swap is valid only for a mission of that day's draw that is not done yet, and the replacement must not be offered already. The Daily Review cannot be swapped.
+- **Rewards.** Each mission offered by any of the day's draws and done earns 10 Coins, up to 3 missions. Once every mission of one draw is done, the day also earns the 10-Coin bonus. A day earns at most 40 Coins. A mission met before the draw is paid when the draw arrives. When two devices' eligibility differs, a mission completed on any device counts.
+
+## Achievements
+
+One-time, tiered where listed, and none is secret. None rewards volume. Each is unlocked by the event that makes its measure reach the target, and pays its Coins once.
+
+| Achievement | Coins | Unlocked by |
+|---|---|---|
+| Streak of 7 / 30 / 100 / 365 days | 25 / 50 / 100 / 100 | the first completed block of the day that brings the Streak to the target |
+| Primeiro nível | 25 | any completed Challenge level |
+| Sem erros (2.0×) | 50 | a completed level with every answer right |
+| Os três níveis | 50 | a completion that leaves levels 1–3 of a Topic completed |
+| Impecável | 100 | `challenge.impecavel_met` |
+| Primeira conexão | 50 | a completed Connection level (a seam until M8) |
+| 50 / 250 / 1000 Mature Claims | 25 / 50 / 100 | an answer, Dispute or voided answer after which that many active Claims are Mature at once |
+| Topic dominado | 100 | a Topic reaching Topic Level 5 |
+| Gaps closed 1 / 10 / 50 | 50 / 50 / 100 | Scans that closed that many Knowledge Gaps in total |
+| Contradição resolvida | 50 | an applied Note Edit of kind `contradiction` (a seam until M7 records that kind) |
+| Nota corrigida | 25 | an applied Note Edit of kind `correction` |
+
+## Shop and Streak Freeze
+
+- The Shop sells only the **Streak Freeze**, at **100 Coins**. A user holds **at most 2**.
+- **A purchase is decided at its place in the log.** It is valid when the balance as of that event is at least 100 and fewer than 2 Freezes are held. Otherwise it is recorded as refused (`coins` or `limit`) and costs nothing. When two devices buy the last allowed Freeze offline, the purchase that sorts first is valid and the other is refused.
+- **Consumption is automatic.** A local day is closed once an event of a later day is applied. A closed day is missed when the Daily Review had something due and no block was completed. A missed day with a Streak to protect consumes the oldest held Freeze, and the Streak survives (the day neither counts nor breaks it). With no Freeze, the Streak breaks. With no Streak, nothing is consumed. The days the log has not closed yet (no event since) are settled the same way when the dashboard is read, without recording anything. The Streak (`progress.ComputeStreak`) gets these days through the `progress.Freezer` seam.
+
+## Topic Level
+
+- Level n (1–5) needs at least n × 20% of the Topic's active Claims to be Mature (FSRS stability ≥ 21 days). Level 1 is the floor. **Level 5 also needs at least 20 Claims.** The comparison uses exact integer arithmetic.
+- Adding a Note adds Claims that are not Mature yet, so it can lower the level. A level above the Topic's best so far is celebrated once. A new Topic's first level is not.
+- The Topic Level shows on Desafios and in the Topic list.
+
+## Celebrations
+
+New Topic Level ups and Achievements show in a banner on Hoje until dismissed. Dismissal is the `celebration.dismissed` event, so a banner does not come back on another device. Achievements use the periwinkle → pearl-aqua gradient, and Impecável uses emerald → lime.
+
+## Open points
+
+- **Topic Level thresholds:** this note reads "20 / 40 / 60 / 80 / 100%" as the share each level needs, so level 5 needs 100% Mature (and 20 Claims). Under the other reading (bands of 20%), level 5 would start at 80%. Switching means changing `progress.TopicLevelThresholds`.
+- **Time zones:** a local day is decided by the device's time zone when the cache is built. Devices in different time zones may close a day at different times. A full rebuild on one device always gives the same result.

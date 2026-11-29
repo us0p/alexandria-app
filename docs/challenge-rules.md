@@ -38,7 +38,7 @@ A typical short multiple-choice Question has a 12-word prompt and four 3-word op
 - **Completed run XP**: `base × Multiplier`, computed with exact integer arithmetic and rounded to the nearest XP, with halves rounded up.
 - **Timed-out run XP**: `base × answered / Questions`, with wrong answers counted as answered. No multiplier applies, and the run is not a completion: it unlocks nothing, earns no Coins and sets no record.
 - **Rechecks**: every wrongly answered Question, for the caller to flag. A Challenge never changes FSRS schedules.
-- **Impecável**: level 3 completed with every answer correct (`EarnsImpecavel`). The Achievement itself comes in M9.
+- **Impecável**: level 3 completed with every answer correct (`EarnsImpecavel`). Its Achievement is in `docs/economy-rules.md`.
 
 ### Worked example
 

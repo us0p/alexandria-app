@@ -331,7 +331,8 @@ func TestChallengeRewardsAcrossReplays(t *testing.T) {
 		t.Errorf("after the first completion: %+v", tc.Levels)
 	}
 	td := e.today()
-	if td.Coins != 50 || td.XPToday != before.XPToday+first.XP || td.XPTotal != before.XPTotal+first.XP || td.Rechecks != 1 {
+	// 50 Coins for the level, 25 for the "first level" Achievement.
+	if td.Coins != 75 || td.XPToday != before.XPToday+first.XP || td.XPTotal != before.XPTotal+first.XP || td.Rechecks != 1 {
 		t.Errorf("today = %+v", td)
 	}
 
@@ -346,7 +347,7 @@ func TestChallengeRewardsAcrossReplays(t *testing.T) {
 	if !r.Reward.NewRecord || r.Reward.XP != first.XP || r.Reward.Coins != 0 || r.Reward.FirstCompletion {
 		t.Errorf("faster replay = %+v", r.Reward)
 	}
-	if td := e.today(); td.Coins != 50 || td.XPToday != before.XPToday+2*first.XP {
+	if td := e.today(); td.Coins != 75 || td.XPToday != before.XPToday+2*first.XP {
 		t.Errorf("today after replays = %+v", td)
 	}
 	tc = e.topic()
@@ -441,7 +442,9 @@ func TestFlawlessLevel3MeetsImpecavel(t *testing.T) {
 	if ids, _ := e.w.ImpecavelRuns(t.Context()); !slices.Equal(ids, []string{l3.ID}) || !l3.Outcome.Flawless {
 		t.Errorf("Impecável runs = %v, want %s", ids, l3.ID)
 	}
-	if td := e.today(); td.Coins != 150 {
+	// 150 for three levels, then the Achievements: first level (25), no
+	// mistakes (50), the three levels (50) and Impecável (100).
+	if td := e.today(); td.Coins != 150+25+50+50+100 {
 		t.Errorf("coins after three first completions = %d", td.Coins)
 	}
 }

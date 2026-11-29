@@ -1,6 +1,7 @@
 {{define "today"}}<main class="o-stack c-today">
   <h1 class="c-today__title">Hoje</h1>
   {{template "notice" .Notice}}
+  {{template "celebrations" .Economy}}
 
   {{with .Pending}}
   <section class="c-scan o-stack" aria-labelledby="scan-title">
@@ -29,6 +30,8 @@
   {{end}}
 
   {{template "dailyReview" .Review}}
+
+  {{template "dailyMissions" .Economy}}
 
   {{template "claimsProgress" .Progress}}
 

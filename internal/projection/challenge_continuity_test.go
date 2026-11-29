@@ -26,7 +26,7 @@ func TestHarnessDumpsEveryProjectedTable(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = rows.Close() }()
-	dumped := slices.Concat(claimTables, reviewTables, challengeTables)
+	dumped := slices.Concat(claimTables, reviewTables, challengeTables, economyTables)
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
@@ -43,7 +43,7 @@ func TestHarnessDumpsEveryProjectedTable(t *testing.T) {
 	for _, p := range allProjectors() {
 		names = append(names, p.Name())
 	}
-	for _, want := range []string{"notes", "claims", "review", "note_edits", "challenges", "coins"} {
+	for _, want := range []string{"notes", "claims", "review", "note_edits", "challenges", "coins", "economy"} {
 		if !slices.Contains(names, want) {
 			t.Errorf("projectors = %v, missing %s", names, want)
 		}
@@ -51,6 +51,10 @@ func TestHarnessDumpsEveryProjectedTable(t *testing.T) {
 	// Review moves rows by reading claims: it must come after Claims.
 	if slices.Index(names, "review") < slices.Index(names, "claims") {
 		t.Errorf("projectors = %v: review must follow claims", names)
+	}
+	// The economy reads every other table for the same event: it comes last.
+	if names[len(names)-1] != "economy" {
+		t.Errorf("projectors = %v: economy must come last", names)
 	}
 }
 

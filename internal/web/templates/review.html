@@ -2,11 +2,11 @@
   <h2 id="daily-title" class="c-daily__title">Daily Review</h2>
   {{if .Problem}}<p class="c-notice c-notice--error" role="alert"><span class="c-notice__label">Erro</span> {{.Problem}}</p>{{else}}
   <dl class="c-stats">
-    <div class="c-stats__item"><dt>Streak</dt><dd class="c-daily__streak">{{.Streak.Days}} {{plural .Streak.Days "dia" "dias"}}</dd></div>
+    <div class="c-stats__item"><dt>Streak</dt><dd class="c-daily__streak">{{.Streak.Days}} {{plural .Streak.Days "dia" "dias"}}{{if .Freezes}} <span class="c-daily__freezes" title="Streak Freezes"><span aria-hidden="true">❄</span> {{.Freezes}}<span class="u-visually-hidden"> {{plural .Freezes "Streak Freeze" "Streak Freezes"}}</span></span>{{end}}</dd></div>
     <div class="c-stats__item"><dt>Para hoje</dt><dd>{{.Due}}</dd></div>
-    <div class="c-stats__item"><dt>XP hoje</dt><dd><span class="c-chip c-chip--xp">+{{.XPToday}} XP</span></dd></div>
+    <div class="c-stats__item"><dt>XP hoje</dt><dd><span data-countup="{{.XPToday}}" data-countup-format="+# XP" class="c-chip c-chip--xp">+{{.XPToday}} XP</span></dd></div>
     <div class="c-stats__item"><dt>Claims maduras</dt><dd>{{.Mature}} de {{.InReview}}</dd></div>
-    <div class="c-stats__item"><dt>Coins</dt><dd><span class="c-chip c-chip--coins"><span aria-hidden="true">●</span> {{.Coins}}</span></dd></div>
+    <div class="c-stats__item"><dt>Coins</dt><dd><a class="c-daily__coins" href="/shop" title="Abrir a Loja"><span class="c-chip c-chip--coins"><span aria-hidden="true">●</span> {{.Coins}}</span></a></dd></div>
   </dl>
   {{if .Due}}
   <p class="c-daily__detail">{{.Due}} {{plural .Due "pergunta" "perguntas"}}{{if .New}} · {{.New}} {{plural .New "Claim nova" "Claims novas"}}{{end}}{{if .Rechecks}} · <span class="c-chip c-chip--small c-chip--info">{{.Rechecks}} Recheck</span>{{end}}{{if .Queue}} · {{.Queue}} na fila para os próximos dias{{end}}</p>

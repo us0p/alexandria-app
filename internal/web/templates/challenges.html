@@ -15,6 +15,7 @@
   <section class="c-challenge-topic o-stack" aria-labelledby="topic-{{.Topic}}">
     <header class="c-challenge-topic__head">
       <h2 id="topic-{{.Topic}}" class="c-challenge-topic__name">{{.Topic}}</h2>
+      {{with index $.TopicLevels .Topic}}<span class="c-chip c-chip--small c-chip--level" title="Topic Level: a parte das Claims do Topic que são Mature Claims">Topic Level {{.}}/5</span>{{end}}
       <span class="c-challenge-topic__seen">{{.Seen}} de {{.Claims}} {{plural .Claims "Claim vista" "Claims vistas"}}</span>
     </header>
     <ol class="c-levels">
