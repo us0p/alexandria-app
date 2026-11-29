@@ -10,6 +10,8 @@ import (
 
 	fsrs "github.com/open-spaced-repetition/go-fsrs/v4"
 
+	"github.com/us0p/alexandria-app/internal/library"
+	"github.com/us0p/alexandria-app/internal/links"
 	"github.com/us0p/alexandria-app/internal/llm"
 	"github.com/us0p/alexandria-app/internal/questions"
 	"github.com/us0p/alexandria-app/internal/review"
@@ -418,30 +420,110 @@ func CompletedDays(ctx context.Context, q Querier) (map[review.Day]bool, review.
 // was active, its answers and its Recheck flags: what decides whether a
 // past day had anything due.
 func ClaimHistories(ctx context.Context, q Querier) ([]review.ClaimHistory, error) {
+	out, err := claimSpans(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	return withAnswersAndRechecks(ctx, q, out)
+}
+
+// ItemHistories returns the histories of every review item: the Claims
+// (ClaimHistories) and the Link items (M8), whose answers and Recheck flags
+// share the Review tables under the item id. A past day where only Link
+// items were due is a day with something due, for the Streak and its
+// Freezes.
+func ItemHistories(ctx context.Context, q Querier) ([]review.ClaimHistory, error) {
+	out, err := claimSpans(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	ls, err := linkSpans(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	return withAnswersAndRechecks(ctx, q, append(out, ls...))
+}
+
+func claimSpans(ctx context.Context, q Querier) ([]review.ClaimHistory, error) {
 	rows, err := q.QueryContext(ctx, `SELECT id, extracted_at_ns, COALESCE(retired_at_ns, 0) FROM claims WHERE superseded_by IS NULL ORDER BY seq`)
 	if err != nil {
 		return nil, fmt.Errorf("read claim histories: %w", err)
 	}
+	defer func() { _ = rows.Close() }()
 	var out []review.ClaimHistory
-	index := map[string]int{}
 	for rows.Next() {
 		var (
 			h         review.ClaimHistory
 			from, end int64
 		)
 		if err := rows.Scan(&h.ClaimID, &from, &end); err != nil {
-			_ = rows.Close()
 			return nil, fmt.Errorf("read claim histories: %w", err)
 		}
 		h.Active = review.Span{From: fromUnixNano(from), Until: fromUnixNano(end)}
-		index[h.ClaimID] = len(out)
 		out = append(out, h)
 	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read claim histories: %w", err)
 	}
+	return out, nil
+}
 
-	rows, err = q.QueryContext(ctx, `SELECT claim_id, id, at_ns, kind, verdict, disputed_at_ns IS NOT NULL, voided_at_ns IS NOT NULL FROM review_answers ORDER BY seq`)
+// linkSpans returns when each Link item could be asked: from the moment it
+// was recorded, its relation was known (typed, or first inferred) and both
+// its Notes had a Claim, until it was Retired. An item answered earlier
+// than that was askable by its first answer. An item never askable is left
+// out: it never waited to enter review.
+func linkSpans(ctx context.Context, q Querier) ([]review.ClaimHistory, error) {
+	rows, err := q.QueryContext(ctx, `SELECT l.id, l.type, l.recorded_at_ns, COALESCE(l.retired_at_ns, 0),
+			(SELECT MIN(r.at_ns) FROM link_relations r WHERE r.item_id = l.id),
+			(SELECT MIN(c.extracted_at_ns) FROM claims c WHERE c.note_path = l.source_path),
+			(SELECT MIN(c.extracted_at_ns) FROM claims c WHERE c.note_path = l.target_path),
+			(SELECT MIN(a.at_ns) FROM review_answers a WHERE a.claim_id = l.id)
+		FROM link_items l ORDER BY l.seq`)
+	if err != nil {
+		return nil, fmt.Errorf("read link histories: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []review.ClaimHistory
+	for rows.Next() {
+		var (
+			id                       string
+			typ                      library.LinkType
+			recorded, retired        int64
+			inferred, source, target sql.NullInt64
+			answered                 sql.NullInt64
+		)
+		if err := rows.Scan(&id, &typ, &recorded, &retired, &inferred, &source, &target, &answered); err != nil {
+			return nil, fmt.Errorf("read link histories: %w", err)
+		}
+		from, known := recorded, source.Valid && target.Valid
+		from = max(from, source.Int64, target.Int64)
+		if links.RelationOf(typ) == "" {
+			known = known && inferred.Valid
+			from = max(from, inferred.Int64)
+		}
+		switch {
+		case answered.Valid && (!known || answered.Int64 < from):
+			from = answered.Int64
+		case !known:
+			continue
+		}
+		out = append(out, review.ClaimHistory{ClaimID: id, Active: review.Span{From: fromUnixNano(from), Until: fromUnixNano(retired)}})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read link histories: %w", err)
+	}
+	return out, nil
+}
+
+// withAnswersAndRechecks fills in the answers and Recheck flags of the
+// histories, by item id.
+func withAnswersAndRechecks(ctx context.Context, q Querier, out []review.ClaimHistory) ([]review.ClaimHistory, error) {
+	index := make(map[string]int, len(out))
+	for i, h := range out {
+		index[h.ClaimID] = i
+	}
+	rows, err := q.QueryContext(ctx, `SELECT claim_id, id, at_ns, kind, verdict, disputed_at_ns IS NOT NULL, voided_at_ns IS NOT NULL FROM review_answers ORDER BY seq`)
 	if err != nil {
 		return nil, fmt.Errorf("read claim histories: %w", err)
 	}

@@ -12,21 +12,26 @@ func (s Span) overlaps(start, end time.Time) bool {
 	return s.From.Before(end) && (s.Until.IsZero() || s.Until.After(start))
 }
 
-// ClaimHistory is what decides whether a past day had anything due for a
-// Claim: when it was active, its answers and its Recheck flags.
+// ClaimHistory is what decides whether a past day had anything due for one
+// review item: when it was active, its answers and its Recheck flags. The
+// item is a Claim or a Link item (M8); ClaimID holds the item id, as the
+// Review tables do.
 type ClaimHistory struct {
 	ClaimID string
-	// Active is from extraction to retirement.
+	// Active is from extraction to retirement for a Claim, and from when it
+	// could be asked to retirement for a Link item.
 	Active   Span
 	Answers  []Answer
 	Rechecks []Span
 }
 
 // AnythingDue reports whether the Daily Review of day d had anything in it:
-// a Claim that was active that day and was due, flagged for Recheck, or
-// still waiting to enter review (the intake always takes at least one). The
-// answers given on d itself do not matter: the question is what was due
-// when the day began.
+// an item (a Claim or a Link item) that was active that day and was due,
+// flagged for Recheck, or still waiting to enter review (each intake always
+// takes at least one). history must hold both kinds of item: a day where
+// only Link items were due is a due day, so missing it breaks the Streak or
+// consumes a Freeze. The answers given on d itself do not matter: the
+// question is what was due when the day began.
 func AnythingDue(d Day, loc *time.Location, history []ClaimHistory) bool {
 	start, end := d.Start(loc), d.End(loc)
 	for _, h := range history {

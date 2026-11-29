@@ -240,8 +240,9 @@ func (w *Workspace) ReviewToday(ctx context.Context) (ReviewToday, error) {
 	return t, err
 }
 
-// dayFacts answers the Streak's questions from the cache, loading the Claim
-// histories only when a past day without a completed block is reached.
+// dayFacts answers the Streak's questions from the cache, loading the item
+// histories (Claims and Link items) only when a past day without a
+// completed block is reached.
 type dayFacts struct {
 	ctx       context.Context
 	w         *Workspace
@@ -261,7 +262,7 @@ func (f *dayFacts) AnythingDue(d review.Day) bool {
 	}
 	if !f.loaded {
 		f.loaded = true
-		f.histories, f.err = projection.ClaimHistories(f.ctx, f.w.cache.DB())
+		f.histories, f.err = projection.ItemHistories(f.ctx, f.w.cache.DB())
 	}
 	if f.err != nil {
 		// Without the history, assume the day had work: never extend a

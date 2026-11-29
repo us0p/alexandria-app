@@ -30,6 +30,20 @@ func TestAnythingDue(t *testing.T) {
 		{"a Claim overdue", []review.ClaimHistory{{Active: active, Answers: reviewedLongAgo}}, true},
 		{"an open Recheck", []review.ClaimHistory{{Active: active, Answers: reviewedYesterday, Rechecks: []review.Span{{From: start.Add(-time.Hour)}}}}, true},
 		{"a Recheck cleared before the day", []review.ClaimHistory{{Active: active, Answers: reviewedYesterday, Rechecks: []review.Span{{From: start.Add(-2 * time.Hour), Until: start.Add(-time.Hour)}}}}, false},
+		// Link items (M8) count like Claims: a day where only a Link item
+		// was due had something due.
+		{"only a Link item overdue", []review.ClaimHistory{
+			{ClaimID: "c1", Active: active, Answers: reviewedYesterday},
+			{ClaimID: "link:a>b", Active: active, Answers: reviewedLongAgo},
+		}, true},
+		{"only a Link item waiting to enter review", []review.ClaimHistory{
+			{ClaimID: "c1", Active: active, Answers: reviewedYesterday},
+			{ClaimID: "link:a>b", Active: active},
+		}, true},
+		{"a Link item flagged for Recheck", []review.ClaimHistory{
+			{ClaimID: "link:a>b", Active: active, Answers: reviewedYesterday, Rechecks: []review.Span{{From: start.Add(-time.Hour)}}},
+		}, true},
+		{"a Link item not askable yet", []review.ClaimHistory{{ClaimID: "link:a>b", Active: review.Span{From: d.End(loc)}}}, false},
 	} {
 		if got := review.AnythingDue(d, loc, tc.h); got != tc.want {
 			t.Errorf("%s: AnythingDue = %v, want %v", tc.name, got, tc.want)

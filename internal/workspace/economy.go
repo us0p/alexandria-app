@@ -121,7 +121,7 @@ func (w *Workspace) missionEligibility(ctx context.Context, today review.Day) (e
 	if err != nil {
 		return economy.Eligibility{}, err
 	}
-	e := economy.Eligibility{Due: len(plan), ConnectionPlayable: w.connectionPlayable()}
+	e := economy.Eligibility{Due: len(plan)}
 	topics, err := w.topicChallenges(ctx)
 	if err != nil {
 		return e, err
@@ -130,21 +130,25 @@ func (w *Workspace) missionEligibility(ctx context.Context, today review.Day) (e
 		for _, l := range t.Levels {
 			e.LevelPlayable = e.LevelPlayable || l.Playable()
 		}
+		// A Connection level is playable for some Topic (M8): unlocked,
+		// with enough seen Link items.
+		for _, l := range t.Connection {
+			e.ConnectionPlayable = e.ConnectionPlayable || l.Playable()
+		}
 	}
 	rechecks, err := projection.OpenRechecks(ctx, w.cache.DB())
 	if err != nil {
 		return e, err
 	}
-	e.Rechecks = len(rechecks)
+	linkRechecks, err := projection.OpenLinkRechecks(ctx, w.cache.DB())
+	if err != nil {
+		return e, err
+	}
+	e.Rechecks = len(rechecks) + len(linkRechecks)
 	snap, _ := w.Applied()
 	e.Gaps = len(library.New(snap).KnowledgeGaps())
 	return e, nil
 }
-
-// connectionPlayable is the seam of the Connection Challenge (M8): until
-// it exists, no Connection level is playable and its mission is never
-// drawn.
-func (w *Workspace) connectionPlayable() bool { return false }
 
 // noteReviewCleared records that today's Daily Review has nothing left
 // due, once a day. While extraction is still working, the Claims it brings

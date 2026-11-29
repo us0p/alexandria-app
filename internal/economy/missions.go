@@ -17,8 +17,8 @@ const (
 	MissionTwoBlocks   MissionID = "two_blocks"
 	MissionAnyLevel    MissionID = "any_level"
 	MissionComboLevel  MissionID = "combo_level"
-	// MissionConnection waits for the Connection Challenge (M8): it is
-	// never eligible until Eligibility.ConnectionPlayable is set.
+	// MissionConnection is eligible when a Connection level (M8) is
+	// playable for some Topic (Eligibility.ConnectionPlayable).
 	MissionConnection   MissionID = "connection_level"
 	MissionRechecks     MissionID = "rechecks"
 	MissionCloseGap     MissionID = "close_gap"

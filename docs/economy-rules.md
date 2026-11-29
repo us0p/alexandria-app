@@ -36,7 +36,7 @@ The economy's own events are facts, never credits:
   | Responder 2 blocos | ≥ 20 items due | a second block of the day is completed |
   | Completar qualquer nível de Timed Challenge | a level is unlocked and not blocked | a Timed Challenge run is completed (not timed out) |
   | Completar um nível com combo ≥ 50% | same | a completed run with Combo × 2 ≥ Questions |
-  | Completar um nível de Connection Challenge | never until M8 (`connectionPlayable`) | a completed Connection run |
+  | Completar um nível de Connection Challenge | a Connection level is unlocked and not blocked for some Topic | a Connection run is completed (not timed out) |
   | Resolver todos os Rechecks | Rechecks are pending | an answer clears a Recheck and none are left |
   | Fechar uma Knowledge Gap | open Knowledge Gaps exist | a Scan adds a Note, or renames one, to a path that was a Gap |
   | Adicionar conhecimento | always | a Note version's extraction yields ≥ 3 Claims whose text no earlier version of that Note had |
@@ -55,7 +55,7 @@ One-time, tiered where listed, and none is secret. None rewards volume. Each is 
 | Sem erros (2.0×) | 50 | a completed level with every answer right |
 | Os três níveis | 50 | a completion that leaves levels 1–3 of a Topic completed |
 | Impecável | 100 | `challenge.impecavel_met` |
-| Primeira conexão | 50 | a completed Connection level (a seam until M8) |
+| Primeira conexão | 50 | the first completed Connection level |
 | 50 / 250 / 1000 Mature Claims | 25 / 50 / 100 | an answer, Dispute or voided answer after which that many active Claims are Mature at once |
 | Topic dominado | 100 | a Topic reaching Topic Level 5 |
 | Gaps closed 1 / 10 / 50 | 50 / 50 / 100 | Scans that closed that many Knowledge Gaps in total |
@@ -66,7 +66,7 @@ One-time, tiered where listed, and none is secret. None rewards volume. Each is 
 
 - The Shop sells only the **Streak Freeze**, at **100 Coins**. A user holds **at most 2**.
 - **A purchase is decided at its place in the log.** It is valid when the balance as of that event is at least 100 and fewer than 2 Freezes are held. Otherwise it is recorded as refused (`coins` or `limit`) and costs nothing. When two devices buy the last allowed Freeze offline, the purchase that sorts first is valid and the other is refused.
-- **Consumption is automatic.** A local day is closed once an event of a later day is applied. A closed day is missed when the Daily Review had something due and no block was completed. A missed day with a Streak to protect consumes the oldest held Freeze, and the Streak survives (the day neither counts nor breaks it). With no Freeze, the Streak breaks. With no Streak, nothing is consumed. The days the log has not closed yet (no event since) are settled the same way when the dashboard is read, without recording anything. The Streak (`progress.ComputeStreak`) gets these days through the `progress.Freezer` seam.
+- **Consumption is automatic.** A local day is closed once an event of a later day is applied. A closed day is missed when the Daily Review had something due (a Claim or a Link item: a day where only Link items were due counts) and no block was completed. A missed day with a Streak to protect consumes the oldest held Freeze, and the Streak survives (the day neither counts nor breaks it). With no Freeze, the Streak breaks. With no Streak, nothing is consumed. The days the log has not closed yet (no event since) are settled the same way when the dashboard is read, without recording anything. The Streak (`progress.ComputeStreak`) gets these days through the `progress.Freezer` seam.
 
 ## Topic Level
 

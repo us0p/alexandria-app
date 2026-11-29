@@ -359,8 +359,8 @@ func (a *applier) advance(today review.Day) error {
 	return nil
 }
 
-// pastDays answers whether a past day was missed, loading the Claim
-// histories once.
+// pastDays answers whether a past day was missed, loading the item
+// histories (Claims and Link items) once.
 type pastDays struct {
 	ctx       context.Context
 	q         Querier
@@ -378,7 +378,7 @@ func (f *pastDays) missed(d review.Day) (bool, error) {
 		return false, nil
 	}
 	if !f.loaded {
-		h, err := ClaimHistories(f.ctx, f.q)
+		h, err := ItemHistories(f.ctx, f.q)
 		if err != nil {
 			return false, err
 		}
@@ -450,8 +450,12 @@ func (a *applier) answered(ans review.Answered) error {
 		return err
 	}
 	if cleared > 0 {
-		if err := a.tx.QueryRowContext(a.ctx, `SELECT COUNT(*) FROM review_rechecks r JOIN claims c ON c.id = r.claim_id
-			WHERE r.cleared_at_ns IS NULL AND `+activeClaim).Scan(&open); err != nil {
+		// Open Rechecks of active Claims and of askable Link items (M8).
+		if err := a.tx.QueryRowContext(a.ctx, `SELECT COUNT(*) FROM review_rechecks r WHERE r.cleared_at_ns IS NULL AND (
+			EXISTS (SELECT 1 FROM claims c WHERE c.id = r.claim_id AND `+activeClaim+`)
+			OR EXISTS (SELECT 1 FROM link_items l JOIN notes s ON s.path = l.source_path JOIN notes t ON t.path = l.target_path
+				WHERE l.id = r.claim_id AND l.retired_at_ns IS NULL
+					AND `+fmt.Sprintf(hasActiveClaim, "l.source_path")+` AND `+fmt.Sprintf(hasActiveClaim, "l.target_path")+`))`).Scan(&open); err != nil {
 			return err
 		}
 		if open == 0 {
