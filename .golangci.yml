@@ -2,6 +2,14 @@ version: "2"
 
 run:
   timeout: 5m
+  # Worktrees commit at the same time, and golangci-lint takes one lock per
+  # machine (os.TempDir). By default a second run gives up after 5 s with
+  # "parallel golangci-lint is running", which failed pre-commit hooks.
+  # allow-serial-runners waits for the lock instead (before the timeout
+  # starts), so runs queue and never fail on it while still not sharing the
+  # cache concurrently. allow-parallel-runners would skip the lock entirely;
+  # it is not set because it overrides this key.
+  allow-serial-runners: true
 
 formatters:
   enable:
