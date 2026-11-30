@@ -9,7 +9,7 @@
     {{template "notice" .Notice}}
     {{if .Reader}}{{template "reader" .Reader}}
     {{else if .Gap}}{{template "gapDetail" .Gap}}
-    {{else if not .Notice}}<p class="c-reader__empty">{{if eq .Section "gaps"}}{{t "browser.pick_gap"}}{{else if eq .Section "warnings"}}{{t "browser.warnings_lede"}}{{else}}{{t "browser.pick_note"}}{{end}}</p>{{end}}
+    {{else if not .Notice}}<p class="c-reader__empty">{{if eq .Section "gaps"}}{{t "browser.pick_gap"}}{{else if eq .Section "warnings"}}{{t "browser.pick_warning"}}{{else}}{{t "browser.pick_note"}}{{end}}</p>{{end}}
   </article>{{end}}
 
 {{define "noteList"}}

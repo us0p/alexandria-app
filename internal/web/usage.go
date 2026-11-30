@@ -60,6 +60,9 @@ const retryRefreshDelay = "4s"
 type usageView struct {
 	Today, Month usageStat
 	Breakdown    []usageRow
+	// NoUsage is true when the month has no AI call yet: the card shows one
+	// line instead of the breakdown and the bars.
+	NoUsage bool
 	// BreakdownTitle heads the breakdown.
 	BreakdownTitle string
 	Bars           []usageBar
@@ -184,6 +187,7 @@ func (s *Server) usageCard(ctx context.Context, st settings.Settings, spent int,
 		Detail: s.t("usage.month_detail", "tokens", f.tokens(monthSum.Tokens), "avg", money(costMonth/float64(elapsed))),
 	}
 
+	v.NoUsage = monthSum.Tokens == 0 && len(monthSum.ByPurpose) == 0 && monthSum.Unpriced == 0 && monthSum.Estimated == 0
 	v.BreakdownTitle = s.t("usage.by_purpose")
 	for _, g := range monthSum.ByPurpose {
 		v.Breakdown = append(v.Breakdown, usageRow{Label: s.purposeLabel(g.Key), Amount: money(g.CostUSD * scale)})

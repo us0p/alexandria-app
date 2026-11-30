@@ -69,6 +69,10 @@
 }
 
 /* Chips: an accent used as a fill always carries carbon text (crimson carries white). */
+.c-chip[hidden] {
+  display: none;
+}
+
 .c-chip {
   display: inline-flex;
   align-items: center;

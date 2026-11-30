@@ -9,6 +9,7 @@ func enNotes() Catalog {
 		"browser.no_topics":          "No Topics.",
 		"browser.list":               "List",
 		"browser.pick_gap":           "Choose a Knowledge Gap to see what cites it.",
+		"browser.pick_warning":       "Pick a Warning to see its Note.",
 		"browser.pick_note":          "Choose a Note to read.",
 		"browser.no_notes":           "No Notes.",
 		"browser.gaps_lede":          "Cited Notes that do not exist yet.",

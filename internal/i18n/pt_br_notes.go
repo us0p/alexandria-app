@@ -9,6 +9,7 @@ func ptBRNotes() Catalog {
 		"browser.no_topics":          "Nenhum Tópico.",
 		"browser.list":               "Lista",
 		"browser.pick_gap":           "Escolha uma Lacuna para ver quem cita.",
+		"browser.pick_warning":       "Escolha um aviso para ver a nota.",
 		"browser.pick_note":          "Escolha uma nota para ler.",
 		"browser.no_notes":           "Nenhuma nota.",
 		"browser.gaps_lede":          "Notas citadas que ainda não existem.",
