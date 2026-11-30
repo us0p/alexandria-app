@@ -85,7 +85,7 @@ func (s *Server) settingsScreen(n *notice, provider string) appView {
 	}
 	s.fillSettingsView(&v, st)
 	if st.Provider == settings.ProviderGemini {
-		if models, ok := s.modelCache().get(s.modelKey(st)); ok {
+		if models, ok := s.models.get(s.modelKey(st)); ok {
 			mv := withCurrentModel(modelsView{Model: st.Model, Models: models})
 			v.Models = &mv
 		}
@@ -308,18 +308,6 @@ func (c *modelCache) put(key string, models []llm.Model) {
 	c.entries[key] = modelCacheEntry{models: append([]llm.Model(nil), models...), expires: c.now().Add(modelCacheTTL)}
 }
 
-// modelCaches holds one cache per Server (the Server struct lives in
-// server.go; keeping the cache here leaves it untouched).
-var modelCaches sync.Map // *Server -> *modelCache
-
-func (s *Server) modelCache() *modelCache {
-	if c, ok := modelCaches.Load(s); ok {
-		return c.(*modelCache)
-	}
-	c, _ := modelCaches.LoadOrStore(s, &modelCache{now: time.Now})
-	return c.(*modelCache)
-}
-
 // modelKey identifies the model list st would fetch: provider, base URL and a
 // hash of the API key actually used. The key itself is never stored.
 func (s *Server) modelKey(st settings.Settings) string {
@@ -329,7 +317,7 @@ func (s *Server) modelKey(st settings.Settings) string {
 }
 
 func (s *Server) listModels(ctx context.Context, st settings.Settings) ([]llm.Model, string) {
-	cache, key := s.modelCache(), s.modelKey(st)
+	cache, key := s.models, s.modelKey(st)
 	if models, ok := cache.get(key); ok {
 		return models, ""
 	}

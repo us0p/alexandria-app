@@ -205,7 +205,7 @@ func TestModelsListOnlyFromTheProvider(t *testing.T) {
 	srv := newServerWith(t, Options{Settings: fs})
 	// Each step must reach the provider, so the cache expires between them.
 	now := time.Now()
-	srv.modelCache().now = func() time.Time { now = now.Add(2 * modelCacheTTL); return now }
+	srv.models.now = func() time.Time { now = now.Add(2 * modelCacheTTL); return now }
 
 	body := postForm(t, srv, "/settings/models", validForm()).Body.String()
 	mustContain(t, body, "<select", `<option value="gemini-3.5-flash-lite" selected>`, "Gemini A (gemini-a)")
@@ -249,7 +249,7 @@ func TestModelListIsCached(t *testing.T) {
 	fs := &fakeSettings{st: st, provider: l}
 	srv := newServerWith(t, Options{Settings: fs})
 	now := time.Now()
-	srv.modelCache().now = func() time.Time { return now }
+	srv.models.now = func() time.Time { return now }
 
 	if body := settingsPageBody(t, srv); !strings.Contains(body, `hx-post="/settings/models" hx-trigger="load"`) {
 		t.Fatalf("cold page should load the models after rendering:\n%s", body)
@@ -315,7 +315,8 @@ func TestModelFieldAlwaysRendersTheHintSlot(t *testing.T) {
 	// Loaded: the slot is there, empty.
 	mustContain(t, postForm(t, srv, "/settings/models", validForm()).Body.String(), "<select", slot+"</span>")
 
-	// Error: the slot carries the problem.
+	// Error: the slot carries the problem (the cached list has expired).
+	srv.models.now = func() time.Time { return time.Now().Add(2 * modelCacheTTL) }
 	l.err = &llm.Error{Kind: llm.KindNetwork}
 	mustContain(t, postForm(t, srv, "/settings/models", validForm()).Body.String(), slot+"Não foi possível listar os modelos")
 

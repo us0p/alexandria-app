@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/us0p/alexandria-app/internal/library"
 )
@@ -60,6 +61,8 @@ type Server struct {
 	notes      noteRenderer
 	model      SimilarityModel
 	onboarded  func() error
+	// models caches the provider's model list between Settings renders.
+	models *modelCache
 
 	mu sync.Mutex
 	// firstRun: the opening screen is the first-run guide.
@@ -124,6 +127,7 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 		onboarded:  opts.OnOnboarded,
 		firstRun:   opts.FirstRun,
 		theme:      ThemeDark,
+		models:     &modelCache{now: time.Now},
 	}
 	s.mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	s.mux.HandleFunc("GET /{$}", s.page(s.todayPage))
