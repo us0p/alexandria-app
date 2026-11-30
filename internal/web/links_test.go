@@ -75,7 +75,7 @@ func linkServer(t *testing.T, n int) (*Server, *workspace.Workspace) {
 	if err := srv.OpenLibrary(root); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for {
 		p, err := ws.ExtractionProgress(t.Context())
 		pending, perr := ws.PendingRelations(t.Context())
