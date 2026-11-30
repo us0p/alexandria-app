@@ -9,6 +9,7 @@
   <script src="/static/js/countdown.js" defer></script>
   <script src="/static/js/countup.js" defer></script>
   <script src="/static/js/shell.js" defer></script>
+  <script src="/static/js/tabs.js" defer></script>
 </head>
 <body>
 {{template "app" .}}
@@ -35,6 +36,29 @@
     <button class="c-button c-button--ghost c-topbar__theme" type="button"
             hx-post="/theme" hx-target="#app" hx-swap="outerHTML">{{if eq .Theme "dark"}}{{t "theme.to_light"}}{{else}}{{t "theme.to_dark"}}{{end}}</button>
   </header>
+  {{if and .Open $tab}}
+  <div class="c-tabhost" data-tabs-scope="main" data-close-label="{{t "tabs.close"}}">
+    {{template "tabBar" (t (printf "nav.%s" $tab))}}
+    <div class="c-tabpanels">
+      <div id="tabpanel-pinned" class="c-tabpanel c-tabpanel--pinned is-active" role="tabpanel" aria-labelledby="tab-pinned" data-tab-key="pinned">
+  {{if .Nav}}{{template "notesFrame" .}}
+  {{else if .Browse}}<div class="o-notes"><div class="o-panes o-panes--list">{{template "browser" .Browse}}</div></div>
+  {{else if .Edits}}<div class="o-notes"><div class="o-panes">{{template "edits" .Edits}}</div></div>
+  {{else if .Continuity}}<div class="o-notes"><div class="o-panes">{{template "continuity" .Continuity}}</div></div>
+  {{else}}
+  <div class="o-view">
+    {{if .Today}}{{template "today" .Today}}{{end}}
+    {{if .Settings}}{{template "settings" .Settings}}{{end}}
+    {{if .Challenges}}{{template "challenges" .Challenges}}{{end}}
+    {{if .Achievements}}{{template "achievements" .Achievements}}{{end}}
+    {{if .Shop}}{{template "shop" .Shop}}{{end}}
+    {{if .Welcome}}{{template "welcome" .Welcome}}{{end}}
+  </div>
+  {{end}}
+      </div>
+    </div>
+  </div>
+  {{else}}
   {{if .Nav}}{{template "notesFrame" .}}
   {{else if .Browse}}<div class="o-notes"><div class="o-panes o-panes--list">{{template "browser" .Browse}}</div></div>
   {{else if .Edits}}<div class="o-notes"><div class="o-panes">{{template "edits" .Edits}}</div></div>
@@ -50,7 +74,20 @@
   </div>
   {{end}}
   {{end}}
+  {{end}}
 </div>{{end}}
+
+{{/* tabBar is the tab strip: the pinned tab is server-rendered; tabs.js adds
+the Note tabs after it. */}}
+{{define "tabBar"}}<div class="c-apptabs">
+      <div class="c-apptabs__list" role="tablist" aria-label="{{t "tabs.label"}}">
+        <div class="c-apptabs__item c-apptabs__item--pinned" role="presentation">
+          <button id="tab-pinned" class="c-apptabs__tab" type="button" role="tab" aria-selected="true" aria-controls="tabpanel-pinned" tabindex="0" data-tab-key="pinned">{{.}}</button>
+        </div>
+      </div>
+    </div>{{end}}
+
+{{define "noteTab"}}{{with .Reader}}<article class="c-reader c-reader--tab">{{template "reader" .}}</article>{{else}}<div class="c-reader c-reader--tab">{{template "notice" .Notice}}<p class="c-reader__empty">{{t "browser.pick_note"}}</p></div>{{end}}{{end}}
 
 {{define "notesFrame"}}<div class="o-notes" data-collapsible>
   <div class="c-drawerbar">

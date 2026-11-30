@@ -78,7 +78,7 @@
 
 {{define "reader"}}
 <header class="c-reader__header">
-  <p class="c-reader__path">{{.Note.Path}}</p>
+  <p class="c-reader__path">{{.Note.Path}} <a class="c-reader__open" href="{{.NoteHref}}" data-open-tab>{{t "tabs.open"}}</a></p>
   <div class="o-cluster">
     {{with .Note.Type}}<span class="c-chip c-chip--type c-chip--small">{{.}}</span>{{end}}
     {{range .Note.Topics}}<a class="c-chip c-chip--topic c-chip--small" href="{{topicHref .}}">{{.}}</a>{{end}}

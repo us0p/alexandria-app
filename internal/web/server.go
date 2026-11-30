@@ -137,7 +137,8 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 	}
 	s.mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	s.mux.HandleFunc("GET /{$}", s.page(s.todayPage))
-	s.mux.HandleFunc("GET /notes", s.page(s.notesPage))
+	s.mux.HandleFunc("GET /notes", s.notesOrTab)
+	s.mux.HandleFunc("GET /tabs/note", s.handleNoteTab)
 	s.mux.HandleFunc("GET /gaps", s.page(s.gapsPage))
 	s.mux.HandleFunc("GET /warnings", s.page(s.warningsPage))
 	s.mux.HandleFunc("GET "+filesPrefix+"{path...}", s.handleFile)

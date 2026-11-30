@@ -42,6 +42,14 @@ func funcsFor(lang i18n.Lang) template.FuncMap {
 		fm[k] = v
 	}
 	fm["t"] = func(key string, args ...any) string { return i18n.T(lang, key, args...) }
+	// reviewTabLabel names the pinned tab of the Daily Review: the Question
+	// or Correction on screen, or the session itself between them.
+	fm["reviewTabLabel"] = func(v *reviewView) string {
+		if v.Position > 0 && (v.Screen == "question" || v.Screen == "correction") {
+			return i18n.T(lang, "review.tab_question", "n", v.Position)
+		}
+		return i18n.T(lang, "term.daily_review")
+	}
 	fm["th"] = func(key string, args ...any) template.HTML {
 		safe := make([]any, len(args))
 		for i, a := range args {
