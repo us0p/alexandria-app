@@ -34,9 +34,10 @@
       <span class="c-focus__fill" style="width: {{percent .Position .Total}}%"></span>
     </span>
     {{end}}
-    <a class="c-button c-button--ghost c-focus__exit" href="/">{{t "review.exit"}}</a>
+    {{template "shortcutsButton"}}
+    <a class="c-button c-button--ghost c-focus__exit" href="/" data-shortcut="leave" aria-keyshortcuts="Escape">{{t "review.exit"}} {{template "kbdHint" "Esc"}}</a>
   </header>
-  <div class="c-tabhost" data-tabs-scope="review" data-close-label="{{t "tabs.close"}}">
+  <div class="c-tabhost" data-tabs-scope="review" data-shortcut="tabs" data-close-label="{{t "tabs.close"}}">
     {{template "tabBar" (reviewTabLabel .)}}
     <div class="c-tabpanels">
       <div id="tabpanel-pinned" class="c-tabpanel c-tabpanel--pinned is-active" role="tabpanel" aria-labelledby="tab-pinned" data-tab-key="pinned">
@@ -51,6 +52,7 @@
       </div>
     </div>
   </div>
+  {{template "reviewShortcuts" .}}
 </main>{{end}}
 
 {{define "reviewQuestion"}}{{with .Question}}<article class="c-question o-stack">
@@ -69,7 +71,7 @@
     <textarea id="answer" class="c-answer" name="answer" rows="5" autofocus
               placeholder="{{t "review.answer_placeholder"}}">{{$.Draft}}</textarea>
     <div class="o-cluster">
-      <button class="c-button c-button--primary" type="submit">{{t "review.answer"}}</button>
+      <button class="c-button c-button--primary" type="submit" data-shortcut="submit" aria-keyshortcuts="Control+Enter">{{t "review.answer"}} {{template "kbdHint" "Ctrl ↵"}}</button>
       <span class="htmx-indicator c-focus__busy">{{t "review.correcting"}}</span>
     </div>
   </form>
@@ -113,17 +115,18 @@
     <figcaption><a class="c-correction__link" href="{{.SourceHref}}" data-open-tab>{{.NotePath}}{{with .Lines}} · {{t "review.lines" "lines" .}}{{end}}</a></figcaption>
   </figure>{{end}}
   <div class="o-cluster">
-    <a class="c-button c-button--primary" href="{{.NextHref}}">{{if .BlockDone}}{{t "review.finish_block"}}{{else}}{{t "review.next"}}{{end}}</a>
+    <a class="c-button c-button--primary" data-shortcut="next" aria-keyshortcuts="Enter ArrowRight" href="{{.NextHref}}">{{if .BlockDone}}{{t "review.finish_block"}}{{else}}{{t "review.next"}}{{end}} {{template "kbdHint" "↵"}}</a>
+    {{if or .Link .Quote}}<a class="c-button c-button--ghost" href="{{.SourceHref}}" data-open-tab data-shortcut="open-note" aria-keyshortcuts="N">{{t "review.open_note"}} {{template "kbdHint" "N"}}</a>{{end}}
     {{if .CanDispute}}
     <form method="post" action="/review/dispute">
       <input type="hidden" name="answer" value="{{.AnswerID}}">
-      <button class="c-button c-button--ghost" type="submit">{{t "review.dispute"}}</button>
+      <button class="c-button c-button--ghost" type="submit" data-shortcut="dispute" aria-keyshortcuts="C">{{t "review.dispute"}} {{template "kbdHint" "C"}}</button>
     </form>
     {{end}}
     {{if .NoteReported}}<span class="c-chip c-chip--small c-chip--info">{{t "review.note_reported"}}</span>{{end}}
   </div>
-  {{if .CanReportNote}}<details class="c-correction__report">
-    <summary>{{t "review.note_wrong"}}</summary>
+  {{if .CanReportNote}}<details class="c-correction__report" data-shortcut="note-error">
+    <summary aria-keyshortcuts="E">{{t "review.note_wrong"}} {{template "kbdHint" "E"}}</summary>
     <form class="o-stack c-correction__report-form" method="post" action="/review/note-error" hx-disabled-elt="find button">
       <input type="hidden" name="answer" value="{{.AnswerID}}">
       <label class="c-field">
@@ -155,7 +158,7 @@
   </div>{{end}}
 </section>{{end}}
 
-{{define "reviewFeedback"}}<form class="c-feedback o-stack" method="post" action="/review/blocks/{{.BlockID}}/feedback">
+{{define "reviewFeedback"}}<form class="c-feedback o-stack" data-shortcut-focus method="post" action="/review/blocks/{{.BlockID}}/feedback">
   <header class="c-feedback__head o-stack">
     <h1>{{t "review.rate_title"}}</h1>
     <p class="c-focus__lede">{{t "review.rate_lede"}}</p>
@@ -181,7 +184,7 @@
     <div class="c-rate__scores" role="group" aria-label="{{t "review.rate_scores"}}">
       {{range criteria}}{{$name := printf "%s-%s" .Name $q}}
       <div class="c-rate__criterion">
-        <div class="c-rate__row" role="radiogroup" data-criterion="{{.Name}}" aria-label="{{.Label}}" aria-describedby="hint-{{$name}}">
+        <div class="c-rate__row" role="radiogroup" data-shortcut="score" data-criterion="{{.Name}}" aria-label="{{.Label}}" aria-describedby="hint-{{$name}}">
           <span class="c-rate__label">{{.Label}}</span>
           {{range scores}}<label class="c-rate__score"><input type="radio" name="{{$name}}" value="{{.}}"><span>{{.}}</span></label>{{end}}
         </div>

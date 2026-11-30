@@ -1,0 +1,74 @@
+{{/* Keyboard shortcuts for the Daily Review and Challenges. Elements declare
+their actions with data-shortcut; static/js/shortcuts.js reads them. */}}
+
+{{/* kbd is a key name; kbdHint is one on a button, hidden from assistive technology because the button has aria-keyshortcuts. */}}
+{{define "kbd"}}<kbd class="c-kbd">{{.}}</kbd>{{end}}
+{{define "kbdHint"}}<kbd class="c-kbd" aria-hidden="true">{{.}}</kbd>{{end}}
+
+{{/* shortcutsButton is the highlighted "? Atalhos" chip in the session bars. */}}
+{{define "shortcutsButton"}}<button class="c-keyhint" type="button" data-shortcut="help" aria-haspopup="dialog" aria-keyshortcuts="?">{{template "kbdHint" "?"}} {{t "shortcuts.button"}}</button>{{end}}
+
+{{/* shortcutsLeave is the in-page confirmation behind Esc; its argument is the text. */}}
+{{define "shortcutsLeave"}}<div class="c-shortcuts" data-shortcut-dialog="leave" role="alertdialog" aria-modal="true" aria-labelledby="leave-title" aria-describedby="leave-text" hidden>
+  <div class="c-shortcuts__panel o-stack">
+    <h2 id="leave-title" class="c-shortcuts__title">{{t "shortcuts.leave_title"}}</h2>
+    <p id="leave-text">{{.}}</p>
+    <div class="o-cluster">
+      <button class="c-button c-button--primary" type="button" data-shortcut-confirm>{{t "shortcuts.leave_confirm"}}</button>
+      <button class="c-button c-button--ghost" type="button" data-shortcut-cancel>{{t "shortcuts.leave_cancel"}} {{template "kbdHint" "Esc"}}</button>
+    </div>
+  </div>
+</div>{{end}}
+
+{{define "shortcutsOpen"}}<div class="c-shortcuts" data-shortcut-dialog="help" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title" hidden>
+  <div class="c-shortcuts__panel o-stack">
+    <div class="o-cluster c-shortcuts__head">
+      <h2 id="shortcuts-title" class="c-shortcuts__title">{{t "shortcuts.title"}}</h2>
+      <button class="c-button c-button--ghost c-shortcuts__close" type="button" data-shortcut-cancel>{{t "shortcuts.close"}} {{template "kbdHint" "Esc"}}</button>
+    </div>
+{{end}}
+
+{{define "shortcutsClose"}}  </div>
+</div>{{end}}
+
+{{define "shortcutsGeneral"}}    <h3 class="c-shortcuts__group">{{t "shortcuts.group_general"}}</h3>
+    <table class="c-shortcuts__table"><tbody>
+      <tr><td>{{template "kbd" "?"}}</td><td>{{t "shortcuts.help"}}</td></tr>
+      <tr><td>{{template "kbd" "Esc"}}</td><td>{{t "shortcuts.leave"}}</td></tr>
+    </tbody></table>
+{{end}}
+
+{{/* reviewShortcuts lists the shortcuts of the current Daily Review screen. */}}
+{{define "reviewShortcuts"}}{{template "shortcutsLeave" (t "shortcuts.leave_review")}}
+{{template "shortcutsOpen"}}
+    <h3 class="c-shortcuts__group">{{t "term.daily_review"}}</h3>
+    <table class="c-shortcuts__table"><tbody>
+      {{if eq .Screen "question"}}
+      <tr><td>{{template "kbd" "Ctrl"}} {{template "kbd" "↵"}}</td><td>{{t "review.answer"}}</td></tr>
+      {{end}}
+      {{with .Correction}}
+      <tr><td>{{template "kbd" "↵"}} {{template "kbd" "→"}}</td><td>{{t "shortcuts.next"}}</td></tr>
+      {{if .CanDispute}}<tr><td>{{template "kbd" "C"}}</td><td>{{t "shortcuts.dispute"}}</td></tr>{{end}}
+      {{if or .Link .Quote}}<tr><td>{{template "kbd" "N"}}</td><td>{{t "shortcuts.open_note"}}</td></tr>{{end}}
+      {{if .CanReportNote}}<tr><td>{{template "kbd" "E"}}</td><td>{{t "review.note_wrong"}}</td></tr>{{end}}
+      {{end}}
+      {{if eq .Screen "feedback"}}
+      <tr><td>{{template "kbd" "1"}}–{{template "kbd" "5"}}</td><td>{{t "shortcuts.rate"}}</td></tr>
+      <tr><td>{{template "kbd" "Tab"}}</td><td>{{t "shortcuts.next_criterion"}}</td></tr>
+      {{end}}
+      <tr><td>{{template "kbd" "Ctrl"}} {{template "kbd" "1"}}…{{template "kbd" "9"}}</td><td>{{t "shortcuts.goto_tab"}}</td></tr>
+    </tbody></table>
+{{template "shortcutsGeneral"}}{{template "shortcutsClose"}}{{end}}
+
+{{/* challengeShortcuts lists the shortcuts of the current Challenge screen. */}}
+{{define "challengeShortcuts"}}{{template "shortcutsLeave" (t "shortcuts.leave_challenge")}}
+{{template "shortcutsOpen"}}
+    <h3 class="c-shortcuts__group">{{t "term.challenge"}}</h3>
+    <table class="c-shortcuts__table"><tbody>
+      {{if eq .Screen "question"}}{{with .Question}}
+      {{if eq .Format "multiple_choice"}}<tr><td>{{template "kbd" "1"}}–{{template "kbd" "4"}}</td><td>{{t "shortcuts.choose"}}</td></tr>
+      {{else if eq .Format "true_false"}}<tr><td>{{template "kbd" "V"}} / {{template "kbd" "F"}}</td><td>{{t "shortcuts.true_false"}}</td></tr>
+      {{else}}<tr><td>{{template "kbd" "Ctrl"}} {{template "kbd" "↵"}}</td><td>{{t "shortcuts.cloze"}}</td></tr>{{end}}
+      {{end}}{{end}}
+    </tbody></table>
+{{template "shortcutsGeneral"}}{{template "shortcutsClose"}}{{end}}

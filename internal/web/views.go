@@ -28,7 +28,7 @@ var templateFuncs = template.FuncMap{
 	"challengeHref":   challengeHref,
 	"countdown":       countdown,
 	"multiplier":      multiplier,
-	"optionKey":       func(i int) string { return string(rune('A' + i)) },
+	"optionNumber":    func(i int) int { return i + 1 },
 }
 
 // funcsFor is the template function set of one language: the shared
