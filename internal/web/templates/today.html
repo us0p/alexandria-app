@@ -70,12 +70,37 @@
   </div>
 </main>{{end}}
 
-{{/* rereadSlot is the "Para reler" column; the Reread list fills rereadList. */}}
+{{/* rereadSlot is the "Para reler" column: the open Rereads grouped by the day they arrived. */}}
 {{define "rereadSlot"}}<aside class="c-reread" aria-labelledby="reread-title">
   <div class="c-reread__panel">
-    <h2 id="reread-title" class="c-reread__title">{{t "today.reread"}}</h2>
-    <div class="c-reread__list">{{template "rereadList" .}}</div>
+    <div class="c-reread__head">
+      <div class="o-cluster">
+        <h2 id="reread-title" class="c-reread__title">{{t "today.reread"}}</h2>
+        <span id="reread-count" class="c-chip c-chip--small" aria-label="{{t "reread.count_label" "count" .Reread.Count}}">{{.Reread.Count}}</span>
+      </div>
+      <p class="c-reread__lede">{{t "reread.lede"}}</p>
+    </div>
+    <div id="reread-list" class="c-reread__list">{{template "rereadList" .Reread}}</div>
   </div>
 </aside>{{end}}
 
-{{define "rereadList"}}<p class="c-reread__empty">{{t "today.reread_empty"}}</p>{{end}}
+{{define "rereadList"}}{{range .Days}}
+<h3 class="c-reread__day">{{.Label}}</h3>
+<ul class="c-reread__items">
+  {{range .Items}}<li class="c-reread__item">
+    <div class="o-cluster">
+      <span class="c-chip c-chip--small c-chip--{{.Verdict}}"><span aria-hidden="true">{{verdictIcon .Verdict}}</span> {{verdictLabel .Verdict}}{{with .Times}} {{.}}{{end}}</span>
+      <span class="c-reread__source">{{.Source}}</span>
+    </div>
+    <a class="c-reread__note" href="{{.Href}}" data-reread-id="{{.ID}}" data-note-path="{{.NotePath}}">{{.Title}}</a>
+    {{with .Where}}<span class="c-reread__where">{{.}}</span>{{end}}
+  </li>{{end}}
+</ul>
+{{else}}<p class="c-reread__empty">{{t "today.reread_empty"}}</p>{{end}}{{end}}
+
+{{/* rereadDone answers "Já reli": nothing when marked (the banner goes away),
+     a notice otherwise, and the column's count and list swapped out of band
+     where Hoje is on the page. */}}
+{{define "rereadDone"}}{{if .Notice}}<p class="c-notice c-notice--{{.Level}}" role="status">{{.Notice}}</p>{{end}}{{with .Column}}
+<span id="reread-count" class="c-chip c-chip--small" aria-label="{{t "reread.count_label" "count" .Count}}" hx-swap-oob="true">{{.Count}}</span>
+<div id="reread-list" class="c-reread__list" hx-swap-oob="true">{{template "rereadList" .}}</div>{{end}}{{end}}

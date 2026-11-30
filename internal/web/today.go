@@ -27,6 +27,8 @@ type todayView struct {
 	Progress *progressView
 	Review   *dashboardReview
 	Economy  *dashboardEconomy
+	// Reread is the "Para reler" column.
+	Reread *rereadView
 }
 
 type librarySummary struct {
@@ -55,12 +57,13 @@ func (s *Server) today(n *notice) appView {
 	progress := s.progress(context.Background())
 	daily := s.dashboardReview(context.Background())
 	econ := s.dashboardEconomy(context.Background())
+	reread := s.rereadColumn(context.Background(), todayDay(daily))
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if n == nil {
 		n = s.startup
 	}
-	v := todayView{Notice: n, Picker: s.picker != nil, Progress: progress, Review: daily, Economy: econ}
+	v := todayView{Notice: n, Picker: s.picker != nil, Progress: progress, Review: daily, Economy: econ, Reread: reread}
 	if s.current != nil {
 		lib := s.current.lib
 		v.Library = &librarySummary{
