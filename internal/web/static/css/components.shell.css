@@ -25,6 +25,10 @@
   margin-left: auto;
 }
 
+.c-topbar__theme-icon {
+  display: none;
+}
+
 .c-topbar__dot {
   display: inline-block;
   width: 7px;
@@ -38,6 +42,26 @@
 @media (max-width: 759px) {
   .c-topbar__menu {
     display: inline-block;
+    white-space: nowrap;
+  }
+
+  /* The theme toggle shrinks to an icon; the label stays for assistive tech. */
+  .c-topbar__theme {
+    flex: none;
+    padding-inline: var(--space-3);
+  }
+
+  .c-topbar__theme-icon {
+    display: inline;
+  }
+
+  .c-topbar__theme-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .c-topbar__nav {
@@ -234,6 +258,13 @@
   align-items: start;
 }
 
+/* A lede inside the grid spans the row and keeps the page lede's measure. */
+.c-challenges__grid > .c-challenges__lede {
+  grid-column: 1 / -1;
+  max-width: 65ch;
+  margin: 0;
+}
+
 /* Progresso: achievements grid. */
 .c-achievement-list {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
@@ -297,7 +328,7 @@
 
 .c-settings__card--provider { order: 1; }
 .c-settings__card--limits { order: 2; }
-.c-settings__similarity { order: 3; min-width: 0; }
+.c-settings__similarity { order: 3; grid-column: 1 / -1; min-width: 0; }
 .c-settings__actions { order: 4; grid-column: 1 / -1; }
 .c-settings__test { order: 5; grid-column: 1 / -1; }
 

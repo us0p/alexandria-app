@@ -104,9 +104,9 @@
 {{end}}
 {{end}}
 
-{{define "similarityModel"}}<section id="similarity-model" class="c-form__group o-stack" aria-labelledby="similarity-model-title"
+{{define "similarityModel"}}<fieldset id="similarity-model" class="c-form__group c-settings__card o-stack"
   {{- if .Downloading}} hx-get="/settings/model" hx-trigger="every 1s" hx-target="this" hx-swap="outerHTML"{{end}}>
-  <h2 id="similarity-model-title" class="c-form__legend">{{t "model.title"}}</h2>
+  <legend class="c-form__legend">{{t "model.title"}}</legend>
   {{if not .Available}}
   <p class="c-field__hint">{{t "model.unavailable"}}</p>
   {{else if .Installed}}
@@ -124,4 +124,4 @@
     <button class="c-button c-button--primary" type="button" hx-post="/settings/model/download" hx-target="#similarity-model" hx-swap="outerHTML">{{t "model.download"}}</button>
   </div>
   {{end}}
-</section>{{end}}
+</fieldset>{{end}}
