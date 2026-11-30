@@ -1,14 +1,14 @@
 {{define "continuity"}}<div class="o-panes o-panes--wide">
-  <nav class="o-panes__nav c-sidenav" aria-label="Continuidade das Claims">
+  <nav class="o-panes__nav c-sidenav" aria-label="{{t "continuity.nav"}}">
     <ul class="c-sidenav__list">
-      <li><a class="c-sidenav__link{{if eq .Section "matches"}} is-active{{end}}" href="/continuity"{{if eq .Section "matches"}} aria-current="page"{{end}}>Claims reconhecidas {{if .Pending}}<span class="c-chip c-chip--info c-chip--small">{{.Pending}}</span>{{else}}<span class="c-count">0</span>{{end}}</a></li>
-      <li><a class="c-sidenav__link{{if eq .Section "retired"}} is-active{{end}}" href="/retired"{{if eq .Section "retired"}} aria-current="page"{{end}}>Aposentadas</a></li>
+      <li><a class="c-sidenav__link{{if eq .Section "matches"}} is-active{{end}}" href="/continuity"{{if eq .Section "matches"}} aria-current="page"{{end}}>{{t "continuity.matches"}} {{if .Pending}}<span class="c-chip c-chip--info c-chip--small">{{.Pending}}</span>{{else}}<span class="c-count">0</span>{{end}}</a></li>
+      <li><a class="c-sidenav__link{{if eq .Section "retired"}} is-active{{end}}" href="/retired"{{if eq .Section "retired"}} aria-current="page"{{end}}>{{t "continuity.retired"}}</a></li>
     </ul>
   </nav>
-  <section class="o-panes__detail c-review o-stack" aria-label="Continuidade">
+  <section class="o-panes__detail c-review o-stack" aria-label="{{t "continuity.section"}}">
     {{template "notice" .Notice}}
     {{if .Available}}
-    {{with .ModelNotice}}<p class="c-notice c-notice--info" role="status"><span class="c-notice__label">Info</span> {{.Text}} <a class="c-notice__link" href="/settings">Ir para Configurações</a></p>{{end}}
+    {{with .ModelNotice}}<p class="c-notice c-notice--info" role="status"><span class="c-notice__label">{{t "notice.info"}}</span> {{.Text}} <a class="c-notice__link" href="/settings">{{t "continuity.go_settings"}}</a></p>{{end}}
     {{if eq .Section "matches"}}{{template "matches" .}}{{end}}
     {{if eq .Section "retired"}}{{template "retired" .}}{{end}}
     {{end}}
@@ -18,46 +18,46 @@
 {{define "matches"}}
 <header class="c-review__header">
   <div>
-    <h1 class="c-review__title">Claims reconhecidas</h1>
-    <p class="c-review__lede">Claims novas que parecem dizer o mesmo que Claims antigas. Restaurar faz a nova continuar como a antiga, com o histórico de revisão e as perguntas. Confirme você: a semelhança não distingue um fato da sua negação.</p>
+    <h1 class="c-review__title">{{t "continuity.matches_title"}}</h1>
+    <p class="c-review__lede">{{t "continuity.matches_lede"}}</p>
   </div>
-  {{if .Working}}<span class="c-chip c-chip--running c-chip--small">{{if eq .Working "embedding"}}comparando Claims{{else if eq .Working "matching"}}reconhecendo Claims{{else}}procurando contradições{{end}}</span>{{end}}
+  {{if .Working}}<span class="c-chip c-chip--running c-chip--small">{{if eq .Working "embedding"}}{{t "continuity.working_embedding"}}{{else if eq .Working "matching"}}{{t "continuity.working_matching"}}{{else}}{{t "continuity.working_contradictions"}}{{end}}</span>{{end}}
 </header>
 {{if .Groups}}
 <div class="c-review__actions">
-  <span class="c-review__summary">{{.Pending}} {{plural .Pending "Claim reconhecida" "Claims reconhecidas"}} em {{len .Groups}} {{plural (len .Groups) "nota" "notas"}}</span>
+  <span class="c-review__summary">{{t "continuity.summary" "count" .Pending "notes" (t "continuity.in_notes" "count" (len .Groups))}}</span>
   <form class="o-cluster" hx-post="/continuity/resolve" hx-disabled-elt="find button">
-    <button class="c-button c-button--ghost" type="submit" name="all" value="reject">Manter todas como novas</button>
-    <button class="c-button c-button--primary" type="submit" name="all" value="accept">Restaurar todas</button>
+    <button class="c-button c-button--ghost" type="submit" name="all" value="reject">{{t "continuity.keep_all"}}</button>
+    <button class="c-button c-button--primary" type="submit" name="all" value="accept">{{t "continuity.restore_all"}}</button>
   </form>
 </div>
 {{range .Groups}}
-<section class="c-review-file c-match-group" aria-label="{{if .SameNote}}{{.NewPath}}, nova extração{{else}}{{.OldPath}} em {{.NewPath}}{{end}}">
+<section class="c-review-file c-match-group" aria-label="{{if .SameNote}}{{t "continuity.group_same_label" "path" .NewPath}}{{else}}{{t "continuity.group_label" "old" .OldPath "new" .NewPath}}{{end}}">
   <header class="c-review-file__header">
-    {{if .SameNote}}<p class="c-match-group__title">{{len .Items}} {{plural (len .Items) "Claim da nova extração reconhecida" "Claims da nova extração reconhecidas"}} na mesma nota (<span class="c-review-file__path">{{.NewPath}}</span>). Restaurar as antigas?</p>
-    {{else}}<p class="c-match-group__title">{{len .Items}} {{plural (len .Items) "Claim reconhecida" "Claims reconhecidas"}} de <span class="c-review-file__path">{{.OldPath}}</span>{{if .OldGone}} <span class="c-chip c-chip--removed c-chip--small">apagada</span>{{end}} em <span class="c-review-file__path">{{.NewPath}}</span>. Restaurar?</p>{{end}}
+    {{if .SameNote}}<p class="c-match-group__title">{{th "continuity.group_same" "count" (len .Items) "path" .NewPath}}</p>
+    {{else}}<p class="c-match-group__title">{{if .OldGone}}{{th "continuity.group_gone" "count" (len .Items) "old" .OldPath "new" .NewPath}}{{else}}{{th "continuity.group" "count" (len .Items) "old" .OldPath "new" .NewPath}}{{end}}</p>{{end}}
     <form class="o-cluster" hx-post="/continuity/resolve" hx-disabled-elt="find button">
-      <button class="c-button c-button--ghost" type="submit" name="rejectGroup" value="{{.Key}}">Manter como novas</button>
-      <button class="c-button c-button--primary" type="submit" name="acceptGroup" value="{{.Key}}">Restaurar estas</button>
+      <button class="c-button c-button--ghost" type="submit" name="rejectGroup" value="{{.Key}}">{{t "continuity.keep_group"}}</button>
+      <button class="c-button c-button--primary" type="submit" name="acceptGroup" value="{{.Key}}">{{t "continuity.restore_group"}}</button>
     </form>
   </header>
   {{range .Items}}
   <article class="c-match">
     <div class="c-match__sides">
       <div class="c-match__side">
-        <span class="c-match__label">Antiga{{if .OldRetired}} · aposentada{{end}}</span>
+        <span class="c-match__label">{{t "continuity.old"}}{{if .OldRetired}} · {{t "continuity.old_retired"}}{{end}}</span>
         <p class="c-match__text">{{.OldText}}</p>
       </div>
       <div class="c-match__side c-match__side--new">
-        <span class="c-match__label">Nova</span>
+        <span class="c-match__label">{{t "continuity.new"}}</span>
         <p class="c-match__text">{{.NewText}}</p>
       </div>
     </div>
     <footer class="c-match__footer">
-      <span class="c-count">{{.Percent}}% parecidas{{if .Downgraded}} · a revalidação disse que a nota não sustenta mais a antiga{{end}}</span>
+      <span class="c-count">{{t "continuity.similar" "percent" .Percent}}{{if .Downgraded}} · {{t "continuity.downgraded"}}{{end}}</span>
       <form class="o-cluster" hx-post="/continuity/resolve" hx-disabled-elt="find button">
-        <button class="c-button c-button--ghost" type="submit" name="reject" value="{{.NewID}}">São diferentes</button>
-        <button class="c-button c-button--primary" type="submit" name="accept" value="{{.NewID}}">É a mesma</button>
+        <button class="c-button c-button--ghost" type="submit" name="reject" value="{{.NewID}}">{{t "continuity.different"}}</button>
+        <button class="c-button c-button--primary" type="submit" name="accept" value="{{.NewID}}">{{t "continuity.same"}}</button>
       </form>
     </footer>
   </article>
@@ -65,26 +65,26 @@
 </section>
 {{end}}
 {{else}}
-<p class="c-review__empty">Nenhuma Claim esperando confirmação. Claims muito parecidas são reconhecidas sozinhas; as pouco parecidas viram Claims novas.</p>
+<p class="c-review__empty">{{t "continuity.no_matches"}}</p>
 {{end}}
 {{end}}
 
 {{define "retired"}}
 <header class="c-review__header">
   <div>
-    <h1 class="c-review__title">Claims aposentadas</h1>
-    <p class="c-review__lede">Claims que saíram das revisões porque a nota foi apagada ou deixou de sustentá-las, com as suas perguntas. Ficam aqui até você apagá-las de vez; se a nota voltar, elas voltam com o histórico.</p>
+    <h1 class="c-review__title">{{t "continuity.retired_title"}}</h1>
+    <p class="c-review__lede">{{t "continuity.retired_lede"}}</p>
   </div>
 </header>
 {{if .Topics}}
-<p class="c-review__summary">{{.Retired}} {{plural .Retired "Claim aposentada" "Claims aposentadas"}}</p>
+<p class="c-review__summary">{{t "continuity.retired_count" "count" .Retired}}</p>
 {{range .Topics}}
 <section class="c-review-file" aria-label="{{.Label}}">
   <header class="c-review-file__header">
     <span class="c-chip c-chip--topic">{{.Label}}</span>
-    <form hx-post="/retired/purge" hx-disabled-elt="find button" hx-confirm="Apagar de vez as {{len .Items}} Claims aposentadas de {{.Label}} e as suas perguntas?">
+    <form hx-post="/retired/purge" hx-disabled-elt="find button" hx-confirm="{{t "continuity.purge_confirm" "count" (len .Items) "topic" .Label}}">
       <input type="hidden" name="topic" value="{{.Topic}}">
-      <button class="c-button c-button--ghost" type="submit">Apagar todas de {{.Label}}</button>
+      <button class="c-button c-button--ghost" type="submit">{{t "continuity.purge_topic" "topic" .Label}}</button>
     </form>
   </header>
   {{range .Items}}
@@ -93,13 +93,13 @@
       <p class="c-retired__text">{{.Text}}</p>
       <form hx-post="/retired/purge" hx-disabled-elt="find button">
         <input type="hidden" name="claim" value="{{.ID}}">
-        <button class="c-button c-button--ghost" type="submit">Apagar de vez</button>
+        <button class="c-button c-button--ghost" type="submit">{{t "continuity.purge"}}</button>
       </form>
     </header>
-    <p class="c-review-edit__reason">{{.Reason}} · {{.When}} · <span class="c-review-file__path">{{.NotePath}}</span>{{if .NoteGone}} (apagada){{end}}</p>
+    <p class="c-review-edit__reason">{{.Reason}} · {{.When}} · <span class="c-review-file__path">{{.NotePath}}</span>{{if .NoteGone}} {{t "continuity.note_gone"}}{{end}}</p>
     {{if .Questions}}
     <details class="c-retired__questions">
-      <summary>{{len .Questions}} {{plural (len .Questions) "pergunta aposentada" "perguntas aposentadas"}}</summary>
+      <summary>{{t "continuity.retired_questions" "count" (len .Questions)}}</summary>
       <ul>{{range .Questions}}<li>{{.}}</li>{{end}}</ul>
     </details>
     {{end}}
@@ -108,28 +108,28 @@
 </section>
 {{end}}
 {{else}}
-<p class="c-review__empty">Nenhuma Claim aposentada.</p>
+<p class="c-review__empty">{{t "continuity.no_retired"}}</p>
 {{end}}
 {{end}}
 
 {{define "similarityModel"}}<section id="similarity-model" class="c-form__group o-stack" aria-labelledby="similarity-model-title"
   {{- if .Downloading}} hx-get="/settings/model" hx-trigger="every 1s" hx-target="this" hx-swap="outerHTML"{{end}}>
-  <h2 id="similarity-model-title" class="c-form__legend">Modelo de similaridade</h2>
+  <h2 id="similarity-model-title" class="c-form__legend">{{t "model.title"}}</h2>
   {{if not .Available}}
-  <p class="c-field__hint">O download do modelo não está disponível neste modo.</p>
+  <p class="c-field__hint">{{t "model.unavailable"}}</p>
   {{else if .Installed}}
-  <p><span class="c-chip c-chip--done c-chip--small">instalado</span> Claims de notas editadas, renomeadas, apagadas ou divididas são reconhecidas, e contradições entre notas são procuradas.</p>
-  <p class="c-field__hint">Fica só neste computador, em {{.Dir}}.</p>
+  <p><span class="c-chip c-chip--done c-chip--small">{{t "model.installed"}}</span> {{t "model.installed_text"}}</p>
+  <p class="c-field__hint">{{t "model.local" "dir" .Dir}}</p>
   {{else if .Downloading}}
-  <p class="c-progress__summary">Baixando {{.File}} ({{.Index}} de {{.Files}}): {{.DoneMB}}{{if .TotalMB}} de {{.TotalMB}}{{end}} MB</p>
-  <div class="c-progress__bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{.Percent}}" aria-label="Download do modelo">
+  <p class="c-progress__summary">{{t "model.downloading" "file" .File "index" .Index "files" .Files}}: {{.DoneMB}}{{if .TotalMB}} {{t "model.of"}} {{.TotalMB}}{{end}} MB</p>
+  <div class="c-progress__bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{.Percent}}" aria-label="{{t "model.download_bar"}}">
     <span class="c-progress__fill" style="width: {{.Percent}}%"></span>
   </div>
   {{else}}
-  <p class="c-field__hint">Sem ele, Claims de notas apagadas e recriadas começam do zero e contradições não são procuradas. São cerca de {{.SizeMB}} MB ({{if .BundledRuntime}}modelo e tokenizador; o ONNX Runtime já vem com o app{{else}}modelo, tokenizador e ONNX Runtime{{end}}), conferidos por soma de verificação e guardados só neste computador, fora da Library.</p>
-  {{if .Err}}<p class="c-notice c-notice--error" role="alert"><span class="c-notice__label">Erro</span> O download falhou: {{.Err}}</p>{{end}}
+  <p class="c-field__hint">{{t "model.without" "size" .SizeMB "contents" (t (or (and .BundledRuntime "model.contents_bundled") "model.contents_full"))}}</p>
+  {{if .Err}}<p class="c-notice c-notice--error" role="alert"><span class="c-notice__label">{{t "notice.error"}}</span> {{t "model.failed" "err" .Err}}</p>{{end}}
   <div class="o-cluster">
-    <button class="c-button c-button--primary" type="button" hx-post="/settings/model/download" hx-target="#similarity-model" hx-swap="outerHTML">Baixar modelo de similaridade</button>
+    <button class="c-button c-button--primary" type="button" hx-post="/settings/model/download" hx-target="#similarity-model" hx-swap="outerHTML">{{t "model.download"}}</button>
   </div>
   {{end}}
 </section>{{end}}

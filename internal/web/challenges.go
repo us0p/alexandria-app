@@ -81,7 +81,7 @@ func (s *Server) challenges(ctx context.Context, n *notice) appView {
 	if err != nil {
 		s.log.Error("read challenges", "err", err)
 		if v.Notice == nil {
-			v.Notice = errorNotice("Não foi possível ler os Desafios.")
+			v.Notice = s.fail("challenges.read_error")
 		}
 		return out
 	}
@@ -187,7 +187,7 @@ func (v *outcomeView) Blockers() []*levelAction {
 	return out
 }
 
-func actionFor(levels [3]workspace.ChallengeLevel, l challenge.Level) *levelAction {
+func (s *Server) actionFor(levels [3]workspace.ChallengeLevel, l challenge.Level) *levelAction {
 	if !l.Valid() {
 		return nil
 	}
@@ -196,11 +196,11 @@ func actionFor(levels [3]workspace.ChallengeLevel, l challenge.Level) *levelActi
 	switch {
 	case cl.Level != l:
 		// The Topic is gone from the Notes: nothing to play.
-		a.Playable, a.Blocked = false, "o Topic não tem mais Claims"
+		a.Playable, a.Blocked = false, s.t("challenges.topic_gone")
 	case !cl.Unlocked:
-		a.Blocked = fmt.Sprintf("conclua o nível %d", l-1)
+		a.Blocked = s.t("challenges.finish_level", "level", l-1)
 	case !a.Playable:
-		a.Blocked = cl.Blocked
+		a.Blocked = s.t("challenges.missing", "count", cl.Missing)
 	}
 	return a
 }
@@ -226,33 +226,30 @@ func multiplier(m float64) string {
 	return strings.Replace(strconv.FormatFloat(math.Round(m*100)/100, 'f', 2, 64), ".", ",", 1) + "×"
 }
 
-// purgedPrompt stands in for a Question purged with its Claim: a run keeps
-// its history after a Purge, but not the Question's text.
-const purgedPrompt = "Pergunta apagada junto com a Claim (Aposentadas)."
-
-// prompt is the Question's text, or purgedPrompt when it was purged.
-func prompt(q questions.Stored) string {
+// prompt is the Question's text, or a stand-in when it was purged with its
+// Claim: a run keeps its history after a Purge, but not the Question's text.
+func (s *Server) prompt(q questions.Stored) string {
 	if q.ID == "" {
-		return purgedPrompt
+		return s.t("challenges.purged")
 	}
 	return q.Prompt
 }
 
 // expected says the right answer to a Question in words.
-func expected(q questions.Stored) string {
+func (s *Server) expected(q questions.Stored) string {
 	if q.ID == "" {
 		return "—"
 	}
 	if q.Format == questions.FormatTrueFalse && q.Truth != nil {
 		if *q.Truth {
-			return "Verdadeiro"
+			return s.t("challenges.true")
 		}
-		return "Falso: " + q.Answer
+		return s.t("challenges.false_because", "answer", q.Answer)
 	}
 	return q.Answer
 }
 
-func challengeScreen(r workspace.ChallengeRun) *challengeView {
+func (s *Server) challengeScreen(r workspace.ChallengeRun) *challengeView {
 	v := &challengeView{
 		RunID: r.ID, Topic: r.Challenge.Topic, Level: r.Challenge.Level, Kind: r.Challenge.Kind, Total: len(r.Items), Combo: r.Combo,
 	}
@@ -260,26 +257,22 @@ func challengeScreen(r workspace.ChallengeRun) *challengeView {
 		a := r.Answers[n-1]
 		v.Last = &lastAnswer{Correct: a.Correct}
 		if !a.Correct {
-			v.Last.Expected = expected(r.Questions[a.Position])
+			v.Last.Expected = s.expected(r.Questions[a.Position])
 		}
 	}
 	pos := r.Next()
 	if pos < 0 {
-		v.Screen, v.Outcome = "outcome", outcomeOf(r)
+		v.Screen, v.Outcome = "outcome", s.outcomeOf(r)
 		return v
 	}
 	q := r.Questions[pos]
 	v.Screen, v.Position = "question", pos+1
 	v.Remaining, v.RemainingMS = countdown(r.Remaining), r.Remaining.Milliseconds()
-	v.Question = &challengeQuestion{Pos: pos, Prompt: prompt(q), Format: q.Format, Tier: q.Tier, Options: q.Options}
+	v.Question = &challengeQuestion{Pos: pos, Prompt: s.prompt(q), Format: q.Format, Tier: q.Tier, Options: q.Options}
 	return v
 }
 
-// xpReasonLevelCompleted explains a timeout that earned nothing under
-// challenge.PartialXPUntilCompleted.
-const xpReasonLevelCompleted = "sem XP: o nível já foi concluído, e só um novo recorde rende XP"
-
-func outcomeOf(r workspace.ChallengeRun) *outcomeView {
+func (s *Server) outcomeOf(r workspace.ChallengeRun) *outcomeView {
 	o, rw := r.Outcome, r.Reward
 	if o == nil || rw == nil {
 		return &outcomeView{}
@@ -289,28 +282,28 @@ func outcomeOf(r workspace.ChallengeRun) *outcomeView {
 		Questions: o.Questions, Answered: o.Answered, Correct: o.Correct, Combo: o.Combo,
 		Multiplier: multiplier(o.Multiplier), TimeLeft: countdown(o.TimeLeft),
 		XP: rw.XP, Coins: rw.Coins, NewRecord: rw.NewRecord, Unlocked: rw.Unlocked,
-		Next: actionFor(r.Levels, rw.Unlocked), Again: actionFor(r.Levels, r.Challenge.Level),
+		Next: s.actionFor(r.Levels, rw.Unlocked), Again: s.actionFor(r.Levels, r.Challenge.Level),
 	}
 	switch {
 	case o.Completed && rw.FirstCompletion:
-		v.XPReason = "primeira conclusão do nível"
+		v.XPReason = s.t("challenges.xp_first")
 	case o.Completed && rw.NewRecord:
-		v.XPReason = "novo recorde"
+		v.XPReason = s.t("challenges.xp_record")
 	case o.Completed:
-		v.XPReason = "sem XP: o recorde não foi superado"
+		v.XPReason = s.t("challenges.xp_no_record")
 	case rw.XP > 0:
-		v.XPReason = fmt.Sprintf("XP parcial: %d de %d respondidas", o.Answered, o.Questions)
+		v.XPReason = s.t("challenges.xp_partial", "answered", o.Answered, "total", o.Questions)
 	case rw.PartialXPWithheld:
-		v.XPReason = xpReasonLevelCompleted
+		v.XPReason = s.t("challenges.xp_withheld")
 	default:
-		v.XPReason = "sem XP"
+		v.XPReason = s.t("challenges.xp_none")
 	}
 	for _, a := range r.Answers {
 		if a.Correct || a.Position < 0 || a.Position >= len(r.Questions) {
 			continue
 		}
 		q := r.Questions[a.Position]
-		v.Wrong = append(v.Wrong, wrongAnswer{Prompt: prompt(q), Response: a.Response, Expected: expected(q)})
+		v.Wrong = append(v.Wrong, wrongAnswer{Prompt: s.prompt(q), Response: a.Response, Expected: s.expected(q)})
 	}
 	return v
 }
@@ -346,7 +339,7 @@ func (s *Server) handlePrepareChallenge(w http.ResponseWriter, r *http.Request) 
 	}
 	topic, level, ok := challengeOf(r.URL.Query())
 	if !ok {
-		s.show(w, r, s.challenges(r.Context(), errorNotice("Desafio inválido.")))
+		s.show(w, r, s.challenges(r.Context(), s.fail("challenges.invalid")))
 		return
 	}
 	s.showChallenge(w, r, &challengeView{Screen: "preparing", Topic: topic, Level: level, Kind: kindOf(r.URL.Query())})
@@ -359,12 +352,12 @@ func (s *Server) handleStartChallenge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		s.show(w, r, s.challenges(r.Context(), errorNotice("Formulário inválido.")))
+		s.show(w, r, s.challenges(r.Context(), s.fail("error.invalid_form")))
 		return
 	}
 	topic, level, ok := challengeOf(r.PostForm)
 	if !ok {
-		s.show(w, r, s.challenges(r.Context(), errorNotice("Desafio inválido.")))
+		s.show(w, r, s.challenges(r.Context(), s.fail("challenges.invalid")))
 		return
 	}
 	kind := kindOf(r.PostForm)
@@ -385,21 +378,21 @@ func (s *Server) handleStartChallenge(w http.ResponseWriter, r *http.Request) {
 	var blocked *workspace.BlockedError
 	switch {
 	case errors.As(err, &blocked):
-		s.show(w, r, s.challenges(r.Context(), infoNotice("O nível %d de %s está bloqueado: %s.", level, topic, blocked.Error())))
+		s.show(w, r, s.challenges(r.Context(), s.info("challenges.level_blocked_notice", "level", level, "topic", topic, "reason", s.t("challenges.missing", "count", blocked.Missing))))
 		return
 	case errors.Is(err, challenge.ErrLevelLocked):
-		s.show(w, r, s.challenges(r.Context(), infoNotice("Conclua o nível %d de %s para desbloquear o nível %d.", level-1, topic, level)))
+		s.show(w, r, s.challenges(r.Context(), s.info("challenges.finish_to_unlock", "previous", level-1, "topic", topic, "level", level)))
 		return
 	case err != nil:
 		s.log.Error("start challenge", "topic", topic, "level", level, "err", err)
 		s.showChallenge(w, r, &challengeView{
 			Screen: "preparing", Topic: topic, Level: level, Kind: kind, Retry: true,
-			Notice: errorNotice("Não foi possível preparar as perguntas. %s", describeLLMError(err)),
+			Notice: s.fail("review.prepare_error", "reason", s.describeLLMError(err)),
 		})
 		return
 	}
 	w.Header().Set("HX-Push-Url", "/challenges/runs/"+url.PathEscape(run.ID))
-	s.showChallenge(w, r, challengeScreen(run))
+	s.showChallenge(w, r, s.challengeScreen(run))
 }
 
 func (s *Server) runFor(w http.ResponseWriter, r *http.Request, get func(ChallengeWorkspace) (workspace.ChallengeRun, error)) (workspace.ChallengeRun, bool) {
@@ -413,7 +406,7 @@ func (s *Server) runFor(w http.ResponseWriter, r *http.Request, get func(Challen
 		if !errors.Is(err, workspace.ErrUnknownRun) {
 			s.log.Error("challenge run", "run", r.PathValue("id"), "err", err)
 		}
-		s.show(w, r, s.challenges(r.Context(), errorNotice("Desafio não encontrado.")))
+		s.show(w, r, s.challenges(r.Context(), s.fail("challenges.not_found")))
 		return run, false
 	}
 	return run, true
@@ -427,7 +420,7 @@ func (s *Server) handleChallengeRun(w http.ResponseWriter, r *http.Request) {
 		return cw.ChallengeRun(r.Context(), r.PathValue("id"))
 	})
 	if ok {
-		s.showChallenge(w, r, challengeScreen(run))
+		s.showChallenge(w, r, s.challengeScreen(run))
 	}
 }
 
@@ -444,7 +437,7 @@ func (s *Server) handleChallengeAnswer(w http.ResponseWriter, r *http.Request) {
 		return cw.AnswerChallenge(r.Context(), r.PathValue("id"), pos, resp)
 	})
 	if ok {
-		s.showChallenge(w, r, challengeScreen(run))
+		s.showChallenge(w, r, s.challengeScreen(run))
 	}
 }
 
@@ -457,12 +450,12 @@ func (s *Server) handleLeaveChallenge(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	n := infoNotice("Desafio encerrado.")
+	n := s.info("challenges.ended")
 	switch {
 	case run.Abandoned && run.Reward != nil && run.Reward.PartialXPWithheld:
-		n = infoNotice("Desafio abandonado: conta como tempo esgotado e não rendeu XP, porque o nível já foi concluído.")
+		n = s.info("challenges.left_no_xp")
 	case run.Abandoned && run.Reward != nil:
-		n = infoNotice("Desafio abandonado: conta como tempo esgotado e rendeu %d XP.", run.Reward.XP)
+		n = s.info("challenges.left_xp", "xp", run.Reward.XP)
 	}
 	w.Header().Set("HX-Push-Url", "/challenges")
 	s.show(w, r, s.challenges(r.Context(), n))

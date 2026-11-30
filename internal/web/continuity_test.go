@@ -112,8 +112,8 @@ func TestContinuityScreenGroupsProposalsAndResolves(t *testing.T) {
 	srv := continuityServer(t, ws, nil)
 
 	body := do(t, srv, http.MethodGet, "/continuity").Body.String()
-	mustContain(t, body, "Continuidade", "Claims reconhecidas", "3 Claims reconhecidas em 2 notas",
-		"2 Claims reconhecidas de <span class=\"c-review-file__path\">recursion.md</span> <span class=\"c-chip c-chip--removed c-chip--small\">apagada</span> em <span class=\"c-review-file__path\">recursion_v2.md</span>. Restaurar?",
+	mustContain(t, body, "Afirmações", "Afirmações para confirmar", "3 Afirmações reconhecidas em 2 notas",
+		"2 Afirmações reconhecidas de <span class=\"c-review-file__path\">recursion.md</span> <span class=\"c-chip c-chip--removed c-chip--small\">apagada</span> em <span class=\"c-review-file__path\">recursion_v2.md</span>. Restaurar?",
 		"Recursion needs a base case.", "A recursive function needs a base case.", "85% parecidas", "Restaurar todas", "É a mesma", "São diferentes")
 	if strings.Contains(body, "Sem o modelo de similaridade") {
 		t.Error("the model notice shows with the model ready")
@@ -122,13 +122,13 @@ func TestContinuityScreenGroupsProposalsAndResolves(t *testing.T) {
 	body = post(t, srv, "/continuity/resolve", url.Values{"accept": {"n3"}}).Body.String()
 	mustContain(t, body, "1 decisão registrada: 1 restaurada com o histórico, 0 mantidas como novas.")
 	body = post(t, srv, "/continuity/resolve", url.Values{"rejectGroup": {"recursion.md\nrecursion_v2.md"}}).Body.String()
-	mustContain(t, body, "2 decisões registradas: 0 restauradas com o histórico, 2 mantidas como novas.", "Nenhuma Claim esperando confirmação.")
+	mustContain(t, body, "2 decisões registradas: 0 restauradas com o histórico, 2 mantidas como novas.", "Nenhuma Afirmação esperando confirmação.")
 	want := []workspace.MatchDecision{{ClaimID: "n3", Accept: true}, {ClaimID: "n1"}, {ClaimID: "n2"}}
 	if !slices.Equal(ws.decisions, want) {
 		t.Errorf("decisions = %+v", ws.decisions)
 	}
 	body = post(t, srv, "/continuity/resolve", url.Values{"all": {"accept"}}).Body.String()
-	mustContain(t, body, "Nenhuma Claim selecionada.")
+	mustContain(t, body, "Nenhuma Afirmação selecionada.")
 }
 
 func TestContinuityGroupOfTheSameNoteReadsAsAReExtraction(t *testing.T) {
@@ -141,15 +141,15 @@ func TestContinuityGroupOfTheSameNoteReadsAsAReExtraction(t *testing.T) {
 	body := do(t, continuityServer(t, ws, nil), http.MethodGet, "/continuity").Body.String()
 	mustContain(t, body,
 		`aria-label="notes/binary.md, nova extração"`,
-		`2 Claims da nova extração reconhecidas na mesma nota (<span class="c-review-file__path">notes/binary.md</span>). Restaurar as antigas?`,
-		`1 Claim reconhecida de <span class="c-review-file__path">notes/bits.md</span> em <span class="c-review-file__path">notes/binary.md</span>. Restaurar?`)
+		`2 Afirmações da nova extração reconhecidas na mesma nota (<span class="c-review-file__path">notes/binary.md</span>). Restaurar as antigas?`,
+		`1 Afirmação reconhecida de <span class="c-review-file__path">notes/bits.md</span> em <span class="c-review-file__path">notes/binary.md</span>. Restaurar?`)
 	if strings.Contains(body, `de <span class="c-review-file__path">notes/binary.md</span>`) {
 		t.Error("a re-extraction of the same Note must not read as from one Note into itself")
 	}
 
 	ws.proposals = ws.proposals[:1]
 	body = do(t, continuityServer(t, ws, nil), http.MethodGet, "/continuity").Body.String()
-	mustContain(t, body, `1 Claim da nova extração reconhecida na mesma nota (<span class="c-review-file__path">notes/binary.md</span>).`)
+	mustContain(t, body, `1 Afirmação da nova extração reconhecida na mesma nota (<span class="c-review-file__path">notes/binary.md</span>).`)
 }
 
 func TestContinuityBadgeAndAcceptAll(t *testing.T) {
@@ -157,7 +157,7 @@ func TestContinuityBadgeAndAcceptAll(t *testing.T) {
 	ws.proposals = []projection.MatchProposal{proposal("n1", "a.md", "b.md", "x", "y", true), proposal("n2", "c.md", "b.md", "z", "w", false)}
 	srv := continuityServer(t, ws, nil)
 	body := do(t, srv, http.MethodGet, "/").Body.String()
-	mustContain(t, body, `href="/continuity">Continuidade <span class="c-chip c-chip--info c-chip--small" title="Claims reconhecidas esperando confirmação">2</span>`)
+	mustContain(t, body, `href="/continuity">Afirmações <span class="c-chip c-chip--info c-chip--small" title="Afirmações reconhecidas esperando confirmação">2</span>`)
 	body = do(t, srv, http.MethodGet, "/continuity").Body.String()
 	mustContain(t, body, "Sem o modelo de similaridade", "Ir para Configurações")
 	post(t, srv, "/continuity/resolve", url.Values{"all": {"accept"}})
@@ -178,17 +178,17 @@ func TestRetiredScreenGroupsByTopicAndPurges(t *testing.T) {
 	}
 	srv := continuityServer(t, ws, nil)
 	body := do(t, srv, http.MethodGet, "/retired").Body.String()
-	mustContain(t, body, "Claims aposentadas", "2 Claims aposentadas", "concurrency", "go", "Sem tópico",
+	mustContain(t, body, "Afirmações aposentadas", "2 Afirmações aposentadas", "concurrency", "go", "Sem Tópico",
 		"Maps are not safe for concurrent writes.", "a nota foi apagada", "a nota mudou e não sustenta mais", "1 pergunta aposentada", "Is a map safe?",
 		"Apagar todas de go", "Apagar de vez", "(apagada)")
-	if i, j, k := strings.Index(body, ">concurrency<"), strings.Index(body, ">go<"), strings.Index(body, ">Sem tópico<"); i < 0 || i > j || j > k {
+	if i, j, k := strings.Index(body, ">concurrency<"), strings.Index(body, ">go<"), strings.Index(body, ">Sem Tópico<"); i < 0 || i > j || j > k {
 		t.Errorf("topics out of order: %d %d %d", i, j, k)
 	}
 
 	body = post(t, srv, "/retired/purge", url.Values{"claim": {"r2"}}).Body.String()
-	mustContain(t, body, "1 Claim apagada de vez, com suas perguntas.")
+	mustContain(t, body, "1 Afirmação apagada de vez, com as suas perguntas.")
 	body = post(t, srv, "/retired/purge", url.Values{"topic": {noTopicValue, "go"}}).Body.String()
-	mustContain(t, body, "1 Claim apagada de vez", "Nenhuma Claim aposentada.")
+	mustContain(t, body, "1 Afirmação apagada de vez", "Nenhuma Afirmação aposentada.")
 	if !slices.Equal(ws.topics, []string{workspace.NoTopic, "go"}) || !slices.Equal(ws.purgedIDs, []string{"r2"}) {
 		t.Errorf("purged %v topics %q", ws.purgedIDs, ws.topics)
 	}
@@ -198,7 +198,7 @@ func TestRetiredScreenGroupsByTopicAndPurges(t *testing.T) {
 
 func TestContinuityScreensWithoutAWorkspaceThatSupportsThem(t *testing.T) {
 	srv := newServerWith(t, Options{Opener: fakeOpener{"/lib": fixtureLibrary()}.open})
-	mustContain(t, do(t, srv, http.MethodGet, "/continuity").Body.String(), "Escolha a pasta da Library")
+	mustContain(t, do(t, srv, http.MethodGet, "/continuity").Body.String(), "Escolha a pasta da Biblioteca")
 	if err := srv.OpenLibrary("/lib"); err != nil {
 		t.Fatal(err)
 	}

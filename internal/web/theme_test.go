@@ -1,6 +1,10 @@
 package web
 
-import "testing"
+import (
+	"net/http"
+	"strings"
+	"testing"
+)
 
 func TestThemeToggle(t *testing.T) {
 	tests := []struct {
@@ -22,17 +26,14 @@ func TestThemeToggle(t *testing.T) {
 	}
 }
 
-func TestThemeLabelNamesTheNextTheme(t *testing.T) {
-	tests := []struct {
-		in   Theme
-		want string
-	}{
-		{in: ThemeDark, want: "Tema claro"},
-		{in: ThemeLight, want: "Tema escuro"},
-	}
-	for _, tt := range tests {
-		if got := tt.in.Label(); got != tt.want {
-			t.Errorf("Label(%q) = %q, want %q", tt.in, got, tt.want)
+func TestThemeToggleLabelNamesTheNextTheme(t *testing.T) {
+	srv := newTestServer(t)
+	for in, want := range map[Theme]string{ThemeDark: "Tema claro", ThemeLight: "Tema escuro"} {
+		srv.mu.Lock()
+		srv.theme = in
+		srv.mu.Unlock()
+		if body := do(t, srv, http.MethodGet, "/").Body.String(); !strings.Contains(body, want) {
+			t.Errorf("theme %q: the toggle should read %q", in, want)
 		}
 	}
 }

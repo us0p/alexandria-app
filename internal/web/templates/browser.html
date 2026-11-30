@@ -1,22 +1,22 @@
 {{define "browser"}}<div class="o-panes">
-  <nav class="o-panes__nav c-sidenav" aria-label="Biblioteca">
+  <nav class="o-panes__nav c-sidenav" aria-label="{{t "term.library"}}">
     <ul class="c-sidenav__list">
-      <li><a class="c-sidenav__link{{if and (eq .Section "notes") (not .Topic)}} is-active{{end}}" href="/notes">Notas <span class="c-count">{{.Counts.Notes}}</span></a></li>
-      <li><a class="c-sidenav__link{{if eq .Section "gaps"}} is-active{{end}}" href="/gaps">Knowledge Gaps <span class="c-chip c-chip--gap c-chip--small">{{.Counts.Gaps}}</span></a></li>
-      <li><a class="c-sidenav__link{{if eq .Section "warnings"}} is-active{{end}}" href="/warnings">Avisos <span class="c-count">{{.Counts.Warnings}}</span></a></li>
+      <li><a class="c-sidenav__link{{if and (eq .Section "notes") (not .Topic)}} is-active{{end}}" href="/notes">{{t "term.notes"}} <span class="c-count">{{.Counts.Notes}}</span></a></li>
+      <li><a class="c-sidenav__link{{if eq .Section "gaps"}} is-active{{end}}" href="/gaps">{{t "term.gaps"}} <span class="c-chip c-chip--gap c-chip--small">{{.Counts.Gaps}}</span></a></li>
+      <li><a class="c-sidenav__link{{if eq .Section "warnings"}} is-active{{end}}" href="/warnings">{{t "term.warnings"}} <span class="c-count">{{.Counts.Warnings}}</span></a></li>
     </ul>
-    <h2 class="c-sidenav__heading">Topics</h2>
+    <h2 class="c-sidenav__heading">{{t "term.topics"}}</h2>
     <ul class="c-sidenav__list">
       {{$active := .Topic}}{{$section := .Section}}
       {{range .Topics}}
-      <li><a class="c-sidenav__link{{if and (eq $section "notes") (eq $active .Name)}} is-active{{end}}" href="{{topicHref .Name}}">{{.Name}} {{with index $.TopicLevels .Name}}<span class="c-chip c-chip--small c-chip--level c-sidenav__level" title="Topic Level {{.}} de 5">Nv {{.}}</span> {{end}}<span class="c-count">{{.Count}}</span></a></li>
+      <li><a class="c-sidenav__link{{if and (eq $section "notes") (eq $active .Name)}} is-active{{end}}" href="{{topicHref .Name}}">{{.Name}} {{with index $.TopicLevels .Name}}<span class="c-chip c-chip--small c-chip--level c-sidenav__level" title="{{t "browser.topic_level" "level" .}}">{{t "browser.level_short" "level" .}}</span> {{end}}<span class="c-count">{{.Count}}</span></a></li>
       {{else}}
-      <li class="c-sidenav__empty">Nenhum Topic.</li>
+      <li class="c-sidenav__empty">{{t "browser.no_topics"}}</li>
       {{end}}
     </ul>
   </nav>
 
-  <section class="o-panes__list c-list" aria-label="Lista">
+  <section class="o-panes__list c-list" aria-label="{{t "browser.list"}}">
     {{if eq .Section "notes"}}{{template "noteList" .}}{{end}}
     {{if eq .Section "gaps"}}{{template "gapList" .}}{{end}}
     {{if eq .Section "warnings"}}{{template "warningList" .}}{{end}}
@@ -26,12 +26,12 @@
     {{template "notice" .Notice}}
     {{if .Reader}}{{template "reader" .Reader}}
     {{else if .Gap}}{{template "gapDetail" .Gap}}
-    {{else if not .Notice}}<p class="c-reader__empty">{{if eq .Section "gaps"}}Escolha um Knowledge Gap para ver quem cita.{{else}}Escolha uma nota para ler.{{end}}</p>{{end}}
+    {{else if not .Notice}}<p class="c-reader__empty">{{if eq .Section "gaps"}}{{t "browser.pick_gap"}}{{else}}{{t "browser.pick_note"}}{{end}}</p>{{end}}
   </article>
 </div>{{end}}
 
 {{define "noteList"}}
-<h1 class="c-list__title">{{if .Topic}}{{.Topic}}{{else}}Notas{{end}} <span class="c-count">{{len .Notes}}</span></h1>
+<h1 class="c-list__title">{{if .Topic}}{{.Topic}}{{else}}{{t "term.notes"}}{{end}} <span class="c-count">{{len .Notes}}</span></h1>
 <ul class="c-list__items">
   {{$sel := .Selected}}{{$topic := .Topic}}
   {{range .Notes}}
@@ -40,32 +40,32 @@
     {{if .Topics}}<span class="o-cluster c-list__chips">{{range .Topics}}<span class="c-chip c-chip--topic c-chip--small">{{.}}</span>{{end}}</span>{{end}}
   </a></li>
   {{else}}
-  <li class="c-list__empty">Nenhuma nota.</li>
+  <li class="c-list__empty">{{t "browser.no_notes"}}</li>
   {{end}}
 </ul>
 {{end}}
 
 {{define "gapList"}}
-<h1 class="c-list__title">Knowledge Gaps <span class="c-count">{{len .Gaps}}</span></h1>
-<p class="c-list__lede">Notas citadas que ainda não existem.</p>
+<h1 class="c-list__title">{{t "term.gaps"}} <span class="c-count">{{len .Gaps}}</span></h1>
+<p class="c-list__lede">{{t "browser.gaps_lede"}}</p>
 <ul class="c-list__items">
   {{$sel := .Selected}}
   {{range .Gaps}}
   <li><a class="c-list__item{{if eq $sel .Target}} is-active{{end}}" href="{{gapHref .Target}}">
     <span class="c-list__item-title c-gap">{{.Target}}</span>
-    <span class="c-list__meta">citada por {{len .Sources}} {{plural (len .Sources) "nota" "notas"}}</span>
+    <span class="c-list__meta">{{t "browser.cited_by" "count" (len .Sources)}}</span>
   </a></li>
   {{else}}
-  <li class="c-list__empty">Nenhum Knowledge Gap: todo Link aponta para uma nota que existe.</li>
+  <li class="c-list__empty">{{t "browser.no_gaps"}}</li>
   {{end}}
 </ul>
 {{end}}
 
 {{define "gapDetail"}}
 <header class="c-reader__header">
-  <span class="c-chip c-chip--gap">Knowledge Gap</span>
+  <span class="c-chip c-chip--gap">{{t "term.gap"}}</span>
   <h1 class="c-reader__title c-gap">{{.Target}}</h1>
-  <p class="c-reader__meta">Citada por {{len .Sources}} {{plural (len .Sources) "nota" "notas"}}:</p>
+  <p class="c-reader__meta">{{t "browser.cited_by_cap" "count" (len .Sources)}}</p>
 </header>
 <ul class="c-reader__sources">
   {{range .Sources}}<li><a class="c-reader__link" href="{{noteHref .Path}}">{{.DisplayTitle}}</a> <span class="c-reader__path">{{.Path}}</span></li>{{end}}
@@ -73,24 +73,24 @@
 {{end}}
 
 {{define "warningList"}}
-<h1 class="c-list__title">Avisos <span class="c-count">{{.Counts.Warnings}}</span></h1>
+<h1 class="c-list__title">{{t "term.warnings"}} <span class="c-count">{{.Counts.Warnings}}</span></h1>
 {{$sel := .Selected}}
 {{range .Groups}}
 <h2 class="c-list__group">{{.Title}} <span class="c-count">{{len .Items}}</span></h2>
 <ul class="c-list__items">
   {{range .Items}}
   {{if .Href}}<li><a class="c-list__item{{if eq $sel .Path}} is-active{{end}}" href="{{.Href}}">
-    <span class="c-list__item-title"><span class="c-chip c-chip--small c-chip--{{.Level}}">{{if eq .Level "warning"}}Aviso{{else}}Info{{end}}</span> {{.Title}}</span>
+    <span class="c-list__item-title"><span class="c-chip c-chip--small c-chip--{{.Level}}">{{if eq .Level "warning"}}{{t "level.warning"}}{{else}}{{t "level.info"}}{{end}}</span> {{.Title}}</span>
     <span class="c-list__meta">{{.Message}}</span>
   </a></li>
   {{else}}<li><div class="c-list__item">
-    <span class="c-list__item-title"><span class="c-chip c-chip--small c-chip--{{.Level}}">{{if eq .Level "warning"}}Aviso{{else}}Info{{end}}</span> {{.Title}}</span>
+    <span class="c-list__item-title"><span class="c-chip c-chip--small c-chip--{{.Level}}">{{if eq .Level "warning"}}{{t "level.warning"}}{{else}}{{t "level.info"}}{{end}}</span> {{.Title}}</span>
     <span class="c-list__meta">{{.Message}}</span>
   </div></li>{{end}}
   {{end}}
 </ul>
 {{else}}
-<p class="c-list__empty">Nenhum aviso: todas as notas seguem o contrato.</p>
+<p class="c-list__empty">{{t "browser.no_warnings"}}</p>
 {{end}}
 {{end}}
 
@@ -101,24 +101,24 @@
     {{with .Note.Type}}<span class="c-chip c-chip--type c-chip--small">{{.}}</span>{{end}}
     {{range .Note.Topics}}<a class="c-chip c-chip--topic c-chip--small" href="{{topicHref .}}">{{.}}</a>{{end}}
   </div>
-  {{range .Warnings}}<p class="c-reader__warning"><span class="c-chip c-chip--small c-chip--{{.Level}}">{{if eq .Level "warning"}}Aviso{{else}}Info{{end}}</span> {{.Message}}</p>{{end}}
+  {{range .Warnings}}<p class="c-reader__warning"><span class="c-chip c-chip--small c-chip--{{.Level}}">{{if eq .Level "warning"}}{{t "level.warning"}}{{else}}{{t "level.info"}}{{end}}</span> {{.Message}}</p>{{end}}
 </header>
-<nav class="c-tabs" aria-label="Visão da nota">
-  <a class="c-tabs__tab{{if ne .View "claims"}} is-active{{end}}" href="{{.NoteHref}}"{{if ne .View "claims"}} aria-current="page"{{end}}>Nota</a>
-  <a class="c-tabs__tab{{if eq .View "claims"}} is-active{{end}}" href="{{.ClaimsHref}}"{{if eq .View "claims"}} aria-current="page"{{end}}>Claims</a>
+<nav class="c-tabs" aria-label="{{t "browser.view"}}">
+  <a class="c-tabs__tab{{if ne .View "claims"}} is-active{{end}}" href="{{.NoteHref}}"{{if ne .View "claims"}} aria-current="page"{{end}}>{{t "term.note"}}</a>
+  <a class="c-tabs__tab{{if eq .View "claims"}} is-active{{end}}" href="{{.ClaimsHref}}"{{if eq .View "claims"}} aria-current="page"{{end}}>{{t "term.claims"}}</a>
 </nav>
 {{if eq .View "claims"}}{{template "claims" .Claims}}{{else}}
-{{with .Excerpt}}<aside class="c-excerpt" aria-label="Trecho da Claim"><p class="c-excerpt__label">Linhas {{.Lines}} da nota</p><p class="c-excerpt__text">{{.Text}}</p></aside>{{end}}
+{{with .Excerpt}}<aside class="c-excerpt" aria-label="{{t "browser.excerpt"}}"><p class="c-excerpt__label">{{t "browser.excerpt_lines" "lines" .Lines}}</p><p class="c-excerpt__text">{{.Text}}</p></aside>{{end}}
 <div class="c-prose">{{.HTML}}</div>
 {{if or .Relations .Typed}}
 <footer class="c-reader__relations">
-  <h2 class="c-reader__subtitle">Relações</h2>
+  <h2 class="c-reader__subtitle">{{t "browser.relations"}}</h2>
   <ul class="o-stack c-relations">
     {{range .Relations}}<li class="c-relation">
-      <p class="c-relation__line">{{if .Outgoing}}Esta nota {{if .Verb}}<strong>{{.Verb}}</strong>{{else}}liga para{{end}} <a class="c-reader__link" href="{{.Href}}">{{.Other}}</a>{{else}}<a class="c-reader__link" href="{{.Href}}">{{.Other}}</a> <strong>{{.Object}}</strong>{{end}}
-        {{if .Inferred}}<span class="c-chip c-chip--small c-chip--info">inferida</span>{{else if .Verb}}<span class="c-chip c-chip--small c-chip--type">tipada</span>{{end}}
-        {{if .Pending}}<span class="c-chip c-chip--small c-chip--pending">{{if .Verb}}reavaliando{{else}}aguardando inferência{{end}}</span>{{end}}
-        {{if not .Asked}}<span class="c-chip c-chip--small c-chip--locked">fora da revisão</span>{{end}}</p>
+      <p class="c-relation__line">{{if .Outgoing}}{{t "browser.this_note"}} {{if .Verb}}<strong>{{.Verb}}</strong>{{else}}{{t "browser.links_to"}}{{end}} <a class="c-reader__link" href="{{.Href}}">{{.Other}}</a>{{else}}<a class="c-reader__link" href="{{.Href}}">{{.Other}}</a> <strong>{{.Object}}</strong>{{end}}
+        {{if .Inferred}}<span class="c-chip c-chip--small c-chip--info">{{t "browser.inferred"}}</span>{{else if .Verb}}<span class="c-chip c-chip--small c-chip--type">{{t "browser.typed"}}</span>{{end}}
+        {{if .Pending}}<span class="c-chip c-chip--small c-chip--pending">{{if .Verb}}{{t "browser.reassessing"}}{{else}}{{t "browser.awaiting"}}{{end}}</span>{{end}}
+        {{if not .Asked}}<span class="c-chip c-chip--small c-chip--locked">{{t "browser.not_asked"}}</span>{{end}}</p>
       {{with .Rationale}}<p class="c-relation__why">{{.}}</p>{{end}}
     </li>{{end}}
     {{range .Typed}}<li>{{.Label}} <a class="c-reader__link{{if not .Exists}} c-reader__link--gap{{end}}" href="{{.Href}}">{{.Text}}</a></li>{{end}}

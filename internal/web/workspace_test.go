@@ -127,12 +127,12 @@ func TestLibraryInUseIsExplained(t *testing.T) {
 	srv := newServerWith(t, Options{Picker: picker("/lib", nil), Opener: fakeOpener{"/lib": fixtureLibrary()}.open, Workspaces: inUse.open})
 
 	rec := htmx(t, srv, http.MethodPost, "/library/pick")
-	mustContain(t, rec.Body.String(), "Esta Library já está aberta em outra janela do Alexandria")
+	mustContain(t, rec.Body.String(), "Esta Biblioteca já está aberta em outra janela do Alexandria")
 
 	if err := srv.OpenLibrary("/lib"); !errors.Is(err, eventlog.ErrLibraryInUse) {
 		t.Fatalf("OpenLibrary: %v, want ErrLibraryInUse", err)
 	}
-	mustContain(t, do(t, srv, http.MethodGet, "/").Body.String(), "Esta Library já está aberta em outra janela do Alexandria")
+	mustContain(t, do(t, srv, http.MethodGet, "/").Body.String(), "Esta Biblioteca já está aberta em outra janela do Alexandria")
 }
 
 func TestReopenedLibraryShowsItsStateAndWaitsOnTheDiff(t *testing.T) {
@@ -144,7 +144,7 @@ func TestReopenedLibraryShowsItsStateAndWaitsOnTheDiff(t *testing.T) {
 		t.Fatalf("OpenLibrary: %v", err)
 	}
 	body := do(t, srv, http.MethodGet, "/").Body.String()
-	mustContain(t, body, "Mudanças desde o último Scan", "1 alterada", "Aplicar")
+	mustContain(t, body, "Mudanças desde a última Verificação", "1 alterada", "Aplicar")
 	if w := ws.byID["/lib"]; w.applied != 0 {
 		t.Errorf("a reopened Library's diff was applied without review (%d)", w.applied)
 	}
@@ -171,7 +171,7 @@ func TestFirstOpenAppliesAtOnceAndRecordsIt(t *testing.T) {
 		t.Fatalf("first Scan not recorded: %+v", w)
 	}
 	// Nothing changed since: a rescan reports so.
-	mustContain(t, htmx(t, srv, http.MethodPost, "/library/scan").Body.String(), "Nenhuma mudança desde o último Scan")
+	mustContain(t, htmx(t, srv, http.MethodPost, "/library/scan").Body.String(), "Nenhuma mudança desde a última Verificação")
 }
 
 func TestApplyFailureIsShown(t *testing.T) {
@@ -180,7 +180,7 @@ func TestApplyFailureIsShown(t *testing.T) {
 	htmx(t, srv, http.MethodPost, "/library/pick")
 	ws.byID["/lib"].applyErr = errors.New("disk full")
 
-	mustContain(t, htmx(t, srv, http.MethodPost, "/library/apply").Body.String(), "Não foi possível salvar o Scan", "disk full")
+	mustContain(t, htmx(t, srv, http.MethodPost, "/library/apply").Body.String(), "Não foi possível salvar a Verificação", "disk full")
 }
 
 func TestSwitchingLibrariesClosesTheOldOne(t *testing.T) {

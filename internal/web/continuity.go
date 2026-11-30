@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -134,15 +133,15 @@ type retiredItem struct {
 // noTopicValue stands for Notes without Topics in the purge form.
 const noTopicValue = "-"
 
-var retireReasons = map[string]string{
-	claims.ReasonNoteRemoved:        "a nota foi apagada",
-	claims.ReasonFailedRevalidation: "a nota mudou e não sustenta mais",
-	claims.ReasonNoteChanged:        "a nota mudou (regra antiga)",
+var retireReasonKeys = map[string]string{
+	claims.ReasonNoteRemoved:        "continuity.reason_removed",
+	claims.ReasonFailedRevalidation: "continuity.reason_revalidation",
+	claims.ReasonNoteChanged:        "continuity.reason_changed",
 }
 
-func retireReason(r string) string {
-	if l, ok := retireReasons[r]; ok {
-		return l
+func (s *Server) retireReason(r string) string {
+	if key, ok := retireReasonKeys[r]; ok {
+		return s.t(key)
 	}
 	return r
 }
@@ -152,13 +151,13 @@ func (s *Server) continuityBase(ctx context.Context, section string, n *notice) 
 	open := s.current != nil
 	s.mu.Unlock()
 	if !open {
-		return nil, s.today(infoNotice("Escolha a pasta da Library para ver a continuidade das Claims.")), false
+		return nil, s.today(s.info("continuity.pick_library")), false
 	}
 	cv := &continuityView{Section: section, Notice: n}
 	v := appView{Open: true, Screen: "continuity", Continuity: cv}
 	c := s.continuityOf()
 	if c == nil {
-		cv.Notice = infoNotice("A continuidade das Claims não está disponível neste modo.")
+		cv.Notice = s.info("continuity.unavailable")
 		return nil, v, false
 	}
 	cv.Available = true
@@ -168,7 +167,7 @@ func (s *Server) continuityBase(ctx context.Context, section string, n *notice) 
 	}
 	cv.Pending, cv.Working = st.Pending, st.Working
 	if !st.ModelReady {
-		cv.ModelNotice = infoNotice("Sem o modelo de similaridade, Claims de notas apagadas, renomeadas ou divididas não são reconhecidas e contradições não são procuradas. Baixe o modelo em Configurações.")
+		cv.ModelNotice = s.info("continuity.no_model")
 	}
 	return c, v, true
 }
@@ -185,7 +184,7 @@ func (s *Server) continuityScreen(ctx context.Context, n *notice) appView {
 	ps, err := c.MatchProposals(ctx)
 	if err != nil {
 		s.log.Error("read match proposals", "err", err)
-		v.Continuity.Notice = errorNotice("Não foi possível ler as Claims reconhecidas.")
+		v.Continuity.Notice = s.fail("continuity.read_error")
 		return v
 	}
 	v.Continuity.Groups = groupProposals(ps)
@@ -226,13 +225,13 @@ func (s *Server) handleResolveMatches(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	c := s.continuityOf()
 	if c == nil || r.ParseForm() != nil {
-		s.show(w, r, s.continuityScreen(ctx, errorNotice("Não foi possível registrar a decisão.")))
+		s.show(w, r, s.continuityScreen(ctx, s.fail("continuity.decision_error")))
 		return
 	}
 	ps, err := c.MatchProposals(ctx)
 	if err != nil {
 		s.log.Error("read match proposals", "err", err)
-		s.show(w, r, s.continuityScreen(ctx, errorNotice("Não foi possível ler as Claims reconhecidas.")))
+		s.show(w, r, s.continuityScreen(ctx, s.fail("continuity.read_error")))
 		return
 	}
 	accept, reject := r.PostForm["accept"], r.PostForm["reject"]
@@ -251,7 +250,7 @@ func (s *Server) handleResolveMatches(w http.ResponseWriter, r *http.Request) {
 	n, err := c.ResolveMatches(ctx, ds)
 	if err != nil {
 		s.log.Error("resolve matches", "err", err)
-		s.show(w, r, s.continuityScreen(ctx, errorNotice("Não foi possível registrar a decisão.")))
+		s.show(w, r, s.continuityScreen(ctx, s.fail("continuity.decision_error")))
 		return
 	}
 	accepted := 0
@@ -260,12 +259,11 @@ func (s *Server) handleResolveMatches(w http.ResponseWriter, r *http.Request) {
 			accepted++
 		}
 	}
-	msg := fmt.Sprintf("%d %s: %d %s, %d %s.", n, plural(n, "decisão registrada", "decisões registradas"),
-		accepted, plural(accepted, "restaurada com o histórico", "restauradas com o histórico"), n-accepted, plural(n-accepted, "mantida como nova", "mantidas como novas"))
+	msg := s.t("continuity.decided", "count", n, "restored", s.t("continuity.restored", "count", accepted), "kept", s.t("continuity.kept", "count", n-accepted))
 	if n == 0 {
-		msg = "Nenhuma Claim selecionada."
+		msg = s.t("continuity.none_selected")
 	}
-	s.show(w, r, s.continuityScreen(ctx, infoNotice("%s", msg)))
+	s.show(w, r, s.continuityScreen(ctx, &notice{Level: "info", Text: msg}))
 }
 
 func (s *Server) retiredPage(url.Values) appView {
@@ -280,23 +278,23 @@ func (s *Server) retiredScreen(ctx context.Context, n *notice) appView {
 	rs, err := c.RetiredClaims(ctx)
 	if err != nil {
 		s.log.Error("read retired claims", "err", err)
-		v.Continuity.Notice = errorNotice("Não foi possível ler as Claims aposentadas.")
+		v.Continuity.Notice = s.fail("continuity.read_retired_error")
 		return v
 	}
 	v.Continuity.Retired = len(rs)
-	v.Continuity.Topics = groupRetired(rs)
+	v.Continuity.Topics = s.groupRetired(rs)
 	return v
 }
 
 // groupRetired groups Retired Claims by Topic, alphabetically, with Notes
 // without Topics last. A Claim of a Note with several Topics shows under
 // each.
-func groupRetired(rs []projection.RetiredClaim) []retiredTopic {
+func (s *Server) groupRetired(rs []projection.RetiredClaim) []retiredTopic {
 	byTopic := map[string][]retiredItem{}
 	for _, r := range rs {
 		it := retiredItem{
 			ID: r.ID, Text: r.Text, NotePath: r.NotePath, NoteTitle: r.Note.Title, NoteGone: r.Note.Gone,
-			Reason: retireReason(r.Reason), When: r.At.Local().Format("02/01/2006 15:04"), Questions: r.Questions,
+			Reason: s.retireReason(r.Reason), When: r.At.Local().Format("02/01/2006 15:04"), Questions: r.Questions,
 		}
 		topics := r.Note.Topics
 		if len(topics) == 0 {
@@ -310,7 +308,7 @@ func groupRetired(rs []projection.RetiredClaim) []retiredTopic {
 	for t, items := range byTopic {
 		label := t
 		if t == noTopicValue {
-			label = "Sem tópico"
+			label = s.t("continuity.no_topic")
 		}
 		out = append(out, retiredTopic{Topic: t, Label: label, Items: items})
 	}
@@ -329,7 +327,7 @@ func (s *Server) handlePurge(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	c := s.continuityOf()
 	if c == nil || r.ParseForm() != nil {
-		s.show(w, r, s.retiredScreen(ctx, errorNotice("Não foi possível apagar.")))
+		s.show(w, r, s.retiredScreen(ctx, s.fail("continuity.purge_error")))
 		return
 	}
 	var topics []string
@@ -342,14 +340,14 @@ func (s *Server) handlePurge(w http.ResponseWriter, r *http.Request) {
 	n, err := c.Purge(ctx, r.PostForm["claim"], topics)
 	if err != nil {
 		s.log.Error("purge", "err", err)
-		s.show(w, r, s.retiredScreen(ctx, errorNotice("Não foi possível apagar.")))
+		s.show(w, r, s.retiredScreen(ctx, s.fail("continuity.purge_error")))
 		return
 	}
-	msg := fmt.Sprintf("%d %s de vez, com %s.", n, plural(n, "Claim apagada", "Claims apagadas"), plural(n, "suas perguntas", "as suas perguntas"))
+	msg := s.t("continuity.purged", "count", n)
 	if n == 0 {
-		msg = "Nada para apagar."
+		msg = s.t("continuity.nothing_to_purge")
 	}
-	s.show(w, r, s.retiredScreen(ctx, infoNotice("%s", msg)))
+	s.show(w, r, s.retiredScreen(ctx, &notice{Level: "info", Text: msg}))
 }
 
 // modelView is the similarity model section of "Configurações".
@@ -388,7 +386,7 @@ func (s *Server) modelView() *modelView {
 	if st.Err != nil {
 		v.Err = st.Err.Error()
 		if errors.Is(st.Err, embed.ErrChecksum) {
-			v.Err = "o arquivo baixado não confere com a soma de verificação esperada; nada foi instalado"
+			v.Err = s.t("model.checksum")
 		}
 	}
 	return v

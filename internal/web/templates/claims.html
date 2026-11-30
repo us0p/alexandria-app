@@ -1,18 +1,18 @@
-{{define "claims"}}<section id="claims-panel" class="c-claims o-stack" aria-label="Claims da nota"
+{{define "claims"}}<section id="claims-panel" class="c-claims o-stack" aria-label="{{t "claims.panel"}}"
   {{- if .Poll}} hx-get="{{claimsPanelHref .Path}}" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML"{{end}}>
   <header class="o-cluster c-claims__header">
-    {{if .StatusLabel}}<span class="c-chip c-chip--small c-chip--{{.Status}}">Extração {{.StatusLabel}}</span>{{end}}
-    {{if eq .Status "done"}}<span class="c-claims__meta">{{len .Claims}} {{plural (len .Claims) "Claim" "Claims"}} · {{.Dropped}} {{plural .Dropped "descartada" "descartadas"}} na checagem da fonte · {{.Tokens}} tokens</span>{{end}}
-    {{if eq .Status "running"}}<span class="c-claims__meta">Lendo a nota e extraindo as Claims…</span>{{end}}
+    {{if .StatusLabel}}<span class="c-chip c-chip--small c-chip--{{.Status}}">{{t "claims.extraction" "status" .StatusLabel}}</span>{{end}}
+    {{if eq .Status "done"}}<span class="c-claims__meta">{{t "claims.summary" "claims" (t "count.claims" "count" (len .Claims)) "dropped" (t "claims.dropped" "count" .Dropped) "tokens" .Tokens}}</span>{{end}}
+    {{if eq .Status "running"}}<span class="c-claims__meta">{{t "claims.reading"}}</span>{{end}}
   </header>
   {{with .Problem}}<p class="c-notice c-notice--{{$.ProblemLevel}}" role="{{if eq $.ProblemLevel "error"}}alert{{else}}status{{end}}">
-    <span class="c-notice__label">{{if eq $.ProblemLevel "error"}}Erro{{else}}Info{{end}}</span> {{.}}{{if $.Settings}} <a class="c-notice__link" href="/settings" hx-target="#app" hx-swap="outerHTML">Abrir Configurações</a>{{end}}
+    <span class="c-notice__label">{{if eq $.ProblemLevel "error"}}{{t "notice.error"}}{{else}}{{t "notice.info"}}{{end}}</span> {{.}}{{if $.Settings}} <a class="c-notice__link" href="/settings" hx-target="#app" hx-swap="outerHTML">{{t "claims.open_settings"}}</a>{{end}}
   </p>{{end}}
   {{template "notice" .Flag}}
   {{if .Retry}}
   <form hx-post="/claims/retry" hx-target="#claims-panel" hx-swap="outerHTML">
     <input type="hidden" name="path" value="{{.Path}}">
-    <button class="c-button c-button--ghost" type="submit">Tentar de novo</button>
+    <button class="c-button c-button--ghost" type="submit">{{t "claims.retry"}}</button>
   </form>
   {{end}}
   {{if eq .Status "done"}}
@@ -22,36 +22,36 @@
     <li class="c-claim">
       <p class="c-claim__text">{{.Text}}</p>
       <blockquote class="c-claim__quote">{{.Quote}}</blockquote>
-      {{with .Section}}<p class="c-claim__section">Seção: {{.}}</p>{{end}}
+      {{with .Section}}<p class="c-claim__section">{{t "claims.section" "section" .}}</p>{{end}}
       {{if $.CanFlag}}<details class="c-claim__flag">
-        <summary>A nota está errada aqui</summary>
+        <summary>{{t "claims.flag"}}</summary>
         <form class="o-stack c-claim__flag-form" hx-post="/claims/flag" hx-target="#claims-panel" hx-swap="outerHTML" hx-disabled-elt="find button">
           <input type="hidden" name="path" value="{{$.Path}}">
           <input type="hidden" name="claim" value="{{.ID}}">
           <label class="c-field">
-            <span class="c-field__label">O que está errado? (opcional)</span>
+            <span class="c-field__label">{{t "claims.flag_label"}}</span>
             <textarea class="c-field__input" name="comment" rows="2"></textarea>
           </label>
-          <button class="c-button c-button--ghost" type="submit">Propor correção</button>
-          <p class="c-field__hint">O app propõe a menor mudança nestas linhas. Nada é escrito antes de você aprovar na Revisão de mudanças.</p>
+          <button class="c-button c-button--ghost" type="submit">{{t "claims.flag_submit"}}</button>
+          <p class="c-field__hint">{{t "claims.flag_hint"}}</p>
         </form>
       </details>{{end}}
     </li>
     {{end}}
   </ol>
   {{else}}
-  <p class="c-claims__empty">Nenhuma Claim: a nota não tem fatos para lembrar fora das seções de apoio.</p>
+  <p class="c-claims__empty">{{t "claims.empty"}}</p>
   {{end}}
   {{end}}
 </section>{{end}}
 
 {{define "claimsProgress"}}{{if .}}<section id="claims-progress" class="c-progress o-stack" aria-labelledby="claims-progress-title"
   {{- if .Poll}} hx-get="/claims/progress" hx-trigger="every 3s" hx-target="this" hx-swap="outerHTML"{{end}}>
-  <h2 id="claims-progress-title" class="c-progress__title">Claims</h2>
-  <p class="c-progress__summary">{{.Done}} de {{.Total}} {{plural .Total "nota extraída" "notas extraídas"}}{{if .Filtered}} (filtro de desenvolvimento){{end}}{{if .Failed}} · <span class="c-chip c-chip--small c-chip--failed">{{.Failed}} {{plural .Failed "falhou" "falharam"}}</span>{{end}}</p>
-  <div class="c-progress__bar" role="progressbar" aria-valuemin="0" aria-valuemax="{{.Total}}" aria-valuenow="{{.Done}}" aria-label="Notas extraídas">
+  <h2 id="claims-progress-title" class="c-progress__title">{{t "claims.progress_title"}}</h2>
+  <p class="c-progress__summary">{{t "claims.progress" "done" .Done "count" .Total}}{{if .Filtered}} {{t "claims.dev_filter"}}{{end}}{{if .Failed}} · <span class="c-chip c-chip--small c-chip--failed">{{t "claims.failed" "count" .Failed}}</span>{{end}}</p>
+  <div class="c-progress__bar" role="progressbar" aria-valuemin="0" aria-valuemax="{{.Total}}" aria-valuenow="{{.Done}}" aria-label="{{t "claims.progress_bar"}}">
     <span class="c-progress__fill" style="width: {{percent .Done .Total}}%"></span>
   </div>
-  {{if .Running}}<p class="c-progress__running"><span class="c-chip c-chip--small c-chip--running">extraindo</span> {{.Running}}</p>{{end}}
-  {{with .Problem}}<p class="c-notice c-notice--info" role="status"><span class="c-notice__label">Pausada</span> {{.}}{{if $.Settings}} <a class="c-notice__link" href="/settings">Abrir Configurações</a>{{end}}</p>{{end}}
+  {{if .Running}}<p class="c-progress__running"><span class="c-chip c-chip--small c-chip--running">{{t "claims.extracting"}}</span> {{.Running}}</p>{{end}}
+  {{with .Problem}}<p class="c-notice c-notice--info" role="status"><span class="c-notice__label">{{t "claims.paused"}}</span> {{.}}{{if $.Settings}} <a class="c-notice__link" href="/settings">{{t "claims.open_settings"}}</a>{{end}}</p>{{end}}
 </section>{{end}}{{end}}

@@ -18,14 +18,6 @@ type notice struct {
 	Text  string
 }
 
-func infoNotice(format string, args ...any) *notice {
-	return &notice{Level: "info", Text: fmt.Sprintf(format, args...)}
-}
-
-func errorNotice(format string, args ...any) *notice {
-	return &notice{Level: "error", Text: fmt.Sprintf(format, args...)}
-}
-
 // todayView is the opening screen.
 type todayView struct {
 	Notice   *notice
@@ -91,17 +83,17 @@ func (s *Server) today(n *notice) appView {
 
 func (s *Server) handlePick(w http.ResponseWriter, r *http.Request) {
 	if s.picker == nil {
-		s.show(w, r, s.today(errorNotice("O seletor de pastas não está disponível neste modo. Abra a Library com --library <pasta>.")))
+		s.show(w, r, s.today(s.fail("today.no_picker")))
 		return
 	}
 	root, err := s.picker.PickFolder(r.Context())
 	switch {
 	case err != nil:
 		s.log.Error("pick folder", "err", err)
-		s.show(w, r, s.today(errorNotice("Não foi possível abrir o seletor de pastas: %v", err)))
+		s.show(w, r, s.today(s.fail("today.picker_error", "err", err)))
 		return
 	case root == "":
-		s.show(w, r, s.today(infoNotice("Nenhuma pasta escolhida.")))
+		s.show(w, r, s.today(s.info("today.no_folder")))
 		return
 	}
 	s.show(w, r, s.today(s.scan(r.Context(), root)))
@@ -112,7 +104,7 @@ func (s *Server) handleRescan(w http.ResponseWriter, r *http.Request) {
 	cur := s.current
 	s.mu.Unlock()
 	if cur == nil {
-		s.show(w, r, s.today(infoNotice("Escolha a pasta da Library antes de verificar mudanças.")))
+		s.show(w, r, s.today(s.info("today.pick_before_scan")))
 		return
 	}
 	s.show(w, r, s.today(s.scan(r.Context(), cur.root)))
@@ -138,25 +130,25 @@ func (s *Server) scan(ctx context.Context, root string) *notice {
 		return s.scanNotice(root, err)
 	}
 	if !changed {
-		return infoNotice("Nenhuma mudança desde o último Scan.")
+		return s.info("today.no_changes")
 	}
 	return nil
 }
 
-// scanNotice explains in Portuguese why root could not be scanned.
+// scanNotice explains why root could not be scanned.
 func (s *Server) scanNotice(root string, err error) *notice {
 	var rf readFolderError
 	switch {
 	case errors.Is(err, eventlog.ErrLibraryInUse):
-		return errorNotice("Esta Library já está aberta em outra janela do Alexandria. Feche a outra janela e tente de novo.")
+		return s.fail("scan.in_use")
 	case errors.Is(err, ErrEmptyLibrary):
-		return infoNotice("Nenhuma nota encontrada em %s. A Library precisa ter arquivos .md.", root)
+		return s.info("scan.empty", "root", root)
 	case errors.As(err, &rf):
 		s.log.Error("scan library", "root", root, "err", err)
-		return errorNotice("Não foi possível ler a pasta %s: %s.", root, describeFSError(err))
+		return s.fail("scan.read_error", "root", root, "reason", s.describeFSError(err))
 	default:
 		s.log.Error("open library", "root", root, "err", err)
-		return errorNotice("Não foi possível abrir a Library %s: %v", root, err)
+		return s.fail("scan.open_error", "root", root, "err", err)
 	}
 }
 
@@ -263,12 +255,12 @@ func (s *Server) handleApply(w http.ResponseWriter, r *http.Request) {
 	p := s.pending
 	s.mu.Unlock()
 	if p == nil {
-		s.show(w, r, s.today(infoNotice("Não há Scan pendente para aplicar.")))
+		s.show(w, r, s.today(s.info("today.nothing_pending")))
 		return
 	}
 	if err := s.apply(r.Context(), p); err != nil {
 		s.log.Error("apply scan", "root", p.root, "err", err)
-		s.show(w, r, s.today(errorNotice("Não foi possível salvar o Scan: %v", err)))
+		s.show(w, r, s.today(s.fail("today.apply_error", "err", err)))
 		return
 	}
 	w.Header().Set("HX-Push-Url", "/notes")
@@ -356,15 +348,15 @@ func (s *Server) Close() error {
 	return nil
 }
 
-// describeFSError says in Portuguese why a folder could not be read.
-func describeFSError(err error) string {
+// describeFSError says why a folder could not be read.
+func (s *Server) describeFSError(err error) string {
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return "a pasta não existe"
+		return s.t("scan.reason_missing")
 	case errors.Is(err, fs.ErrPermission):
-		return "sem permissão de leitura"
+		return s.t("scan.reason_permission")
 	case errors.Is(err, errNotAFolder):
-		return "não é uma pasta"
+		return s.t("scan.reason_not_folder")
 	default:
 		return err.Error()
 	}

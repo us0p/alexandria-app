@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/us0p/alexandria-app/internal/i18n"
 	"github.com/us0p/alexandria-app/internal/library"
 )
 
@@ -36,7 +37,7 @@ type Options struct {
 	// OnOpen, when set, is told the root of every Library the user opens,
 	// so it can be reopened on the next start.
 	OnOpen func(root string)
-	// Settings backs the "Configurações" screen; without it the screen
+	// Settings backs the Settings screen; without it the screen
 	// says it is unavailable.
 	Settings SettingsBackend
 	// Model downloads the similarity model from "Configurações"; without
@@ -50,8 +51,9 @@ type Options struct {
 
 // Server is the http.Handler behind the desktop window.
 type Server struct {
-	mux        *http.ServeMux
-	views      *template.Template
+	mux *http.ServeMux
+	// views holds the parsed templates of each interface language.
+	views      map[i18n.Lang]*template.Template
 	log        *slog.Logger
 	picker     FolderPicker
 	open       FolderOpener
@@ -95,9 +97,13 @@ type pendingScan struct {
 
 // NewServer builds a Server with every route registered.
 func NewServer(log *slog.Logger, opts Options) (*Server, error) {
-	views, err := template.New("").Funcs(templateFuncs).ParseFS(templateFS, "templates/*.html")
-	if err != nil {
-		return nil, err
+	views := map[i18n.Lang]*template.Template{}
+	for _, lang := range i18n.Languages() {
+		t, err := template.New("").Funcs(funcsFor(lang)).ParseFS(templateFS, "templates/*.html")
+		if err != nil {
+			return nil, err
+		}
+		views[lang] = t
 	}
 	static, err := fs.Sub(staticFS, "static")
 	if err != nil {
@@ -298,13 +304,30 @@ func (s *Server) handleToggleTheme(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, "app", v)
 }
 
+// language is the App Language the interface renders in. It is the one place
+// the setting plugs in (docs/adr/0007-app-language-for-generated-content.md);
+// until the setting exists, every screen is Brazilian Portuguese.
+func (s *Server) language() i18n.Lang { return i18n.PTBR }
+
+// t renders the catalog message key in the App Language.
+func (s *Server) t(key string, args ...any) string { return i18n.T(s.language(), key, args...) }
+
+// info and fail build the notice of a message key.
+func (s *Server) info(key string, args ...any) *notice {
+	return &notice{Level: "info", Text: s.t(key, args...)}
+}
+
+func (s *Server) fail(key string, args ...any) *notice {
+	return &notice{Level: "error", Text: s.t(key, args...)}
+}
+
 // render executes a view into a buffer first, so a template error becomes a
 // clean 500 instead of a half-written page.
 func (s *Server) render(w http.ResponseWriter, status int, name string, data any) {
 	var buf bytes.Buffer
-	if err := s.views.ExecuteTemplate(&buf, name, data); err != nil {
+	if err := s.views[s.language()].ExecuteTemplate(&buf, name, data); err != nil {
 		s.log.Error("render view", "view", name, "err", err)
-		http.Error(w, "Não foi possível montar esta tela.", http.StatusInternalServerError)
+		http.Error(w, s.t("error.render"), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
