@@ -120,21 +120,21 @@ func (c Corrector) ProposeCorrection(ctx context.Context, claim claims.Claim, sr
 	}
 	var a correctionAnswer
 	if err := json.Unmarshal([]byte(stripFence(resp.Text)), &a); err != nil {
-		return Edit{}, resp.Usage, &llm.Error{Kind: llm.KindInvalidResponse, Message: fmt.Sprintf("a resposta não segue o formato pedido: %v", err)}
+		return Edit{}, resp.Usage, &llm.Error{Kind: llm.KindInvalidResponse, Message: fmt.Sprintf("a resposta não segue o formato pedido: %v", err), Code: llm.CodeBadFormat, Args: []any{"err", err}}
 	}
 	original := lines[first : last+1]
 	if !a.Changed || len(a.Lines) == 0 {
 		return Edit{}, resp.Usage, ErrNoCorrection
 	}
 	if len(a.Lines) > 2*len(original)+2 {
-		return Edit{}, resp.Usage, &llm.Error{Kind: llm.KindInvalidResponse, Message: "a correção reescreve mais do que o trecho"}
+		return Edit{}, resp.Usage, &llm.Error{Kind: llm.KindInvalidResponse, Message: "a correção reescreve mais do que o trecho", Code: llm.CodeCorrectionTooWide}
 	}
 	eol := lineEnding(string(src))
 	replacement := make([]string, len(a.Lines))
 	for i, l := range a.Lines {
 		l = strings.TrimRight(echoedNumber.ReplaceAllString(l, ""), "\r\n")
 		if strings.ContainsAny(l, "\r\n") {
-			return Edit{}, resp.Usage, &llm.Error{Kind: llm.KindInvalidResponse, Message: "uma linha da correção tem quebras de linha"}
+			return Edit{}, resp.Usage, &llm.Error{Kind: llm.KindInvalidResponse, Message: "uma linha da correção tem quebras de linha", Code: llm.CodeCorrectionNewline}
 		}
 		replacement[i] = l + eol
 	}

@@ -128,7 +128,7 @@ func (x Extractor) ExtractNew(ctx context.Context, n library.Note, known []strin
 	}
 	var a answer
 	if err := json.Unmarshal([]byte(stripFence(resp.Text)), &a); err != nil {
-		return res, &llm.Error{Kind: llm.KindInvalidResponse, Message: fmt.Sprintf("a resposta não segue o formato pedido: %v", err)}
+		return res, &llm.Error{Kind: llm.KindInvalidResponse, Message: fmt.Sprintf("a resposta não segue o formato pedido: %v", err), Code: llm.CodeBadFormat, Args: []any{"err", err}}
 	}
 	seen := map[string]bool{}
 	isKnown := map[string]bool{}

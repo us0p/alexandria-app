@@ -88,7 +88,7 @@ func (r *reviewer) newPerDay() int {
 
 // ErrReviewOff is returned when no LLM is set up for Questions and
 // Corrections.
-var ErrReviewOff = &llm.Error{Kind: llm.KindNotConfigured, Message: "a Daily Review está desligada"}
+var ErrReviewOff = &llm.Error{Kind: llm.KindNotConfigured, Message: "a Daily Review está desligada", Code: llm.CodeReviewOff}
 
 // ErrNothingDue is returned by StartBlock when nothing is due today.
 var ErrNothingDue = errors.New("workspace: nothing due today")
@@ -425,7 +425,7 @@ func (w *Workspace) StartBlock(ctx context.Context) (ReviewBlock, error) {
 		started.Items = append(started.Items, review.BlockItem{ClaimID: it.ClaimID, QuestionID: qs[i].ID, Kind: it.Kind, Recheck: it.Recheck})
 	}
 	if len(started.Items) == 0 {
-		return ReviewBlock{}, &llm.Error{Kind: llm.KindInvalidResponse, Message: "nenhuma pergunta utilizável foi gerada"}
+		return ReviewBlock{}, &llm.Error{Kind: llm.KindInvalidResponse, Message: "nenhuma pergunta utilizável foi gerada", Code: llm.CodeNoUsableQuestion}
 	}
 	// The block's Questions and their Claims are translated to the App
 	// Language in one batched call, before the block is shown.

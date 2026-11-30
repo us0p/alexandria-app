@@ -117,7 +117,7 @@ func (c Corrector) Correct(ctx context.Context, in CorrectionInput) (Correction,
 		if err == nil {
 			err = fmt.Errorf("veredito desconhecido %q", a.Verdict)
 		}
-		return out, &llm.Error{Kind: llm.KindInvalidResponse, Message: fmt.Sprintf("a correção não segue o formato pedido: %v", err)}
+		return out, &llm.Error{Kind: llm.KindInvalidResponse, Message: fmt.Sprintf("a correção não segue o formato pedido: %v", err), Code: llm.CodeBadFormat, Args: []any{"err", err}}
 	}
 	out.Verdict, out.Explanation = a.Verdict, strings.TrimSpace(a.Explanation)
 	return out, nil

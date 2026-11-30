@@ -63,7 +63,7 @@ func (b Budget) Check() error {
 		return fmt.Errorf("read token usage: %w", err)
 	}
 	if spent >= limit {
-		return &Error{Kind: KindBudget, Message: fmt.Sprintf("%d de %d tokens usados hoje", spent, limit)}
+		return &Error{Kind: KindBudget, Message: fmt.Sprintf("%d de %d tokens usados hoje", spent, limit), Code: CodeBudgetSpent, Args: []any{"spent", spent, "limit", limit}}
 	}
 	return nil
 }

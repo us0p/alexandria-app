@@ -42,8 +42,44 @@ type Error struct {
 	// Status is the HTTP status, or 0.
 	Status  int
 	Message string
-	Err     error
+	// Code names a failure the app words itself, and Args fill its text, so
+	// the interface can say it in the App Language: the web layer renders
+	// the catalog message "llm.code.<Code>" with Args (name, value pairs).
+	// Message stays the free-form text for logs and tests; a message that
+	// comes from the provider has no Code.
+	Code Code
+	Args []any
+	Err  error
 }
+
+// Code identifies an app-worded failure for the interface to translate.
+type Code string
+
+// The codes of app-worded failures.
+const (
+	CodeBudgetSpent        Code = "budget_spent"
+	CodeCallTimeout        Code = "call_timeout"
+	CodeMissingModel       Code = "missing_model"
+	CodeEmptyResponse      Code = "empty_response"
+	CodeModelRefused       Code = "model_refused"
+	CodeEmptyFinish        Code = "empty_finish"
+	CodeInvalidBaseURL     Code = "invalid_base_url"
+	CodeNotJSON            Code = "not_json"
+	CodeMissingKey         Code = "missing_key"
+	CodeClientFailed       Code = "client_failed"
+	CodeSettingsUnreadable Code = "settings_unreadable"
+	CodeBadFormat          Code = "bad_format"
+	CodeExtractionOff      Code = "extraction_off"
+	CodeReviewOff          Code = "review_off"
+	CodeCorrectionOff      Code = "correction_off"
+	CodeTranslationOff     Code = "translation_off"
+	CodeCorrectionTooWide  Code = "correction_too_wide"
+	CodeCorrectionNewline  Code = "correction_newline"
+	CodeInvalidType        Code = "invalid_type"
+	CodeRewriteUnusable    Code = "rewrite_unusable"
+	CodeRewriteSame        Code = "rewrite_same"
+	CodeNoUsableQuestion   Code = "no_usable_question"
+)
 
 func (e *Error) Error() string {
 	msg := fmt.Sprintf("llm: %s", e.Kind)
@@ -85,7 +121,7 @@ func classify(err error) *Error {
 		return e
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		return &Error{Kind: KindTimeout, Message: "a chamada demorou demais", Err: err}
+		return &Error{Kind: KindTimeout, Message: "a chamada demorou demais", Code: CodeCallTimeout, Err: err}
 	}
 	var ne net.Error
 	if errors.As(err, &ne) {

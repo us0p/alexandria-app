@@ -54,7 +54,7 @@
     </dl>
     <div class="o-cluster">
       <a class="c-button c-button--primary" href="/notes">{{t "today.open_notes"}}</a>
-      <button class="c-button c-button--ghost" type="button" hx-post="/library/scan">{{t "today.rescan"}}</button>
+      <button class="c-button c-button--ghost" type="button" hx-post="/library/scan">{{t "today.rescan"}}</button>{{template "help" "scan"}}
     </div>
   </section>
   {{else}}

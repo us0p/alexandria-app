@@ -111,7 +111,7 @@ func (g Generator) Rewrite(ctx context.Context, claim claims.Claim, old Question
 		CorrectIndex int      `json:"correct_index"`
 	}
 	if err := json.Unmarshal([]byte(stripFence(resp.Text)), &a); err != nil {
-		return Question{}, &llm.Error{Kind: llm.KindInvalidResponse, Message: fmt.Sprintf("a pergunta reescrita não segue o formato pedido: %v", err)}
+		return Question{}, &llm.Error{Kind: llm.KindInvalidResponse, Message: fmt.Sprintf("a pergunta reescrita não segue o formato pedido: %v", err), Code: llm.CodeBadFormat, Args: []any{"err", err}}
 	}
 	model := g.Model
 	if resp.Model != "" {
@@ -124,11 +124,11 @@ func (g Generator) Rewrite(ctx context.Context, claim claims.Claim, old Question
 	}
 	need := Need{Claim: claim, Format: old.Format, Tier: old.Tier, False: old.Format == FormatTrueFalse}
 	if !shape(&q, need, a.Options, a.CorrectIndex) {
-		return Question{}, &llm.Error{Kind: llm.KindInvalidResponse, Message: "a pergunta reescrita não é utilizável"}
+		return Question{}, &llm.Error{Kind: llm.KindInvalidResponse, Message: "a pergunta reescrita não é utilizável", Code: llm.CodeRewriteUnusable}
 	}
 	q = withID(q)
 	if q.ID == old.ID {
-		return Question{}, &llm.Error{Kind: llm.KindInvalidResponse, Message: "a pergunta reescrita é igual à original"}
+		return Question{}, &llm.Error{Kind: llm.KindInvalidResponse, Message: "a pergunta reescrita é igual à original", Code: llm.CodeRewriteSame}
 	}
 	return q, nil
 }

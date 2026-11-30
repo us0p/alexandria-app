@@ -4,6 +4,20 @@
   {{template "notice" .Notice}}
   <div class="c-settings__grid">
   <div class="c-settings__usage">{{template "settingsUsage" .}}</div>
+  <form class="c-form c-settings__form" hx-post="/settings/language" hx-target="#app" hx-swap="outerHTML" autocomplete="off">
+    <fieldset class="c-form__group c-settings__card c-settings__card--language o-stack">
+      <legend class="c-form__legend">{{t "settings.language_legend"}}{{template "help" "language"}}</legend>
+      <label class="c-field">
+        <span class="c-field__label">{{t "settings.language"}}</span>
+        <select class="c-field__input" name="language" hx-post="/settings/language" hx-trigger="change" hx-target="#app" hx-swap="outerHTML">
+          <option value="pt-BR"{{if eq .Language "pt-BR"}} selected{{end}}>{{t "settings.language_pt"}}</option>
+          <option value="en"{{if eq .Language "en"}} selected{{end}}>{{t "settings.language_en"}}</option>
+        </select>
+        <span class="c-field__hint">{{t "settings.language_hint"}}</span>
+      </label>
+      <noscript><button class="c-button c-button--primary" type="submit">{{t "settings.save"}}</button></noscript>
+    </fieldset>
+  </form>
   {{if .Available}}
   <form class="c-form c-settings__form" hx-post="/settings" hx-target="#app" hx-swap="outerHTML" autocomplete="off">
     <fieldset class="c-form__group c-settings__card c-settings__card--provider o-stack">

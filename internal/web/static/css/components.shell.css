@@ -375,9 +375,10 @@
 
 .c-settings__card--provider { order: 1; }
 .c-settings__card--limits { order: 2; }
-.c-settings__similarity { order: 3; grid-column: 1 / -1; min-width: 0; }
-.c-settings__actions { order: 4; grid-column: 1 / -1; }
-.c-settings__test { order: 5; grid-column: 1 / -1; }
+.c-settings__card--language { order: 3; grid-column: 1 / -1; }
+.c-settings__similarity { order: 4; grid-column: 1 / -1; min-width: 0; }
+.c-settings__actions { order: 5; grid-column: 1 / -1; }
+.c-settings__test { order: 6; grid-column: 1 / -1; }
 
 @media (max-width: 759px) {
   .c-settings__grid {

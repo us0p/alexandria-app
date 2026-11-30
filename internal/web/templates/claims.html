@@ -3,6 +3,7 @@
   <header class="o-cluster c-claims__header">
     {{if .StatusLabel}}<span class="c-chip c-chip--small c-chip--{{.Status}}">{{t "claims.extraction" "status" .StatusLabel}}</span>{{end}}
     {{if eq .Status "done"}}<span class="c-claims__meta">{{t "claims.summary" "claims" (t "count.claims" "count" (len .Claims)) "dropped" (t "claims.dropped" "count" .Dropped) "tokens" .Tokens}}</span>{{end}}
+    {{if .Translating}}<span class="c-chip c-chip--small c-chip--running" role="status">{{t "claims.translating"}}</span>{{end}}
     {{if eq .Status "running"}}<span class="c-claims__meta">{{t "claims.reading"}}</span>{{end}}
   </header>
   {{with .Problem}}<p class="c-notice c-notice--{{$.ProblemLevel}}" role="{{if eq $.ProblemLevel "error"}}alert{{else}}status{{end}}">

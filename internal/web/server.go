@@ -73,6 +73,10 @@ type Server struct {
 	// prices and now feed the AI Cost card of Settings.
 	prices PriceFeeds
 	now    func() time.Time
+	// lang is the App Language the interface renders in; translating tracks
+	// the Claims being translated in the background.
+	lang        langHolder
+	translating translations
 
 	mu sync.Mutex
 	// firstRun: the opening screen is the first-run guide.
@@ -151,6 +155,7 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 		theme:      ThemeDark,
 		models:     &modelCache{now: time.Now},
 	}
+	s.refreshLanguage(context.Background(), nil)
 	s.mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	s.mux.HandleFunc("GET /{$}", s.page(s.todayPage))
 	s.mux.HandleFunc("GET /notes", s.page(s.notesPage))
@@ -168,6 +173,7 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 	s.mux.HandleFunc("GET /claims/progress", s.handleProgress)
 	s.mux.HandleFunc("GET /settings", s.page(s.settingsPage))
 	s.mux.HandleFunc("POST /settings", s.handleSaveSettings)
+	s.mux.HandleFunc("POST /settings/language", s.handleSettingsLanguage)
 	s.mux.HandleFunc("POST /settings/test", s.handleTestSettings)
 	s.mux.HandleFunc("POST /settings/models", s.handleModels)
 	s.mux.HandleFunc("GET /settings/usage", s.handleUsageCard)
@@ -339,11 +345,6 @@ func (s *Server) handleToggleTheme(w http.ResponseWriter, r *http.Request) {
 	s.chrome(r.Context(), &v)
 	s.render(w, http.StatusOK, "app", v)
 }
-
-// language is the App Language the interface renders in. It is the one place
-// the setting plugs in (docs/adr/0007-app-language-for-generated-content.md);
-// until the setting exists, every screen is Brazilian Portuguese.
-func (s *Server) language() i18n.Lang { return i18n.PTBR }
 
 // t renders the catalog message key in the App Language.
 func (s *Server) t(key string, args ...any) string { return i18n.T(s.language(), key, args...) }

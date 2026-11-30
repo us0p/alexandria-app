@@ -57,7 +57,7 @@ func (b *settingsBackend) extractor(ctx context.Context) (claims.Extractor, erro
 func (b *settingsBackend) client(ctx context.Context) (llm.Provider, string, error) {
 	st, err := b.store.Load()
 	if err != nil {
-		return nil, "", &llm.Error{Kind: llm.KindNotConfigured, Message: "não foi possível ler as configurações", Err: err}
+		return nil, "", &llm.Error{Kind: llm.KindNotConfigured, Message: "não foi possível ler as configurações", Code: llm.CodeSettingsUnreadable, Err: err}
 	}
 	p, model, err := newProvider(ctx, st, getenv)
 	if err != nil {

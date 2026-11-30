@@ -9,6 +9,7 @@
     </li>{{end}}
   </ol>
 
+  {{if eq .Step "language"}}{{template "welcomeLanguage" .}}{{end}}
   {{if eq .Step "library"}}{{template "welcomeLibrary" .}}{{end}}
   {{if eq .Step "llm"}}{{template "welcomeLLM" .}}{{end}}
   {{if eq .Step "model"}}{{template "welcomeModel" .}}{{end}}
@@ -16,9 +17,23 @@
 
 {{define "welcomeNav"}}<div class="o-cluster c-welcome__nav">
   {{if not .Next}}<a class="c-button c-button--ghost" href="{{howHref}}">{{t "welcome.how"}}</a>{{end}}
-  {{if and .Next (or (ne .Step "library") (not .Library))}}<a class="c-button c-button--ghost" href="/welcome?step={{.Next}}">{{t "welcome.skip"}}</a>{{end}}
+  {{if and .Next (ne .Step "language") (or (ne .Step "library") (not .Library))}}<a class="c-button c-button--ghost" href="/welcome?step={{.Next}}">{{t "welcome.skip"}}</a>{{end}}
   <button class="c-button c-button--ghost" type="button" hx-post="/welcome/done">{{if .Next}}{{t "welcome.skip_all"}}{{else}}{{t "welcome.finish"}}{{end}}</button>
 </div>{{end}}
+
+{{define "welcomeLanguage"}}<section class="c-form__group o-stack" aria-labelledby="welcome-language-title">
+  <h2 id="welcome-language-title" class="c-form__legend">{{t "welcome.language_title"}}{{template "help" "language"}}</h2>
+  <p class="c-welcome__text">{{t "welcome.language_text"}}</p>
+  {{template "notice" .Notice}}
+  <form class="o-cluster c-welcome__languages" hx-post="/welcome/language" hx-target="#app" hx-swap="outerHTML">
+    <button class="c-button {{if eq .Language "pt-BR"}}c-button--primary{{else}}c-button--ghost{{end}} c-welcome__language" type="submit" name="language" value="pt-BR" lang="pt-BR"{{if eq .Language "pt-BR"}} aria-pressed="true"{{else}} aria-pressed="false"{{end}}>{{t "welcome.language_pt"}}</button>
+    <button class="c-button {{if eq .Language "en"}}c-button--primary{{else}}c-button--ghost{{end}} c-welcome__language" type="submit" name="language" value="en" lang="en"{{if eq .Language "en"}} aria-pressed="true"{{else}} aria-pressed="false"{{end}}>{{t "welcome.language_en"}}</button>
+  </form>
+  <div class="o-cluster c-welcome__nav">
+    <a class="c-button c-button--primary" href="/welcome?step={{.Next}}">{{t "welcome.continue"}}</a>
+    {{template "welcomeNav" .}}
+  </div>
+</section>{{end}}
 
 {{define "welcomeLibrary"}}<section class="c-form__group o-stack" aria-labelledby="welcome-library-title">
   <h2 id="welcome-library-title" class="c-form__legend">{{t "welcome.library_title"}}</h2>

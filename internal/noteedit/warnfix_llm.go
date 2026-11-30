@@ -111,7 +111,7 @@ func (f WarningFixer) ask(ctx context.Context, system, user, schemaName string, 
 		return resp.Usage, err
 	}
 	if err := json.Unmarshal([]byte(stripFence(resp.Text)), into); err != nil {
-		return resp.Usage, &llm.Error{Kind: llm.KindInvalidResponse, Message: fmt.Sprintf("a resposta não segue o formato pedido: %v", err)}
+		return resp.Usage, &llm.Error{Kind: llm.KindInvalidResponse, Message: fmt.Sprintf("a resposta não segue o formato pedido: %v", err), Code: llm.CodeBadFormat, Args: []any{"err", err}}
 	}
 	return resp.Usage, nil
 }
@@ -224,7 +224,7 @@ func (f WarningFixer) ProposeType(ctx context.Context, notePath string, src []by
 		value, want = []string{"type: " + string(t)}, t
 	case a.Action == "remove":
 	default:
-		return Edit{}, usage, &llm.Error{Kind: llm.KindInvalidResponse, Message: "o tipo sugerido não é válido"}
+		return Edit{}, usage, &llm.Error{Kind: llm.KindInvalidResponse, Message: "o tipo sugerido não é válido", Code: llm.CodeInvalidType}
 	}
 	out, ok := setKey(src, "type", value)
 	if !ok {

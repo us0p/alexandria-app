@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/us0p/alexandria-app/internal/i18n"
 	"github.com/us0p/alexandria-app/internal/llm"
 	"github.com/us0p/alexandria-app/internal/settings"
 )
@@ -49,6 +50,8 @@ type settingsView struct {
 	NewClaimsPerDay  int
 	NewLinksPerDay   int
 	SpentToday       int
+	// Language is the App Language in force.
+	Language i18n.Lang
 	// Similarity is the similarity model section.
 	Similarity *modelView
 	// Models is the model field already filled from the cache; nil makes the
@@ -63,7 +66,7 @@ func (s *Server) settingsPage(q url.Values) appView {
 }
 
 func (s *Server) settingsScreen(n *notice, provider string) appView {
-	v := settingsView{Notice: n, EnvName: settings.EnvAPIKey, DefaultBaseURL: llm.DefaultOpenAIBaseURL, Similarity: s.modelView()}
+	v := settingsView{Notice: n, Language: s.language(), EnvName: settings.EnvAPIKey, DefaultBaseURL: llm.DefaultOpenAIBaseURL, Similarity: s.modelView()}
 	s.mu.Lock()
 	open := s.current != nil
 	s.mu.Unlock()
@@ -367,8 +370,13 @@ func containsModel(ms []llm.Model, id string) bool {
 func (s *Server) describeLLMError(err error) string {
 	var e *llm.Error
 	msg := ""
-	if errors.As(err, &e) && e.Message != "" {
-		msg = strings.TrimRight(strings.TrimSpace(e.Message), ".")
+	if errors.As(err, &e) {
+		text := e.Message
+		// A failure the app worded itself is said in the App Language.
+		if key := "llm.code." + string(e.Code); e.Code != "" && i18n.Exists(s.language(), key) {
+			text = s.t(key, e.Args...)
+		}
+		msg = strings.TrimRight(strings.TrimSpace(text), ".")
 	}
 	// withMsg picks the message with the provider's detail when there is one.
 	withMsg := func(key string) string {
