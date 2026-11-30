@@ -17,7 +17,16 @@ type Stored struct {
 	Disputes int
 	// Removed is true when it left the pool (see RemovedLowCorrectness).
 	Removed bool
+	// Reported is true while a Question Report on it awaits its rewrite:
+	// the Question is excluded from sessions but not Retired.
+	Reported bool
+	// Replaces is the id of the reported Question this one was rewritten
+	// from, or "".
+	Replaces string
 }
+
+// Excluded reports whether the Question takes no part in sessions.
+func (s Stored) Excluded() bool { return s.Removed || s.Reported }
 
 // Want is the Question a session needs from a Claim's pool.
 type Want struct {
@@ -32,7 +41,7 @@ type Want struct {
 }
 
 func (w Want) matches(s Stored) bool {
-	if s.Removed || s.Format != w.Format || s.Tier != w.Tier {
+	if s.Excluded() || s.Format != w.Format || s.Tier != w.Tier {
 		return false
 	}
 	// A multiple-choice Question stored before the filter may still give

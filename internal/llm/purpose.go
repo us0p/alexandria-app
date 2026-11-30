@@ -10,6 +10,7 @@ const (
 	PurposeClaimExtraction    = "claim_extraction"
 	PurposeRevalidation       = "revalidation"
 	PurposeQuestionGeneration = "question_generation"
+	PurposeQuestionRewrite    = "question_rewrite"
 	PurposeCorrection         = "correction"
 	PurposeLinkInference      = "link_inference"
 	PurposeContradiction      = "contradiction"
