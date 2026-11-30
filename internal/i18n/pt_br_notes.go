@@ -35,8 +35,6 @@ func ptBRNotes() Catalog {
 		"browser.note_missing":       "A nota {path} não existe nesta Biblioteca.",
 		"browser.note_render_error":  "Não foi possível mostrar a nota {path}.",
 		"browser.not_a_gap":          "{target} não é uma Lacuna: nenhuma nota aponta para ela, ou ela já existe.",
-		"browser.group_required":     "Obrigatório",
-		"browser.group_recommended":  "Recomendado",
 
 		"warning.missing_id":          "Sem id. Recomendado: o id mantém o histórico da nota quando ela é renomeada.",
 		"warning.missing_topics":      "Sem tags. Obrigatório: as tags são os Tópicos da nota.",
