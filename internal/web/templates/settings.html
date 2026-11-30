@@ -90,5 +90,5 @@
   {{- else}}
   <input class="c-field__input" type="text" name="model" value="{{.Model}}" required>
   {{- end}}
-  {{with .Problem}}<span class="c-field__hint">{{.}}</span>{{else}}{{if not .Models}}<span class="c-field__hint">Carregando os modelos disponíveis…</span>{{end}}{{end}}
+  <span class="c-field__hint c-field__hint--model">{{with .Problem}}{{.}}{{else}}{{if not .Models}}Carregando os modelos disponíveis…{{end}}{{end}}</span>
 </span>{{end}}

@@ -224,3 +224,20 @@ func TestSettingsUnavailableWithoutBackend(t *testing.T) {
 	mustContain(t, postForm(t, srv, "/settings/test", validForm()).Body.String(), "não estão disponíveis")
 	mustContain(t, postForm(t, srv, "/settings/models", validForm()).Body.String(), "indisponível")
 }
+
+func TestModelFieldAlwaysRendersTheHintSlot(t *testing.T) {
+	const slot = `<span class="c-field__hint c-field__hint--model">`
+	l := &lister{models: []llm.Model{{ID: "gemini-a", Name: "Gemini A"}}}
+	fs := &fakeSettings{st: settings.Defaults(), provider: l}
+	srv := newServerWith(t, Options{Settings: fs})
+
+	// Loaded: the slot is there, empty.
+	mustContain(t, postForm(t, srv, "/settings/models", validForm()).Body.String(), "<select", slot+"</span>")
+
+	// Error: the slot carries the problem.
+	l.err = &llm.Error{Kind: llm.KindNetwork}
+	mustContain(t, postForm(t, srv, "/settings/models", validForm()).Body.String(), slot+"Não foi possível listar os modelos")
+
+	// Loading: the initial render of the Settings screen.
+	mustContain(t, do(t, srv, http.MethodGet, "/settings").Body.String(), slot+"Carregando os modelos disponíveis…</span>")
+}
