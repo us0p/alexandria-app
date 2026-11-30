@@ -3,5 +3,6 @@
 // and when htmx swaps the reader in.
 (function () {
   var p = document.getElementById("passage");
-  if (p && p.scrollIntoView) p.scrollIntoView({ block: "center" });
+  // Inside a Note tab, tabs.js scrolls the panel itself.
+  if (p && !p.closest(".c-tabpanel--note") && p.scrollIntoView) p.scrollIntoView({ block: "center" });
 })();

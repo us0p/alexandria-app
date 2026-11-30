@@ -9,7 +9,7 @@
 // back after it. The open tabs are also kept in sessionStorage, so a full
 
 //
-//   window.alexTabs.open(href[, scope])   open a Note ("/notes?path=...&lines=...") or focus its tab
+//   window.alexTabs.open(href[, scope])   open a Note ("/notes?path=...&lines=...&passage=...") or focus its tab
 //   window.alexTabs.activate(index[, scope])  0 is the pinned tab
 //   window.alexTabs.close(index[, scope]) close a Note tab (the pinned one stays)
 //   window.alexTabs.count([scope])        number of tabs, pinned included
@@ -67,6 +67,7 @@
     if ((u.pathname !== "/notes" && u.pathname !== "/tabs/note") || !path) return null;
     var q = new URLSearchParams({ path: path });
     if (u.searchParams.get("lines")) q.set("lines", u.searchParams.get("lines"));
+    if (u.searchParams.get("passage")) q.set("passage", u.searchParams.get("passage"));
     var name = path.split("/").pop().replace(/\.md$/i, "");
     return { key: "note:" + path, url: "/tabs/note?" + q.toString(), title: name || path };
   }
@@ -87,6 +88,17 @@
     h.querySelector(".c-tabpanels").appendChild(p);
     if (window.htmx) window.htmx.process(p);
     tab.panel = p;
+  }
+
+  // scrollToPassage scrolls a Note panel (its own scroll container, not the
+  // window) to the highlighted passage, if it has one.
+  function scrollToPassage(panel) {
+    var el = panel && panel.querySelector("#passage");
+    if (!el) return;
+    var pr = panel.getBoundingClientRect(), er = el.getBoundingClientRect();
+    var offset = er.top - pr.top;
+    if (er.height < pr.height) offset -= (pr.height - er.height) / 2;
+    panel.scrollTop += offset;
   }
 
   function render(scope) {
@@ -189,12 +201,14 @@
       st.tabs.push(tab);
       panelFor(tab, h);
     } else if (tab.url !== info.url) {
-      // The same Note at another passage: reload only this panel.
+      // The same Note at another passage or lines: reload only this panel
+      // (the htmx:afterSwap handler scrolls it to the passage).
       tab.url = info.url;
       if (window.htmx) window.htmx.ajax("GET", info.url, { target: "#" + tab.panel.id, swap: "innerHTML" });
     }
     st.active = tab.key;
     render(scope);
+    if (tab.url === info.url && !tab.panel.hasAttribute("aria-busy")) scrollToPassage(tab.panel);
     return true;
   }
 
@@ -323,7 +337,10 @@
 
   document.addEventListener("htmx:afterSwap", function (e) {
     var t = e.detail.target;
-    if (t && t.classList && t.classList.contains("c-tabpanel--note")) t.removeAttribute("aria-busy");
+    if (t && t.classList && t.classList.contains("c-tabpanel--note")) {
+      t.removeAttribute("aria-busy");
+      scrollToPassage(t);
+    }
   });
 
   document.addEventListener("htmx:afterSettle", function (e) {
