@@ -16,6 +16,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/us0p/alexandria-app/internal/launch"
+	"github.com/us0p/alexandria-app/internal/pricing"
 	"github.com/us0p/alexandria-app/internal/version"
 	"github.com/us0p/alexandria-app/internal/web"
 )
@@ -42,6 +43,10 @@ func run(log *slog.Logger) error {
 		_, err := fmt.Println(version.String())
 		return err
 	}
+
+	// Prices and the exchange rate load in the background; nothing waits on
+	// them (ADR 0008). The AI Cost screen (S14) reads this service.
+	defer startPriceFeeds(log, cfg.CacheDir)()
 
 	if cfg.Serve != "" {
 		srv, err := launch.NewServer(log, cfg, web.Options{})
@@ -79,6 +84,27 @@ func run(log *slog.Logger) error {
 		URL:    "/",
 	})
 	return app.Run()
+}
+
+// startPriceFeeds starts the price and exchange-rate refresh and returns the
+// function that stops it. A failure to set it up is logged, not fatal: only
+// the reais figures go missing.
+func startPriceFeeds(log *slog.Logger, cacheDir string) (stop func()) {
+	if cacheDir == "" {
+		dir, err := os.UserCacheDir()
+		if err != nil {
+			log.Warn("price feeds disabled: no cache directory", "err", err)
+			return func() {}
+		}
+		cacheDir = dir
+	}
+	feeds, err := pricing.New(pricing.Options{CacheDir: cacheDir, Log: log})
+	if err != nil {
+		log.Warn("price feeds disabled", "err", err)
+		return func() {}
+	}
+	feeds.Start()
+	return feeds.Stop
 }
 
 // dialogPicker asks for the Library folder with the native Wails dialog.
