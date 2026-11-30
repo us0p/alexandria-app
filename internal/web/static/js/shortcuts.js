@@ -18,6 +18,9 @@
 //   leave       Esc              asks in a dialog, then activates the element
 //   help        ?                the "? Atalhos" button (opens the overlay)
 //
+// Plain keys and Ctrl+Enter only act while the pinned tab is the active one;
+// Ctrl/Cmd+1..9, ? and Esc work from any tab.
+//
 // The dialogs are data-shortcut-dialog="help|leave" with data-shortcut-confirm
 // and data-shortcut-cancel buttons inside. While one is open only Esc (and the
 // Tab key, trapped inside it) is handled.
@@ -48,6 +51,15 @@
 
   function interactive(el) {
     return !!(el && el.closest && el.closest("a[href], button, summary, input, select, textarea"));
+  }
+
+  // True when the pinned panel (Question, Correction, rating) is the visible
+  // tab. Without a tab bar (Challenges) there is nothing hidden, so it is true.
+  function pinnedActive() {
+    var h = find("tabs");
+    if (!h) return true;
+    var b = h.querySelector("[role=tab][aria-selected=true]");
+    return !b || b.getAttribute("data-tab-key") === "pinned";
   }
 
   function activate(el) {
@@ -152,7 +164,7 @@
 
     if (mod && !e.altKey) {
       if (key === "Enter") {
-        if (inOpenDetails(t)) return;
+        if (inOpenDetails(t) || !pinnedActive()) return;
         var s = find("submit");
         if (s) { e.preventDefault(); activate(s); }
         return;
@@ -176,6 +188,8 @@
       return;
     }
     if (e.shiftKey) return;
+    // A Note tab is showing: the Question or Correction behind it stays inert.
+    if (!pinnedActive()) return;
 
     var action = null;
     var k = key.toLowerCase();

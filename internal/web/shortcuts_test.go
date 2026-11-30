@@ -131,3 +131,18 @@ func TestShortcutScriptHandlesEveryDeclaredAction(t *testing.T) {
 	}
 	mustContain(t, do(t, newTestServer(t), http.MethodGet, "/").Body.String(), `src="/static/js/shortcuts.js"`)
 }
+
+// The script finds the active tab from the DOM: the review tab host carries
+// data-shortcut="tabs", and the pinned tab is the button with
+// data-tab-key="pinned" and aria-selected. Plain keys and Ctrl+Enter stand
+// down when another tab (a Note) is selected.
+func TestShortcutsStandDownOnNoteTabs(t *testing.T) {
+	js, err := fs.ReadFile(staticFS, "static/js/shortcuts.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, string(js), `find("tabs")`, `[role=tab][aria-selected=true]`, `"data-tab-key") === "pinned"`, "!pinnedActive()")
+	srv, _ := reviewServer(t, 3)
+	mustContain(t, post(t, srv, "/review/start", nil).Body.String(),
+		`data-shortcut="tabs"`, `role="tab" aria-selected="true"`, `data-tab-key="pinned"`)
+}
