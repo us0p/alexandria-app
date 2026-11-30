@@ -82,6 +82,18 @@ func TestEveryPromptCarriesTheAppLanguage(t *testing.T) {
 			_, _, err := noteedit.Corrector{LLM: p, Language: l}.ProposeCorrection(ctx, claim, note, "", time.Now())
 			return err
 		}},
+		{"Warning fix: Topics", noteedit.TopicsPrompt, func(ctx context.Context, p llm.Provider, l applang.Language) error {
+			_, _, err := noteedit.WarningFixer{LLM: p, Language: l}.ProposeTopics(ctx, "a.md", []byte("# A\n"), nil, func([]string) string { return "" }, time.Now())
+			return err
+		}},
+		{"Warning fix: type", noteedit.TypePrompt, func(ctx context.Context, p llm.Provider, l applang.Language) error {
+			_, _, err := noteedit.WarningFixer{LLM: p, Language: l}.ProposeType(ctx, "a.md", []byte("---\ntype: x\n---\n# A\n"), func(library.NoteType) string { return "" }, time.Now())
+			return err
+		}},
+		{"Warning fix: frontmatter", noteedit.FrontmatterPrompt, func(ctx context.Context, p llm.Provider, l applang.Language) error {
+			_, _, err := noteedit.WarningFixer{LLM: p, Language: l}.ProposeFrontmatter(ctx, "a.md", []byte("---\nid: a: b\n---\n# A\n"), "", time.Now())
+			return err
+		}},
 	}
 	langs := []struct {
 		set  applang.Language

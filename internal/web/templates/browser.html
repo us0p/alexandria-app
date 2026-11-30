@@ -55,26 +55,48 @@
 {{end}}
 
 {{define "warningList"}}
+<div id="warning-list">
 <h1 class="c-list__title">{{t "term.warnings"}} <span class="c-count">{{.Counts.Warnings}}</span></h1>
+<p class="c-list__lede">{{t "fix.lede"}}</p>
+{{template "notice" .ListNotice}}
 {{$sel := .Selected}}
 {{range .Groups}}
-<h2 class="c-list__group">{{.Title}} <span class="c-count">{{len .Items}}</span></h2>
+<div class="c-fixes__head">
+  <h2 class="c-list__group">{{.Title}} <span class="c-count">{{len .Items}}</span></h2>
+  {{if and .Fixable (gt .Suggestable 0)}}
+  <form hx-post="/warnings/fix-all" hx-target="#warning-list" hx-swap="outerHTML" hx-disabled-elt="find button">
+    <input type="hidden" name="code" value="{{.Code}}"><input type="hidden" name="sel" value="{{$sel}}">
+    <button class="c-button c-button--ghost" type="submit">{{t "fix.suggest_all" "count" .Suggestable}}</button>
+    <span class="htmx-indicator c-fixes__busy" role="status">{{t "fix.busy"}}</span>
+  </form>
+  {{end}}
+</div>
 <ul class="c-list__items">
   {{range .Items}}
-  {{if .Href}}<li><a class="c-list__item{{if eq $sel .Path}} is-active{{end}}" href="{{.Href}}">
-    <span class="c-list__item-title"><span class="c-chip c-chip--small c-chip--{{.Level}}">{{if eq .Level "warning"}}{{t "level.warning"}}{{else}}{{t "level.info"}}{{end}}</span> {{.Title}}</span>
-    <span class="c-list__meta">{{.Message}}</span>
-  </a></li>
-  {{else}}<li><div class="c-list__item">
-    <span class="c-list__item-title"><span class="c-chip c-chip--small c-chip--{{.Level}}">{{if eq .Level "warning"}}{{t "level.warning"}}{{else}}{{t "level.info"}}{{end}}</span> {{.Title}}</span>
-    <span class="c-list__meta">{{.Message}}</span>
-  </div></li>{{end}}
+  <li class="c-fixes__item">
+    {{if .Href}}<a class="c-list__item c-fixes__main{{if eq $sel .Path}} is-active{{end}}" href="{{.Href}}">{{else}}<div class="c-list__item c-fixes__main">{{end}}
+      <span class="c-list__item-title"><span class="c-chip c-chip--small c-chip--{{.Level}}">{{if eq .Level "warning"}}{{t "level.warning"}}{{else}}{{t "level.info"}}{{end}}</span> {{.Title}}</span>
+      <span class="c-list__meta">{{.Message}}</span>
+    {{if .Href}}</a>{{else}}</div>{{end}}
+    {{if .Pending}}<span class="c-chip c-chip--small c-chip--pending">{{t "fix.pending"}}</span>
+    {{else if .Keeps}}<span class="c-chip c-chip--small c-chip--pending">{{t "fix.keeps"}}</span>
+    {{else if .Fixable}}
+    <form class="c-fixes__action" hx-post="/warnings/fix" hx-target="#warning-list" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <input type="hidden" name="path" value="{{.Path}}"><input type="hidden" name="code" value="{{.Code}}"><input type="hidden" name="sel" value="{{$sel}}">
+      <button class="c-button c-button--ghost" type="submit">{{t "fix.suggest"}}</button>
+      <span class="htmx-indicator c-fixes__busy" role="status">{{t "fix.busy"}}</span>
+    </form>
+    {{end}}
+  </li>
   {{end}}
 </ul>
 {{else}}
 <p class="c-list__empty">{{t "browser.no_warnings"}}</p>
 {{end}}
+</div>
 {{end}}
+
+{{define "warningFixed"}}{{template "warningList" .Browse}}{{with .Badge}}{{template "editBadge" .}}{{end}}{{end}}
 
 {{define "reader"}}
 <header class="c-reader__header">

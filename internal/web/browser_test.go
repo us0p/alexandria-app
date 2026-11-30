@@ -147,14 +147,14 @@ func fixtureLibraryWith(path, content string) fstest.MapFS {
 func TestWarningsView(t *testing.T) {
 	srv, _ := openServer(t)
 	body := do(t, srv, http.MethodGet, "/warnings").Body.String()
-	mustContain(t, body, "Obrigatório", "Recomendado", "Sem tags.", "Sem título.", "Sem id.",
+	mustContain(t, body, "Sem Tópicos", "Sem id", "Sem tags.", "Sem título.", "Sem id.",
 		`href="/warnings?path=loose.md"`, `href="/warnings?path=notes%2Fgolang%2Fgo_maps.md"`)
-	if strings.Index(body, "Obrigatório") > strings.Index(body, "Recomendado") {
+	if strings.Index(body, "Sem Tópicos") > strings.Index(body, "Sem id <span") {
 		t.Error("required warnings should come before recommendations")
 	}
 
 	selected := do(t, srv, http.MethodGet, "/warnings?path=loose.md").Body.String()
-	mustContain(t, selected, `c-list__item is-active" href="/warnings?path=loose.md"`, "c-prose")
+	mustContain(t, selected, `c-fixes__main is-active" href="/warnings?path=loose.md"`, "c-prose")
 }
 
 func TestDuplicateIDWarnings(t *testing.T) {
@@ -167,7 +167,7 @@ func TestDuplicateIDWarnings(t *testing.T) {
 		t.Fatalf("OpenLibrary: %v", err)
 	}
 	body := do(t, srv, http.MethodGet, "/warnings").Body.String()
-	mustContain(t, body, "Obrigatório", "Também usado em: b.md", "Também usado em: a.md")
+	mustContain(t, body, "Id repetido", "Também usado em: b.md", "Também usado em: a.md")
 	mustContain(t, do(t, srv, http.MethodGet, "/notes?path=a.md").Body.String(), "c-reader__warning", "Também usado em: b.md")
 }
 

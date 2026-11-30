@@ -7,6 +7,8 @@ import (
 	"net/url"
 
 	"github.com/us0p/alexandria-app/internal/library"
+	"github.com/us0p/alexandria-app/internal/noteedit"
+	"github.com/us0p/alexandria-app/internal/workspace"
 )
 
 // browseView is the three-pane browser: navigation and Topics, a list, and
@@ -25,6 +27,8 @@ type browseView struct {
 	Reader      *readerView
 	Gap         *gapDetail
 	Notice      *notice
+	// ListNotice is the result of a Warning fix, shown above the Warnings.
+	ListNotice *notice
 }
 
 type browseCounts struct {
@@ -62,9 +66,13 @@ type gapDetail struct {
 }
 
 type warningGroup struct {
+	Code  library.WarningCode
 	Title string
-	Level library.Severity
 	Items []warningItem
+	// Fixable is true when the group's Warnings have a fix. Suggestable
+	// counts the items "Sugerir para todos" would work on.
+	Fixable     bool
+	Suggestable int
 }
 
 type warningItem struct {
@@ -75,6 +83,12 @@ type warningItem struct {
 	Title   string
 	Level   library.Severity
 	Message string
+	Code    library.WarningCode
+	// Fixable items offer "Sugerir correção"; Pending ones already wait in
+	// Change Review; Keeps marks the Note that keeps a duplicated id.
+	Fixable bool
+	Pending bool
+	Keeps   bool
 }
 
 // browse starts a browser view of the open Library. ok is false when no
@@ -190,36 +204,87 @@ func (s *Server) gapsPage(q url.Values) appView {
 	return v
 }
 
+// warningOrder is the order of the groups on Avisos: required checks
+// first, then the recommended ones.
+var warningOrder = []library.WarningCode{
+	library.WarnMissingTitle, library.WarnMissingTopics, library.WarnInvalidFrontmatter,
+	library.WarnDuplicateID, library.WarnUnreadable, library.WarnMissingID, library.WarnUnknownType,
+}
+
 func (s *Server) warningsPage(q url.Values) appView {
 	lib, v, ok := s.browse("warnings", q)
 	if !ok {
 		return v
 	}
 	b := v.Browse
-	groups := []warningGroup{
-		{Title: s.t("browser.group_required"), Level: library.SeverityWarning},
-		{Title: s.t("browser.group_recommended"), Level: library.SeverityInfo},
-	}
-	for _, w := range lib.Warnings() {
-		item := warningItem{Path: w.Path, Title: w.Title, Level: w.Severity, Message: s.warningMessage(w.Warning)}
-		if _, isNote := lib.Note(w.Path); isNote {
-			item.Href = warningHref(w.Path)
-		}
-		for i := range groups {
-			if groups[i].Level == w.Severity {
-				groups[i].Items = append(groups[i].Items, item)
-			}
-		}
-	}
-	for _, g := range groups {
-		if len(g.Items) > 0 {
-			b.Groups = append(b.Groups, g)
-		}
-	}
+	b.Groups = s.warningGroups(context.Background(), lib)
 	if p := q.Get("path"); p != "" {
 		v.status = s.selectNote(lib, b, p)
 	}
 	return v
+}
+
+// warningGroups groups the Library's Warnings by kind, marking which have a
+// fix waiting in Change Review.
+func (s *Server) warningGroups(ctx context.Context, lib *library.Library) []warningGroup {
+	var pending map[workspace.FixKey]bool
+	canFix := false
+	if ed := s.editor(); ed != nil {
+		canFix = true
+		var err error
+		if pending, err = ed.PendingWarningFixes(ctx); err != nil {
+			s.log.Error("read pending warning fixes", "err", err)
+		}
+	}
+	keepers := duplicateIDKeepers(lib)
+	byCode := map[library.WarningCode]*warningGroup{}
+	for _, code := range warningOrder {
+		byCode[code] = &warningGroup{Code: code, Title: s.t("fix.group." + string(code)), Fixable: canFix && workspace.Fixable(code)}
+	}
+	for _, w := range lib.Warnings() {
+		g, known := byCode[w.Code]
+		if !known {
+			continue
+		}
+		item := warningItem{Path: w.Path, Title: w.Title, Level: w.Severity, Message: s.warningMessage(w.Warning), Code: w.Code, Fixable: g.Fixable}
+		if _, isNote := lib.Note(w.Path); isNote {
+			item.Href = warningHref(w.Path)
+		}
+		item.Pending = pending[workspace.FixKey{Path: w.Path, Code: w.Code}]
+		item.Keeps = w.Code == library.WarnDuplicateID && keepers[w.Path]
+		if item.Fixable && !item.Pending && !item.Keeps {
+			g.Suggestable++
+		}
+		g.Items = append(g.Items, item)
+	}
+	var groups []warningGroup
+	for _, code := range warningOrder {
+		if g := byCode[code]; len(g.Items) > 0 {
+			groups = append(groups, *g)
+		}
+	}
+	return groups
+}
+
+// duplicateIDKeepers is the set of Notes that keep the id they share with
+// others: the ones their id's fix leaves alone.
+func duplicateIDKeepers(lib *library.Library) map[string]bool {
+	byID := map[string][]library.Note{}
+	for _, n := range lib.Notes("") {
+		if n.ID != "" {
+			byID[n.ID] = append(byID[n.ID], n)
+		}
+	}
+	keepers := map[string]bool{}
+	for _, group := range byID {
+		if len(group) < 2 {
+			continue
+		}
+		if k, ok := noteedit.DuplicateIDKeeper(group); ok {
+			keepers[k.Path] = true
+		}
+	}
+	return keepers
 }
 
 // warningKeys maps each contract Warning to its catalog message.
