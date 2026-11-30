@@ -1,34 +1,16 @@
-{{define "browser"}}<div class="o-panes">
-  <nav class="o-panes__nav c-sidenav" aria-label="{{t "term.library"}}">
-    <ul class="c-sidenav__list">
-      <li><a class="c-sidenav__link{{if and (eq .Section "notes") (not .Topic)}} is-active{{end}}" href="/notes">{{t "term.notes"}} <span class="c-count">{{.Counts.Notes}}</span></a></li>
-      <li><a class="c-sidenav__link{{if eq .Section "gaps"}} is-active{{end}}" href="/gaps">{{t "term.gaps"}} <span class="c-chip c-chip--gap c-chip--small">{{.Counts.Gaps}}</span></a></li>
-      <li><a class="c-sidenav__link{{if eq .Section "warnings"}} is-active{{end}}" href="/warnings">{{t "term.warnings"}} <span class="c-count">{{.Counts.Warnings}}</span></a></li>
-    </ul>
-    <h2 class="c-sidenav__heading">{{t "term.topics"}}</h2>
-    <ul class="c-sidenav__list">
-      {{$active := .Topic}}{{$section := .Section}}
-      {{range .Topics}}
-      <li><a class="c-sidenav__link{{if and (eq $section "notes") (eq $active .Name)}} is-active{{end}}" href="{{topicHref .Name}}">{{.Name}} {{with index $.TopicLevels .Name}}<span class="c-chip c-chip--small c-chip--level c-sidenav__level" title="{{t "browser.topic_level" "level" .}}">{{t "browser.level_short" "level" .}}</span> {{end}}<span class="c-count">{{.Count}}</span></a></li>
-      {{else}}
-      <li class="c-sidenav__empty">{{t "browser.no_topics"}}</li>
-      {{end}}
-    </ul>
-  </nav>
-
-  <section class="o-panes__list c-list" aria-label="{{t "browser.list"}}">
+{{define "browser"}}  <section class="o-panes__list c-list" aria-label="{{t "browser.list"}}">
     {{if eq .Section "notes"}}{{template "noteList" .}}{{end}}
     {{if eq .Section "gaps"}}{{template "gapList" .}}{{end}}
     {{if eq .Section "warnings"}}{{template "warningList" .}}{{end}}
   </section>
 
   <article id="reader" class="o-panes__detail c-reader">
+    <a class="c-backlink" href="{{if eq .Section "notes"}}{{topicHref .Topic}}{{else if eq .Section "gaps"}}/gaps{{else}}/warnings{{end}}"><span aria-hidden="true">‹</span> {{t "browser.back_to_list"}}</a>
     {{template "notice" .Notice}}
     {{if .Reader}}{{template "reader" .Reader}}
     {{else if .Gap}}{{template "gapDetail" .Gap}}
-    {{else if not .Notice}}<p class="c-reader__empty">{{if eq .Section "gaps"}}{{t "browser.pick_gap"}}{{else}}{{t "browser.pick_note"}}{{end}}</p>{{end}}
-  </article>
-</div>{{end}}
+    {{else if not .Notice}}<p class="c-reader__empty">{{if eq .Section "gaps"}}{{t "browser.pick_gap"}}{{else if eq .Section "warnings"}}{{t "browser.warnings_lede"}}{{else}}{{t "browser.pick_note"}}{{end}}</p>{{end}}
+  </article>{{end}}
 
 {{define "noteList"}}
 <h1 class="c-list__title">{{if .Topic}}{{.Topic}}{{else}}{{t "term.notes"}}{{end}} <span class="c-count">{{len .Notes}}</span></h1>

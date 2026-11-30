@@ -391,27 +391,30 @@ func TestChallengeRunRendersAfterItsClaimsArePurged(t *testing.T) {
 	}
 }
 
-// The top bar links every screen on the normal screens, in order, marks
-// the current one, and is gone in focus mode. Conquistas and the Shop are
-// sections of Progresso.
+// The top bar links every tab, in order, marks the current one (every Notes
+// screen marks Notas), has no Mudanças pendentes or Afirmações link, and is
+// gone in focus mode. Conquistas are all of Progresso; Loja is its own tab.
 func TestTopBarLinksEveryScreen(t *testing.T) {
 	srv, ws := seenServer(t, 10)
-	links := []string{`>Hoje</a>`, `href="/notes"`, `href="/challenges"`, `href="/progress"`, `href="/edits"`, `href="/continuity"`, `href="/settings"`}
+	links := []string{`>Hoje</a>`, `href="/notes"`, `href="/challenges"`, `href="/progress"`, `href="/shop"`, `href="/settings"`}
 	for path, current := range map[string]string{
 		"/progress":        `href="/progress" aria-current="page">Progresso`,
 		"/achievements":    `href="/progress" aria-current="page">Progresso`,
-		"/shop":            `href="/progress" aria-current="page">Progresso`,
+		"/shop":            `href="/shop" aria-current="page">Loja`,
 		"/":                `href="/" aria-current="page">Hoje`,
 		"/notes":           `href="/notes" aria-current="page">Notas`,
+		"/gaps":            `href="/notes" aria-current="page">Notas`,
+		"/warnings":        `href="/notes" aria-current="page">Notas`,
 		"/challenges":      `href="/challenges" aria-current="page">Desafios`,
-		"/edits":           `href="/edits" aria-current="page">Mudanças pendentes`,
-		"/continuity":      `href="/continuity" aria-current="page">Afirmações`,
-		"/retired":         `href="/continuity" aria-current="page">Afirmações`,
+		"/edits":           `href="/notes" aria-current="page">Notas`,
+		"/continuity":      `href="/notes" aria-current="page">Notas`,
+		"/retired":         `href="/notes" aria-current="page">Notas`,
+		"/history":         `href="/notes" aria-current="page">Notas`,
 		"/settings":        `href="/settings" aria-current="page">Configurações`,
-		"/edits/conflicts": `href="/edits" aria-current="page">Mudanças pendentes`,
+		"/edits/conflicts": `href="/notes" aria-current="page">Notas`,
 	} {
 		body := do(t, srv, http.MethodGet, path).Body.String()
-		_, bar, _ := strings.Cut(body, `<header class="c-topbar">`)
+		_, bar, _ := strings.Cut(body, `<header class="c-topbar"`)
 		bar, _, _ = strings.Cut(bar, "</header>")
 		mustContain(t, bar, links...)
 		mustContain(t, bar, current)
@@ -423,7 +426,7 @@ func TestTopBarLinksEveryScreen(t *testing.T) {
 			}
 			at = i
 		}
-		mustNotContain(t, bar, `href="/achievements"`, `href="/shop"`, ">Conquistas<", ">Loja<")
+		mustNotContain(t, bar, `href="/achievements"`, `href="/edits"`, `href="/continuity"`, `href="/retired"`, ">Conquistas<", ">Afirmações<", "Mudanças pendentes", `href="/help`)
 		if n := strings.Count(bar, `aria-current="page"`); n != 1 {
 			t.Errorf("%s: %d current links in the top bar", path, n)
 		}
@@ -433,10 +436,10 @@ func TestTopBarLinksEveryScreen(t *testing.T) {
 	open, _, _ := ws.OpenChallenge(t.Context())
 	body := do(t, srv, http.MethodGet, "/challenges/runs/"+open.ID).Body.String()
 	mustContain(t, body, "o-app--focus")
-	mustNotContain(t, body, "c-topbar", `href="/continuity"`, `href="/challenges"`, `href="/progress"`)
+	mustNotContain(t, body, "c-topbar", `href="/shop"`, `href="/challenges"`, `href="/progress"`)
 	post(t, srv, "/challenges/runs/"+open.ID+"/leave", nil)
 
 	body = post(t, srv, "/review/start", nil).Body.String()
 	mustContain(t, body, "o-app--focus")
-	mustNotContain(t, body, "c-topbar", `href="/continuity"`, `href="/challenges"`, `href="/progress"`)
+	mustNotContain(t, body, "c-topbar", `href="/shop"`, `href="/challenges"`, `href="/progress"`)
 }

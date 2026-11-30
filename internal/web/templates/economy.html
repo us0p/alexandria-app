@@ -43,18 +43,7 @@
   {{end}}
 </section>{{end}}{{end}}
 
-{{define "progress"}}<div class="o-panes o-panes--wide">
-  <nav class="o-panes__nav c-sidenav" aria-label="{{t "nav.progress"}}">
-    <ul class="c-sidenav__list">
-      <li><a class="c-sidenav__link{{if .Achievements}} is-active{{end}}" href="/achievements"{{if .Achievements}} aria-current="page"{{end}}>{{t "term.achievements"}}</a></li>
-      <li><a class="c-sidenav__link{{if .Shop}} is-active{{end}}" href="/shop"{{if .Shop}} aria-current="page"{{end}}>{{t "term.shop"}}</a></li>
-    </ul>
-  </nav>
-  {{if .Achievements}}{{template "achievements" .Achievements}}{{end}}
-  {{if .Shop}}{{template "shop" .Shop}}{{end}}
-</div>{{end}}
-
-{{define "achievements"}}<main class="o-panes__detail o-stack c-achievements">
+{{define "achievements"}}<main class="c-page c-achievements">
   <h1 class="c-achievements__title">{{t "term.achievements"}}</h1>
   {{template "notice" .Notice}}
   {{if .Unavailable}}
@@ -83,16 +72,18 @@
   {{end}}
 </main>{{end}}
 
-{{define "shop"}}<main class="o-panes__detail o-stack c-shop">
+{{define "shop"}}<main class="c-page c-shop">
   <h1 class="c-shop__title">{{t "term.shop"}}</h1>
   {{template "notice" .Notice}}
   {{if .Unavailable}}
   <p class="c-shop__lede">{{t "economy.open_library_shop"}}</p>
-  {{else}}{{with .Shop}}
-  <dl class="c-stats">
+  {{else}}<p class="c-shop__lede">{{t "economy.shop_lede"}}</p>
+  {{with .Shop}}<div class="c-shop__layout">
+  <dl class="c-stats c-shop__balance">
     <div class="c-stats__item"><dt>{{t "term.coins"}}</dt><dd><span class="c-chip c-chip--coins"><span aria-hidden="true">●</span> {{.Coins}}</span></dd></div>
     <div class="c-stats__item"><dt>{{t "term.streak_freeze"}}</dt><dd>{{t "economy.held" "held" .Held "max" .Max}}</dd></div>
   </dl>
+  <div class="c-shop__items">
   <article class="c-item o-stack">
     <header class="c-item__head">
       <span class="c-item__icon" aria-hidden="true">❄</span>
@@ -106,5 +97,6 @@
       {{if not .CanBuy}}<span class="c-item__refusal">{{refusal .Refusal}}</span>{{end}}
     </form>
   </article>
+  </div></div>
   {{end}}{{end}}
 </main>{{end}}

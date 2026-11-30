@@ -259,7 +259,8 @@ func TestNoteErrorFromACorrectionLandsInChangeReview(t *testing.T) {
 		"Seu comentário: a propriedade é outra", "A recursão tem a propriedade corrigida.",
 		`id="edit-badge"`, `title="Mudanças esperando revisão">1`)
 	body = do(t, srv, http.MethodGet, "/").Body.String()
-	mustContain(t, body, "c-topbar", "Revisão diária", `href="/edits"`, `title="Mudanças esperando revisão">1`)
+	mustContain(t, body, "c-topbar", "Revisão diária", `class="c-topbar__dot"`)
+	mustNotContain(t, body, `href="/edits"`)
 
 	// The note itself is untouched until the user approves.
 	if got := do(t, srv, http.MethodGet, "/notes?path=recursion.md").Body.String(); strings.Contains(got, "corrigida") {

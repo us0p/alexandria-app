@@ -157,9 +157,9 @@ func TestContinuityBadgeAndAcceptAll(t *testing.T) {
 	ws.proposals = []projection.MatchProposal{proposal("n1", "a.md", "b.md", "x", "y", true), proposal("n2", "c.md", "b.md", "z", "w", false)}
 	srv := continuityServer(t, ws, nil)
 	body := do(t, srv, http.MethodGet, "/").Body.String()
-	mustContain(t, body, `href="/continuity">Afirmações <span class="c-chip c-chip--info c-chip--small" title="Afirmações reconhecidas esperando confirmação">2</span>`)
+	mustContain(t, body, `class="c-topbar__dot"`, `aria-label="Há itens esperando você em Notas"`)
 	body = do(t, srv, http.MethodGet, "/continuity").Body.String()
-	mustContain(t, body, "Sem o modelo de similaridade", "Ir para Configurações")
+	mustContain(t, body, `href="/continuity" aria-current="page">Para confirmar <span class="c-chip c-chip--info c-chip--small">2</span>`, "Sem o modelo de similaridade", "Ir para Configurações")
 	post(t, srv, "/continuity/resolve", url.Values{"all": {"accept"}})
 	if len(ws.decisions) != 2 || !ws.decisions[0].Accept || !ws.decisions[1].Accept {
 		t.Errorf("decisions = %+v", ws.decisions)

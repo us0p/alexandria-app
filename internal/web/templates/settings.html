@@ -1,9 +1,11 @@
-{{define "settings"}}<main class="o-stack c-settings">
+{{define "settings"}}<main class="c-page c-settings">
   <h1 class="c-settings__title">{{t "nav.settings"}}</h1>
   {{template "notice" .Notice}}
+  <div class="c-settings__grid">
+  <div class="c-settings__usage">{{template "settingsUsage" .}}</div>
   {{if .Available}}
-  <form class="c-form o-stack" hx-post="/settings" hx-target="#app" hx-swap="outerHTML" autocomplete="off">
-    <fieldset class="c-form__group o-stack">
+  <form class="c-form c-settings__form" hx-post="/settings" hx-target="#app" hx-swap="outerHTML" autocomplete="off">
+    <fieldset class="c-form__group c-settings__card c-settings__card--provider o-stack">
       <legend class="c-form__legend">{{t "settings.llm_legend"}}</legend>
       <label class="c-field">
         <span class="c-field__label">{{t "settings.provider"}}</span>
@@ -50,7 +52,7 @@
       {{end}}
     </fieldset>
 
-    <fieldset class="c-form__group o-stack">
+    <fieldset class="c-form__group c-settings__card c-settings__card--limits o-stack">
       <legend class="c-form__legend">{{t "settings.limits"}}</legend>
       <label class="c-field">
         <span class="c-field__label">{{t "settings.budget"}}</span>
@@ -69,16 +71,19 @@
       </label>
     </fieldset>
 
-    <div class="o-cluster">
+    <div class="o-cluster c-settings__actions">
       <button class="c-button c-button--primary" type="submit">{{t "settings.save"}}</button>
       <button class="c-button c-button--ghost" type="button" hx-post="/settings/test" hx-include="closest form" hx-target="#settings-test" hx-swap="outerHTML">{{t "settings.test"}}</button>
     </div>
-    <div id="settings-test" aria-live="polite"></div>
+    <div id="settings-test" class="c-settings__test" aria-live="polite"></div>
   </form>
   {{end}}
-  {{template "similarityModel" .Similarity}}
+  <div class="c-settings__similarity">{{template "similarityModel" .Similarity}}</div>
+  </div>
   <p class="c-field__hint"><a href="/welcome">{{t "settings.redo_setup"}}</a>{{t "settings.redo_setup_rest"}}</p>
 </main>{{end}}
+
+{{define "settingsUsage"}}{{end}}
 
 {{define "settingsTest"}}<div id="settings-test" aria-live="polite">{{template "notice" .}}</div>{{end}}
 

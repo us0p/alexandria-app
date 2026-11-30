@@ -82,7 +82,10 @@ func run(log *slog.Logger) error {
 		Title:  "Alexandria",
 		Width:  1200,
 		Height: 800,
-		URL:    "/",
+		// The layout works down to 300px wide (docs/design-system.md, Layout).
+		MinWidth:  300,
+		MinHeight: 400,
+		URL:       "/",
 	})
 	return app.Run()
 }

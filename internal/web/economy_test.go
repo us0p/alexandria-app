@@ -66,20 +66,21 @@ func TestCelebrationBannerUntilDismissed(t *testing.T) {
 func TestAchievementsScreen(t *testing.T) {
 	srv, ws := seenServer(t, 10)
 	body := do(t, srv, http.MethodGet, "/achievements").Body.String()
-	mustContain(t, body, `href="/progress" aria-current="page">Progresso`, `aria-label="Progresso"`, `href="/achievements" aria-current="page">Conquistas`, `href="/shop">Loja`, "0 de 18 desbloqueadas", "Sequência de 7 dias",
+	mustContain(t, body, `href="/progress" aria-current="page">Progresso`, `href="/shop">Loja`, "0 de 18 desbloqueadas", "Sequência de 7 dias",
 		`aria-valuemax="7" aria-valuenow="1"`, "1 / 7", "Impecável", "1000 Afirmações consolidadas", "Primeira Lacuna fechada")
 	playLevel1(t, srv, ws)
 	body = do(t, srv, http.MethodGet, "/achievements").Body.String()
 	mustContain(t, body, "2 de 18 desbloqueadas", "c-achievement--unlocked", "✓</span> Desbloqueada")
 	// Progresso opens on Conquistas.
 	body = do(t, srv, http.MethodGet, "/progress").Body.String()
-	mustContain(t, body, `href="/achievements" aria-current="page">Conquistas`, "2 de 18 desbloqueadas")
+	mustContain(t, body, `href="/progress" aria-current="page">Progresso`, "2 de 18 desbloqueadas")
+	mustNotContain(t, body, `href="/achievements"`)
 }
 
 func TestShopBuysAStreakFreeze(t *testing.T) {
 	srv, ws := seenServer(t, 10)
 	body := do(t, srv, http.MethodGet, "/shop").Body.String()
-	mustContain(t, body, `href="/progress" aria-current="page">Progresso`, `href="/achievements">Conquistas`, `href="/shop" aria-current="page">Loja`, "Congelar sequência", "100 Moedas", "0 de 2", "Moedas insuficientes.", "disabled")
+	mustContain(t, body, `href="/progress">Progresso`, `href="/shop" aria-current="page">Loja`, "Congelar sequência", "100 Moedas", "0 de 2", "Moedas insuficientes.", "disabled")
 	mustContain(t, post(t, srv, "/shop/freeze", nil).Body.String(), "Moedas insuficientes.")
 
 	playLevel1(t, srv, ws) // 50 Coins for the level, 75 from Achievements

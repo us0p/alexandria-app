@@ -1,27 +1,17 @@
 {{define "editBadge"}}<span id="edit-badge" class="c-edit-badge"{{if .OOB}} hx-swap-oob="true"{{end}}>
   {{- if .Pending}}<span class="c-chip c-chip--info c-chip--small" title="{{t "edits.badge_title"}}">{{.Pending}}<span class="u-visually-hidden"> {{t "edits.pending_sr" "count" .Pending}}</span></span>{{end}}
-  {{- if .Conflicts}}<span class="c-chip c-chip--info c-chip--small" title="{{t "edits.conflicts_title"}}">{{t "edits.conflicts_n" "count" .Conflicts}}</span>{{end -}}
 </span>{{end}}
 
 {{define "claimsFlagged"}}{{template "claims" .Claims}}{{with .Badge}}{{template "editBadge" .}}{{end}}{{end}}
 
-{{define "edits"}}<div class="o-panes o-panes--wide">
-  <nav class="o-panes__nav c-sidenav" aria-label="{{t "edits.nav"}}">
-    <ul class="c-sidenav__list">
-      <li><a class="c-sidenav__link{{if eq .Section "review"}} is-active{{end}}" href="/edits"{{if eq .Section "review"}} aria-current="page"{{end}}>{{t "term.change_review"}} <span class="c-chip c-chip--info c-chip--small">{{.Pending}}</span></a></li>
-      <li><a class="c-sidenav__link{{if eq .Section "conflicts"}} is-active{{end}}" href="/edits/conflicts"{{if eq .Section "conflicts"}} aria-current="page"{{end}}>{{t "term.conflicts"}} {{if .Conflicts}}<span class="c-chip c-chip--conflict c-chip--small">{{.Conflicts}}</span>{{else}}<span class="c-count">0</span>{{end}}</a></li>
-      <li><a class="c-sidenav__link{{if eq .Section "history"}} is-active{{end}}" href="/history"{{if eq .Section "history"}} aria-current="page"{{end}}>{{t "term.history"}}</a></li>
-    </ul>
-  </nav>
-  <section class="o-panes__detail c-review o-stack" aria-label="{{t "edits.section"}}">
+{{define "edits"}}  <section class="o-panes__detail c-review o-stack" aria-label="{{t "edits.section"}}">
     {{template "notice" .Notice}}
     {{if .Available}}
     {{if eq .Section "review"}}{{template "changeReview" .}}{{end}}
     {{if eq .Section "conflicts"}}{{template "conflicts" .}}{{end}}
     {{if eq .Section "history"}}{{template "noteHistory" .}}{{end}}
     {{end}}
-  </section>
-</div>{{end}}
+  </section>{{end}}
 
 {{define "changeReview"}}
 <header class="c-review__header">

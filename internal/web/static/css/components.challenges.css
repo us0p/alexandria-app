@@ -12,8 +12,7 @@
 
 /* "Desafios" */
 .c-challenges {
-  padding: var(--space-8) var(--space-6);
-  max-width: 960px;
+  padding: var(--space-6);
 }
 
 .c-challenges__title {
@@ -57,7 +56,7 @@
 
 .c-levels {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
   gap: var(--space-4);
   margin: 0;
   padding: 0;
