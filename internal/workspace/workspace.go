@@ -147,7 +147,7 @@ func Open(ctx context.Context, root string, cfg Config) (*Workspace, error) {
 
 // Projectors are the cache tables of a workspace.
 func Projectors() []cache.Projector {
-	return []cache.Projector{projection.Notes{}, projection.Claims{}, projection.Review{}, projection.NoteEdits{}, projection.Challenges{}, projection.Coins{}, projection.Links{}, projection.Usage{}, projection.Economy{}}
+	return []cache.Projector{projection.Notes{}, projection.Claims{}, projection.Review{}, projection.NoteEdits{}, projection.Challenges{}, projection.Coins{}, projection.Links{}, projection.Usage{}, projection.Rereads{}, projection.Economy{}}
 }
 
 // ProjectorsIn are the Projectors with the day boundary of loc (nil is
