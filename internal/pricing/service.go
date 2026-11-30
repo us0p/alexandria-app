@@ -377,11 +377,22 @@ func (s *Service) Current(ref ModelRef) (ModelPrice, PriceStatus) {
 	return s.PriceAt(ref, s.opt.Now())
 }
 
-// RateAt returns the BRL per USD for the calendar day of t (read in t's own
-// location) and when the app fetched it. A day without a PTAX (weekend,
-// holiday, or not yet published) uses the most recent earlier rate. ok is
-// false when no rate at or before that day is known.
-func (s *Service) RateAt(day time.Time) (brlPerUSD float64, fetchedAt time.Time, ok bool) {
+// Rate is an exchange rate in force on a day.
+type Rate struct {
+	// BRLPerUSD is the selling PTAX.
+	BRLPerUSD float64
+	// Day is the PTAX bulletin's date ("2006-01-02"): earlier than the day
+	// asked for on weekends and holidays.
+	Day string
+	// FetchedAt is when the app fetched the rate feed.
+	FetchedAt time.Time
+}
+
+// RateOn returns the rate in force on the calendar day of day (read in its
+// own location): that day's PTAX or, without one (weekend, holiday, or not
+// yet published), the most recent earlier one. ok is false when no rate at
+// or before that day is known.
+func (s *Service) RateOn(day time.Time) (Rate, bool) {
 	key := day.Format(DayLayout)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -392,9 +403,16 @@ func (s *Service) RateAt(day time.Time) (brlPerUSD float64, fetchedAt time.Time,
 		}
 	}
 	if best == "" {
-		return 0, time.Time{}, false
+		return Rate{}, false
 	}
-	return s.data.Rates[best], s.data.RatesFetched, true
+	return Rate{BRLPerUSD: s.data.Rates[best], Day: best, FetchedAt: s.data.RatesFetched}, true
+}
+
+// RateAt returns the BRL per USD for the calendar day of t and when the app
+// fetched it (see RateOn).
+func (s *Service) RateAt(day time.Time) (brlPerUSD float64, fetchedAt time.Time, ok bool) {
+	r, ok := s.RateOn(day)
+	return r.BRLPerUSD, r.FetchedAt, ok
 }
 
 func (st State) String() string {

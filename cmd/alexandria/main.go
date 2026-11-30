@@ -46,11 +46,12 @@ func run(log *slog.Logger) error {
 	}
 
 	// Prices and the exchange rate load in the background; nothing waits on
-	// them (ADR 0008). The AI Cost screen (S14) reads this service.
-	defer startPriceFeeds(log, cfg.CacheDir)()
+	// them (ADR 0008). Settings reads the same service for the AI Cost card.
+	feeds, stopFeeds := startPriceFeeds(log, cfg.CacheDir)
+	defer stopFeeds()
 
 	if cfg.Serve != "" {
-		srv, err := launch.NewServer(log, cfg, web.Options{})
+		srv, err := launch.NewServer(log, cfg, web.Options{Prices: feeds})
 		if err != nil {
 			return err
 		}
@@ -61,7 +62,7 @@ func run(log *slog.Logger) error {
 	}
 
 	picker := &dialogPicker{}
-	srv, err := launch.NewServer(log, cfg, web.Options{Picker: picker})
+	srv, err := launch.NewServer(log, cfg, web.Options{Picker: picker, Prices: feeds})
 	if err != nil {
 		return err
 	}
@@ -93,22 +94,22 @@ func run(log *slog.Logger) error {
 // startPriceFeeds starts the price and exchange-rate refresh and returns the
 // function that stops it. A failure to set it up is logged, not fatal: only
 // the reais figures go missing.
-func startPriceFeeds(log *slog.Logger, cacheDir string) (stop func()) {
+func startPriceFeeds(log *slog.Logger, cacheDir string) (feeds web.PriceFeeds, stop func()) {
 	if cacheDir == "" {
 		dir, err := os.UserCacheDir()
 		if err != nil {
 			log.Warn("price feeds disabled: no cache directory", "err", err)
-			return func() {}
+			return nil, func() {}
 		}
 		cacheDir = dir
 	}
-	feeds, err := pricing.New(pricing.Options{CacheDir: cacheDir, Log: log})
+	svc, err := pricing.New(pricing.Options{CacheDir: cacheDir, Log: log})
 	if err != nil {
 		log.Warn("price feeds disabled", "err", err)
-		return func() {}
+		return nil, func() {}
 	}
-	feeds.Start()
-	return feeds.Stop
+	svc.Start()
+	return svc, svc.Stop
 }
 
 // dialogPicker asks for the Library folder with the native Wails dialog.

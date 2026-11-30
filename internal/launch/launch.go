@@ -103,6 +103,9 @@ func NewServer(log *slog.Logger, c Config, opts web.Options) (*web.Server, error
 	}
 	dirs.NoteEdits = workspace.NoteEditConfig{NewProvider: backend.correctionLLM}
 	dirs.AppLanguage = backend.appLanguage
+	if opts.Prices != nil {
+		wirePrices(&dirs, store, opts.Prices)
+	}
 	models := newModelManager(dirs.CacheDir, bundledRuntime())
 	dirs.Continuity = workspace.ContinuityConfig{NewEmbedder: models.embedder, NewJudge: backend.judge, Log: log}
 	if opts.Model == nil {

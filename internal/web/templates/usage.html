@@ -1,0 +1,34 @@
+{{define "settingsUsage"}}{{with .Usage}}{{template "usageCard" .}}{{end}}{{end}}
+
+{{define "usageCard"}}<section id="usage-card" class="c-usage o-stack" aria-labelledby="usage-title"{{if .Retrying}} hx-get="/settings/usage" hx-trigger="load delay:{{.Delay}}" hx-target="#usage-card" hx-swap="outerHTML"{{end}}>
+  <h2 class="c-usage__title" id="usage-title">{{t "usage.title"}} <span class="c-usage__scope">{{t "usage.all_devices"}}</span></h2>
+  <div class="c-usage__stats">
+    {{template "usageStat" .Today}}
+    {{template "usageStat" .Month}}
+    <div class="c-usage__breakdown">
+      <span class="c-usage__label">{{.BreakdownTitle}}</span>
+      {{range .Breakdown}}<div class="c-usage__row"><span>{{.Label}}</span><span>{{.Amount}}</span></div>{{end}}
+    </div>
+  </div>
+  <div class="c-usage__chart" role="img" aria-label="{{.ChartSummary}}">
+    {{range .Bars}}<i class="c-usage__bar{{if .Today}} c-usage__bar--today{{end}}" style="height: {{.Height}}%" title="{{.Label}}"></i>{{end}}
+  </div>
+  {{range .Notes}}<p class="c-usage__note">{{.}}</p>{{end}}
+  <div class="c-usage__source">
+    <p class="c-usage__line">{{with .PriceChip}}<span class="c-chip c-chip--small {{if .OK}}c-chip--correct{{else}}c-chip--wrong{{end}}">{{.Text}}</span> {{end}}{{.PriceLine}}</p>
+    <p class="c-usage__line">{{.RateLine}}</p>
+  </div>
+  {{if or .Offline .Retry}}
+  <div class="c-usage__offline">
+    {{range .Offline}}<p class="c-usage__line">{{.}}</p>{{end}}
+    {{if .Retry}}<button class="c-button c-button--ghost" type="button" hx-post="/settings/usage/retry" hx-target="#usage-card" hx-swap="outerHTML"{{if .Retrying}} disabled{{end}}>{{if .Retrying}}{{t "usage.retrying"}}{{else}}{{t "usage.retry"}}{{end}}</button>{{end}}
+  </div>
+  {{end}}
+</section>{{end}}
+
+{{define "usageStat"}}<div class="c-usage__stat">
+  <span class="c-usage__label">{{.Label}}</span>
+  <span class="c-usage__value">{{.Cost}}</span>
+  <span class="c-usage__detail">{{.Detail}}</span>
+  {{if .HasMeter}}<div class="c-usage__meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{.Meter}}" aria-label="{{.MeterLabel}}"><i style="width: {{.Meter}}%"></i></div>{{end}}
+</div>{{end}}
