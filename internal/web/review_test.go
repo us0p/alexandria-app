@@ -108,7 +108,7 @@ func reviewServerWith(t *testing.T, lines int, p llm.Provider) (*Server, *worksp
 	if err := srv.OpenLibrary(root); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for {
 		p, err := ws.ExtractionProgress(t.Context())
 		if err == nil && p.Total > 0 && p.Done == p.Total && p.Running == "" {

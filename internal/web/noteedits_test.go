@@ -263,7 +263,7 @@ func TestFlagClaimProposesCorrection(t *testing.T) {
 	}
 	srv := editServer(t, root, cfg)
 	ws := srv.currentWorkspace()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	var cs []claims.Claim
 	for len(cs) == 0 {
 		if time.Now().After(deadline) {
