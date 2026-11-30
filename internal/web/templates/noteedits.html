@@ -16,7 +16,7 @@
 {{define "changeReview"}}
 <header class="c-review__header">
   <div>
-    <h1 class="c-review__title">{{t "term.change_review"}}</h1>
+    <h1 class="c-review__title">{{t "term.change_review"}}{{template "help" "change_review"}}</h1>
     <p class="c-review__lede">{{t "edits.review_lede"}}</p>
   </div>
   <form hx-post="/edits/ids" hx-disabled-elt="find button"><button class="c-button c-button--ghost" type="submit">{{t "edits.gen_ids"}}</button></form>
@@ -73,7 +73,7 @@
 {{define "conflicts"}}
 <header class="c-review__header">
   <div>
-    <h1 class="c-review__title">{{t "term.conflicts"}}</h1>
+    <h1 class="c-review__title">{{t "term.conflicts"}}{{template "help" "conflict"}}</h1>
     <p class="c-review__lede">{{t "edits.conflicts_lede"}}</p>
   </div>
 </header>
@@ -165,7 +165,7 @@
 {{define "noteHistory"}}
 <header class="c-review__header">
   <div>
-    <h1 class="c-review__title">{{t "term.history"}}</h1>
+    <h1 class="c-review__title">{{t "term.history"}}{{template "help" "history"}}</h1>
     <p class="c-review__lede">{{t "edits.history_lede"}}</p>
   </div>
 </header>

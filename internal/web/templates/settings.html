@@ -1,5 +1,6 @@
 {{define "settings"}}<main class="c-page c-settings">
   <h1 class="c-settings__title">{{t "nav.settings"}}</h1>
+  <p class="c-settings__lede">{{t "settings.lede"}}</p>
   {{template "notice" .Notice}}
   <div class="c-settings__grid">
   <div class="c-settings__usage">{{template "settingsUsage" .}}</div>
@@ -53,7 +54,7 @@
     </fieldset>
 
     <fieldset class="c-form__group c-settings__card c-settings__card--limits o-stack">
-      <legend class="c-form__legend">{{t "settings.limits"}}</legend>
+      <legend class="c-form__legend">{{t "settings.limits"}}{{template "help" "limits"}}</legend>
       <label class="c-field">
         <span class="c-field__label">{{t "settings.budget"}}</span>
         <input class="c-field__input" type="number" name="dailyTokenBudget" min="1" step="1" value="{{.DailyTokenBudget}}" required>

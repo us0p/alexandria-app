@@ -1,6 +1,7 @@
 {{define "today"}}<main class="c-page c-today">
   <h1 class="u-visually-hidden">{{t "nav.today"}}</h1>
   <div class="c-today__top o-stack">
+  {{if .Library}}<p class="c-today__lede">{{t "today.lede"}}</p>{{end}}
   {{template "notice" .Notice}}
   {{template "celebrations" .Economy}}
 
@@ -43,13 +44,13 @@
   <div class="c-today__cell c-today__cell--library o-stack">
   {{with .Library}}
   <section class="c-library o-stack" aria-labelledby="library-title">
-    <h2 id="library-title" class="c-library__title">{{t "term.library"}}</h2>
+    <h2 id="library-title" class="c-library__title">{{t "term.library"}}{{template "help" "library"}}</h2>
     <p class="c-library__root">{{.Root}}</p>
     <dl class="c-stats">
       <div class="c-stats__item"><dt>{{t "term.notes"}}</dt><dd>{{.Notes}}</dd></div>
-      <div class="c-stats__item"><dt>{{t "term.topics"}}</dt><dd>{{.Topics}}</dd></div>
-      <div class="c-stats__item"><dt>{{t "term.gaps"}}</dt><dd>{{.Gaps}}</dd></div>
-      <div class="c-stats__item"><dt>{{t "term.warnings"}}</dt><dd>{{.Warnings}}</dd></div>
+      <div class="c-stats__item"><dt>{{t "term.topics"}}{{template "help" "topic"}}</dt><dd>{{.Topics}}</dd></div>
+      <div class="c-stats__item"><dt>{{t "term.gaps"}}{{template "help" "gap"}}</dt><dd>{{.Gaps}}</dd></div>
+      <div class="c-stats__item"><dt>{{t "term.warnings"}}{{template "help" "warnings"}}</dt><dd>{{.Warnings}}</dd></div>
     </dl>
     <div class="o-cluster">
       <a class="c-button c-button--primary" href="/notes">{{t "today.open_notes"}}</a>
@@ -75,7 +76,7 @@
   <div class="c-reread__panel">
     <div class="c-reread__head">
       <div class="o-cluster">
-        <h2 id="reread-title" class="c-reread__title">{{t "today.reread"}}</h2>
+        <h2 id="reread-title" class="c-reread__title">{{t "today.reread"}}{{template "help" "reread"}}</h2>
         <span id="reread-count" class="c-chip c-chip--small" aria-label="{{t "reread.count_label" "count" .Reread.Count}}">{{.Reread.Count}}</span>
       </div>
       <p class="c-reread__lede">{{t "reread.lede"}}</p>

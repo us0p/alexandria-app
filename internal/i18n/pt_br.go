@@ -16,6 +16,7 @@ func ptBR() Catalog {
 		ptBREconomy(),
 		ptBRLayout(),
 		ptBRReread(),
+		ptBRHelp(),
 	)
 }
 

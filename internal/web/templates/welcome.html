@@ -15,6 +15,7 @@
 </main>{{end}}
 
 {{define "welcomeNav"}}<div class="o-cluster c-welcome__nav">
+  {{if not .Next}}<a class="c-button c-button--ghost" href="{{howHref}}">{{t "welcome.how"}}</a>{{end}}
   {{if and .Next (or (ne .Step "library") (not .Library))}}<a class="c-button c-button--ghost" href="/welcome?step={{.Next}}">{{t "welcome.skip"}}</a>{{end}}
   <button class="c-button c-button--ghost" type="button" hx-post="/welcome/done">{{if .Next}}{{t "welcome.skip_all"}}{{else}}{{t "welcome.finish"}}{{end}}</button>
 </div>{{end}}

@@ -53,6 +53,7 @@ func funcsFor(lang i18n.Lang) template.FuncMap {
 		return template.HTML(i18n.T(lang, key, safe...)) //nolint:gosec // catalog text is trusted; arguments are escaped above
 	}
 	fm["lang"] = func() string { return string(lang) }
+	helpFuncs(lang, fm)
 	fm["verdictLabel"] = func(v review.Verdict) string { return verdictLabel(lang, v) }
 	fm["tierLabel"] = func(t questions.Tier) string { return tierLabel(lang, t) }
 	fm["criteria"] = func() []criterion { return feedbackCriteria(lang) }

@@ -13,7 +13,8 @@
   </article>{{end}}
 
 {{define "noteList"}}
-<h1 class="c-list__title">{{if .Topic}}{{.Topic}}{{else}}{{t "term.notes"}}{{end}} <span class="c-count">{{len .Notes}}</span></h1>
+<h1 class="c-list__title">{{if .Topic}}{{.Topic}}{{else}}{{t "term.notes"}}{{end}} <span class="c-count">{{len .Notes}}</span>{{if not .Topic}}{{template "help" "notes"}}{{end}}</h1>
+<p class="c-list__lede">{{t "browser.lede"}}</p>
 <ul class="c-list__items">
   {{$sel := .Selected}}{{$topic := .Topic}}
   {{range .Notes}}
@@ -28,7 +29,7 @@
 {{end}}
 
 {{define "gapList"}}
-<h1 class="c-list__title">{{t "term.gaps"}} <span class="c-count">{{len .Gaps}}</span></h1>
+<h1 class="c-list__title">{{t "term.gaps"}} <span class="c-count">{{len .Gaps}}</span>{{template "help" "gap"}}</h1>
 <p class="c-list__lede">{{t "browser.gaps_lede"}}</p>
 <ul class="c-list__items">
   {{$sel := .Selected}}
@@ -56,7 +57,7 @@
 
 {{define "warningList"}}
 <div id="warning-list">
-<h1 class="c-list__title">{{t "term.warnings"}} <span class="c-count">{{.Counts.Warnings}}</span></h1>
+<h1 class="c-list__title">{{t "term.warnings"}} <span class="c-count">{{.Counts.Warnings}}</span>{{template "help" "warnings"}}</h1>
 <p class="c-list__lede">{{t "fix.lede"}}</p>
 {{template "notice" .ListNotice}}
 {{$sel := .Selected}}

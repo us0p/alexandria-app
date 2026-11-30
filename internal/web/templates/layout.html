@@ -9,6 +9,7 @@
   <script src="/static/js/countdown.js" defer></script>
   <script src="/static/js/countup.js" defer></script>
   <script src="/static/js/shell.js" defer></script>
+  <script src="/static/js/help.js" defer></script>
 </head>
 <body>
 {{template "app" .}}
@@ -34,6 +35,7 @@
     </nav>
     <button class="c-button c-button--ghost c-topbar__theme" type="button"
             hx-post="/theme" hx-target="#app" hx-swap="outerHTML"><span class="c-topbar__theme-icon" aria-hidden="true">{{if eq .Theme "dark"}}☀{{else}}☾{{end}}</span><span class="c-topbar__theme-label">{{if eq .Theme "dark"}}{{t "theme.to_light"}}{{else}}{{t "theme.to_dark"}}{{end}}</span></button>
+    <a class="c-button c-button--ghost c-topbar__help" href="{{howHref}}" aria-label="{{t "how.open"}}" title="{{t "how.open"}}"{{if .How}} aria-current="page"{{end}}><span aria-hidden="true">?</span></a>
   </header>
   {{if .Nav}}{{template "notesFrame" .}}
   {{else if .Browse}}<div class="o-notes"><div class="o-panes o-panes--list">{{template "browser" .Browse}}</div></div>
@@ -47,6 +49,7 @@
     {{if .Achievements}}{{template "achievements" .Achievements}}{{end}}
     {{if .Shop}}{{template "shop" .Shop}}{{end}}
     {{if .Welcome}}{{template "welcome" .Welcome}}{{end}}
+    {{if .How}}{{template "how" .How}}{{end}}
   </div>
   {{end}}
   {{end}}
@@ -67,24 +70,24 @@
 </div>{{end}}
 
 {{define "notesNav"}}{{$a := .Active}}
-<h2 class="c-sidenav__heading">{{t "term.library"}}</h2>
+<div class="c-sidenav__head"><h2 class="c-sidenav__heading">{{t "term.library"}}</h2>{{template "help" "library"}}</div>
 <ul class="c-sidenav__list">
   <li><a class="c-sidenav__link{{if and (eq $a "notes") (not .Topic)}} is-active{{end}}" href="/notes"{{if and (eq $a "notes") (not .Topic)}} aria-current="page"{{end}}>{{t "term.notes"}} <span class="c-count">{{.Notes}}</span></a></li>
-  <li><a class="c-sidenav__link{{if eq $a "gaps"}} is-active{{end}}" href="/gaps"{{if eq $a "gaps"}} aria-current="page"{{end}}>{{t "term.gaps"}} <span class="c-chip c-chip--gap c-chip--small">{{.Gaps}}</span></a></li>
-  <li><a class="c-sidenav__link{{if eq $a "warnings"}} is-active{{end}}" href="/warnings"{{if eq $a "warnings"}} aria-current="page"{{end}}>{{t "term.warnings"}} <span class="c-count">{{.Warnings}}</span></a></li>
+  <li><a class="c-sidenav__link{{if eq $a "gaps"}} is-active{{end}}" href="/gaps"{{if eq $a "gaps"}} aria-current="page"{{end}}>{{t "term.gaps"}} <span class="c-chip c-chip--gap c-chip--small">{{.Gaps}}</span></a>{{template "help" "gap"}}</li>
+  <li><a class="c-sidenav__link{{if eq $a "warnings"}} is-active{{end}}" href="/warnings"{{if eq $a "warnings"}} aria-current="page"{{end}}>{{t "term.warnings"}} <span class="c-count">{{.Warnings}}</span></a>{{template "help" "warnings"}}</li>
 </ul>
-<h2 class="c-sidenav__heading">{{t "nav.group_edits"}}</h2>
+<div class="c-sidenav__head"><h2 class="c-sidenav__heading">{{t "nav.group_edits"}}</h2>{{template "help" "change_review"}}</div>
 <ul class="c-sidenav__list">
   <li><a class="c-sidenav__link{{if eq $a "review"}} is-active{{end}}" href="/edits"{{if eq $a "review"}} aria-current="page"{{end}}>{{t "term.change_review"}} {{if .Badge}}{{template "editBadge" .Badge}}{{else}}<span class="c-count">0</span>{{end}}</a></li>
-  <li><a class="c-sidenav__link{{if eq $a "conflicts"}} is-active{{end}}" href="/edits/conflicts"{{if eq $a "conflicts"}} aria-current="page"{{end}}>{{t "term.conflicts"}} {{if .Conflicts}}<span class="c-chip c-chip--conflict c-chip--small">{{.Conflicts}}</span>{{else}}<span class="c-count">0</span>{{end}}</a></li>
-  <li><a class="c-sidenav__link{{if eq $a "history"}} is-active{{end}}" href="/history"{{if eq $a "history"}} aria-current="page"{{end}}>{{t "term.history"}}</a></li>
+  <li><a class="c-sidenav__link{{if eq $a "conflicts"}} is-active{{end}}" href="/edits/conflicts"{{if eq $a "conflicts"}} aria-current="page"{{end}}>{{t "term.conflicts"}} {{if .Conflicts}}<span class="c-chip c-chip--conflict c-chip--small">{{.Conflicts}}</span>{{else}}<span class="c-count">0</span>{{end}}</a>{{template "help" "conflict"}}</li>
+  <li><a class="c-sidenav__link{{if eq $a "history"}} is-active{{end}}" href="/history"{{if eq $a "history"}} aria-current="page"{{end}}>{{t "term.history"}}</a>{{template "help" "history"}}</li>
 </ul>
-<h2 class="c-sidenav__heading">{{t "term.claims"}}</h2>
+<div class="c-sidenav__head"><h2 class="c-sidenav__heading">{{t "term.claims"}}</h2>{{template "help" "claim"}}</div>
 <ul class="c-sidenav__list">
-  <li><a class="c-sidenav__link{{if eq $a "matches"}} is-active{{end}}" href="/continuity"{{if eq $a "matches"}} aria-current="page"{{end}}>{{t "continuity.matches"}} {{if .Matches}}<span class="c-chip c-chip--info c-chip--small">{{.Matches}}</span>{{else}}<span class="c-count">0</span>{{end}}</a></li>
-  <li><a class="c-sidenav__link{{if eq $a "retired"}} is-active{{end}}" href="/retired"{{if eq $a "retired"}} aria-current="page"{{end}}>{{t "continuity.retired"}} <span class="c-count">{{.Retired}}</span></a></li>
+  <li><a class="c-sidenav__link{{if eq $a "matches"}} is-active{{end}}" href="/continuity"{{if eq $a "matches"}} aria-current="page"{{end}}>{{t "continuity.matches"}} {{if .Matches}}<span class="c-chip c-chip--info c-chip--small">{{.Matches}}</span>{{else}}<span class="c-count">0</span>{{end}}</a>{{template "help" "matches"}}</li>
+  <li><a class="c-sidenav__link{{if eq $a "retired"}} is-active{{end}}" href="/retired"{{if eq $a "retired"}} aria-current="page"{{end}}>{{t "continuity.retired"}} <span class="c-count">{{.Retired}}</span></a>{{template "help" "retired"}}</li>
 </ul>
-<h2 class="c-sidenav__heading">{{t "term.topics"}}</h2>
+<div class="c-sidenav__head"><h2 class="c-sidenav__heading">{{t "term.topics"}}</h2>{{template "help" "topic"}}</div>
 <ul class="c-sidenav__list">
   {{$topic := .Topic}}{{$levels := .TopicLevels}}
   {{range .Topics}}
