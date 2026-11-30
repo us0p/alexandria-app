@@ -30,7 +30,7 @@ func TestRereadFromADailyReviewAnswerEndToEnd(t *testing.T) {
 	body = do(t, srv, http.MethodGet, rereadHref(it.NotePath, it.StartLine, it.EndLine)).Body.String()
 	mustContain(t, body, "c-rereadbar", "Você respondeu: não lembro", "Você respondeu: meio certo", `id="passage"`, "✓ Já reli")
 
-	mustContain(t, post(t, srv, "/rereads/"+it.ID+"/done", nil).Body.String(), ">0</span>")
+	mustContain(t, post(t, srv, "/rereads/"+it.ID+"/done", nil).Body.String(), `id="reread-count"`, "hidden")
 	mustContain(t, do(t, srv, http.MethodGet, "/").Body.String(), "Nada para reler por enquanto.")
 	mustContain(t, post(t, srv, "/rereads/"+it.ID+"/done", nil).Body.String(), "Esse trecho já saiu de Para reler.")
 }

@@ -114,6 +114,7 @@ func enUsage() Catalog {
 		"usage.when_other":      "on {date}, at {time}",
 		"usage.unknown_date":    "—",
 		"usage.ago.now":         "just now",
+		"usage.none_month":      "No AI usage this month yet.",
 		"usage.ago.minutes":     "{count} min ago",
 		"usage.ago.hours":       "{count} h ago",
 		"usage.ago.days":        "{count} d ago",

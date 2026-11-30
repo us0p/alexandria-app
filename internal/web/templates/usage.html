@@ -5,14 +5,15 @@
   <div class="c-usage__stats">
     {{template "usageStat" .Today}}
     {{template "usageStat" .Month}}
-    <div class="c-usage__breakdown">
+    {{if not .NoUsage}}<div class="c-usage__breakdown">
       <span class="c-usage__label">{{.BreakdownTitle}}</span>
       {{range .Breakdown}}<div class="c-usage__row"><span>{{.Label}}</span><span>{{.Amount}}</span></div>{{end}}
-    </div>
+    </div>{{end}}
   </div>
-  <div class="c-usage__chart" role="img" aria-label="{{.ChartSummary}}">
+  {{if .NoUsage}}<p class="c-usage__note">{{t "usage.none_month"}}</p>
+  {{else}}<div class="c-usage__chart" role="img" aria-label="{{.ChartSummary}}">
     {{range .Bars}}<i class="c-usage__bar{{if .Today}} c-usage__bar--today{{end}}" style="height: {{.Height}}%" title="{{.Label}}"></i>{{end}}
-  </div>
+  </div>{{end}}
   {{range .Notes}}<p class="c-usage__note">{{.}}</p>{{end}}
   <div class="c-usage__source">
     <p class="c-usage__line">{{with .PriceChip}}<span class="c-chip c-chip--small {{if .OK}}c-chip--correct{{else}}c-chip--wrong{{end}}">{{.Text}}</span> {{end}}{{.PriceLine}}</p>

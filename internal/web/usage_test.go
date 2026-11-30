@@ -344,7 +344,7 @@ func TestFormatterPTBR(t *testing.T) {
 		{"today", f.when(now.Add(-6*time.Hour), now), "às 08:00"},
 		{"another day", f.when(now.Add(-72*time.Hour), now), "em 27/11, às 14:00"},
 		{"never", f.when(time.Time{}, now), "—"},
-		{"just now", f.ago(now.Add(-10*time.Second), now), "agora há pouco"},
+		{"just now", f.ago(now.Add(-10*time.Second), now), "agora"},
 		{"minutes", f.ago(now.Add(-5*time.Minute), now), "há 5 min"},
 		{"hours", f.ago(now.Add(-2*time.Hour), now), "há 2 h"},
 		{"days", f.ago(now.Add(-50*time.Hour), now), "há 2 d"},

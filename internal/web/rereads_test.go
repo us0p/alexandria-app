@@ -151,7 +151,7 @@ func TestTodayShowsTheRereadColumn(t *testing.T) {
 func TestTodayRereadEmptyState(t *testing.T) {
 	srv, _ := rereadServer(t, nil)
 	body := do(t, srv, http.MethodGet, "/").Body.String()
-	mustContain(t, body, "Para reler", "Nada para reler por enquanto.", `id="reread-count"`, ">0</span>")
+	mustContain(t, body, "Para reler", "Nada para reler por enquanto.", `id="reread-count"`, "hidden></span>")
 	mustNotContain(t, body, "c-reread__day")
 	// Without a Reread list at all (the in-memory Workspace) the column is empty too.
 	srv, _ = openServer(t)
@@ -225,7 +225,7 @@ func TestMarkRereadWithAStaleIDShowsAFriendlyNotice(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d", rec.Code)
 	}
-	mustContain(t, rec.Body.String(), "Esse trecho já saiu de Para reler.", "c-notice--info", ">0</span>")
+	mustContain(t, rec.Body.String(), "Esse trecho já saiu de Para reler.", "c-notice--info", "hidden")
 	if len(ws.marked) != 0 {
 		t.Errorf("marked %v", ws.marked)
 	}

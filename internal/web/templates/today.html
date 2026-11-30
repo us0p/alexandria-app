@@ -77,7 +77,7 @@
     <div class="c-reread__head">
       <div class="o-cluster">
         <h2 id="reread-title" class="c-reread__title">{{t "today.reread"}}{{template "help" "reread"}}</h2>
-        <span id="reread-count" class="c-chip c-chip--small" aria-label="{{t "reread.count_label" "count" .Reread.Count}}">{{.Reread.Count}}</span>
+        <span id="reread-count" class="c-chip c-chip--small"{{if .Reread.Count}} aria-label="{{t "reread.count_label" "count" .Reread.Count}}"{{else}} hidden{{end}}>{{if .Reread.Count}}{{.Reread.Count}}{{end}}</span>
       </div>
       <p class="c-reread__lede">{{t "reread.lede"}}</p>
     </div>
@@ -103,5 +103,5 @@
      a notice otherwise, and the column's count and list swapped out of band
      where Hoje is on the page. */}}
 {{define "rereadDone"}}{{if .Notice}}<p class="c-notice c-notice--{{.Level}}" role="status">{{.Notice}}</p>{{end}}{{with .Column}}
-<span id="reread-count" class="c-chip c-chip--small" aria-label="{{t "reread.count_label" "count" .Count}}" hx-swap-oob="true">{{.Count}}</span>
+<span id="reread-count" class="c-chip c-chip--small"{{if .Count}} aria-label="{{t "reread.count_label" "count" .Count}}"{{else}} hidden{{end}} hx-swap-oob="true">{{if .Count}}{{.Count}}{{end}}</span>
 <div id="reread-list" class="c-reread__list" hx-swap-oob="true">{{template "rereadList" .}}</div>{{end}}{{end}}
