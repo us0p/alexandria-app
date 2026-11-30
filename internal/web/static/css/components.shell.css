@@ -403,3 +403,109 @@
     padding: var(--space-4);
   }
 }
+
+/* Tabs: a bar under the top bar, or under the session bar in focus mode.
+   The pinned tab is the screen itself; every other tab is a Note in its own
+   panel. Inactive panels keep their layout (visibility, not display), so
+   their scroll position and half-written text survive a switch. */
+.c-tabhost {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.c-apptabs {
+  flex: none;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border);
+}
+
+.c-apptabs__list {
+  display: flex;
+  align-items: stretch;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.c-apptabs__item {
+  flex: none;
+  display: flex;
+  align-items: center;
+  max-width: 16rem;
+  border-top: 2px solid transparent;
+  color: var(--text-muted);
+}
+
+.c-apptabs__item.is-active {
+  background: var(--surface-0);
+  border-top-color: var(--orange);
+  color: var(--text);
+}
+
+.c-apptabs__tab {
+  min-width: 0;
+  padding: var(--space-2) var(--space-4);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.c-apptabs__tab:hover { color: var(--text); }
+
+.c-apptabs__close {
+  flex: none;
+  margin-right: var(--space-2);
+  padding: 0 var(--space-2);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm, 4px);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.6;
+  cursor: pointer;
+}
+
+.c-apptabs__close:hover { color: var(--text); background: var(--surface-2); }
+
+.c-tabpanels {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.c-tabpanel {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.c-tabpanel--note {
+  display: block;
+  overflow-y: auto;
+}
+
+.c-tabpanel:not(.is-active) {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* "Abrir em aba" is pointless inside the tab itself. */
+.c-tabpanel--note .c-reader__open { display: none; }
+
+.c-reader__open {
+  margin-left: var(--space-2);
+  font-size: 12px;
+}

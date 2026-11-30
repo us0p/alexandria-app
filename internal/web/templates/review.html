@@ -36,13 +36,20 @@
     {{end}}
     <a class="c-button c-button--ghost c-focus__exit" href="/">{{t "review.exit"}}</a>
   </header>
-  <div class="c-focus__body o-stack">
-    {{template "notice" .Notice}}
-    {{if eq .Screen "question"}}{{template "reviewQuestion" .}}{{end}}
-    {{if eq .Screen "correction"}}{{template "reviewCorrection" .Correction}}{{end}}
-    {{if eq .Screen "done"}}{{template "reviewDone" .}}{{end}}
-    {{if eq .Screen "feedback"}}{{template "reviewFeedback" .}}{{end}}
-    {{if eq .Screen "summary"}}{{template "reviewSummary" .}}{{end}}
+  <div class="c-tabhost" data-tabs-scope="review" data-close-label="{{t "tabs.close"}}">
+    {{template "tabBar" (reviewTabLabel .)}}
+    <div class="c-tabpanels">
+      <div id="tabpanel-pinned" class="c-tabpanel c-tabpanel--pinned is-active" role="tabpanel" aria-labelledby="tab-pinned" data-tab-key="pinned">
+        <div class="c-focus__body o-stack">
+          {{template "notice" .Notice}}
+          {{if eq .Screen "question"}}{{template "reviewQuestion" .}}{{end}}
+          {{if eq .Screen "correction"}}{{template "reviewCorrection" .Correction}}{{end}}
+          {{if eq .Screen "done"}}{{template "reviewDone" .}}{{end}}
+          {{if eq .Screen "feedback"}}{{template "reviewFeedback" .}}{{end}}
+          {{if eq .Screen "summary"}}{{template "reviewSummary" .}}{{end}}
+        </div>
+      </div>
+    </div>
   </div>
 </main>{{end}}
 
@@ -98,12 +105,12 @@
     <div><dt>{{t "review.expected"}}</dt><dd>{{.Expected}}</dd></div>
   </dl>
   {{with .Link}}<figure class="c-correction__source">
-    <blockquote class="c-correction__quote"><a class="c-correction__link" href="{{.SourceHref}}">{{.Source}}</a> {{.Verb}} <a class="c-correction__link" href="{{.TargetHref}}">{{.Target}}</a>.{{with .Rationale}} {{.}}{{end}}</blockquote>
-    <figcaption>{{t "review.reread_both"}} <a class="c-correction__link" href="{{.SourceHref}}">{{.Source}}</a> · <a class="c-correction__link" href="{{.TargetHref}}">{{.Target}}</a></figcaption>
+    <blockquote class="c-correction__quote"><a class="c-correction__link" href="{{.SourceHref}}" data-open-tab>{{.Source}}</a> {{.Verb}} <a class="c-correction__link" href="{{.TargetHref}}" data-open-tab>{{.Target}}</a>.{{with .Rationale}} {{.}}{{end}}</blockquote>
+    <figcaption>{{t "review.reread_both"}} <a class="c-correction__link" href="{{.SourceHref}}" data-open-tab>{{.Source}}</a> · <a class="c-correction__link" href="{{.TargetHref}}" data-open-tab>{{.Target}}</a></figcaption>
   </figure>{{end}}
   {{if .Quote}}<figure class="c-correction__source">
     <blockquote class="c-correction__quote">{{.Quote}}</blockquote>
-    <figcaption><a class="c-correction__link" href="{{.SourceHref}}">{{.NotePath}}{{with .Lines}} · {{t "review.lines" "lines" .}}{{end}}</a></figcaption>
+    <figcaption><a class="c-correction__link" href="{{.SourceHref}}" data-open-tab>{{.NotePath}}{{with .Lines}} · {{t "review.lines" "lines" .}}{{end}}</a></figcaption>
   </figure>{{end}}
   <div class="o-cluster">
     <a class="c-button c-button--primary" href="{{.NextHref}}">{{if .BlockDone}}{{t "review.finish_block"}}{{else}}{{t "review.next"}}{{end}}</a>
