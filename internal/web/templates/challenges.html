@@ -77,10 +77,12 @@
     <span class="c-focus__track" role="progressbar" aria-label="{{t "challenges.questions_bar"}}" aria-valuemin="0" aria-valuemax="{{.Total}}" aria-valuenow="{{.Position}}">
       <span class="c-focus__fill" style="width: {{percent .Position .Total}}%"></span>
     </span>
+    {{template "shortcutsButton"}}
     <form class="c-focus__exit" method="post" action="/challenges/runs/{{.RunID}}/leave">
-      <button class="c-button c-button--ghost" type="submit" title="{{t "challenges.leave_hint"}}">{{t "review.exit"}}</button>
+      <button class="c-button c-button--ghost" type="submit" title="{{t "challenges.leave_hint"}}" data-shortcut="leave" aria-keyshortcuts="Escape">{{t "review.exit"}} {{template "kbdHint" "Esc"}}</button>
     </form>
     {{else}}
+    {{template "shortcutsButton"}}
     <a class="c-button c-button--ghost c-focus__exit" href="/challenges">{{t "review.exit"}}</a>
     {{end}}
   </header>
@@ -90,6 +92,7 @@
     {{if eq .Screen "question"}}{{template "challengeQuestion" .}}{{end}}
     {{if eq .Screen "outcome"}}{{template "challengeOutcome" .}}{{end}}
   </div>
+  {{template "challengeShortcuts" .}}
 </main>{{end}}
 
 {{define "challengePreparing"}}<section class="c-preparing o-stack" aria-live="polite">
@@ -117,18 +120,18 @@
     <input type="hidden" name="position" value="{{.Pos}}">
     {{if eq .Format "multiple_choice"}}
     <div class="c-options">
-      {{range $i, $o := .Options}}<button class="c-option" type="submit" name="choice" value="{{$i}}"><span class="c-option__key" aria-hidden="true">{{optionKey $i}}</span> {{$o}}</button>{{end}}
+      {{range $i, $o := .Options}}<button class="c-option" type="submit" name="choice" value="{{$i}}" data-shortcut="option-{{optionNumber $i}}" aria-keyshortcuts="{{optionNumber $i}}"><span class="c-kbd c-option__key" aria-hidden="true">{{optionNumber $i}}</span> {{$o}}</button>{{end}}
     </div>
     {{else if eq .Format "true_false"}}
     <div class="o-cluster">
-      <button class="c-option c-option--inline" type="submit" name="truth" value="true"><span aria-hidden="true">✓</span> {{t "challenges.true"}}</button>
-      <button class="c-option c-option--inline" type="submit" name="truth" value="false"><span aria-hidden="true">✕</span> {{t "challenges.false"}}</button>
+      <button class="c-option c-option--inline" type="submit" name="truth" value="true" data-shortcut="true" aria-keyshortcuts="V"><span aria-hidden="true">✓</span> {{t "challenges.true"}} {{template "kbdHint" "V"}}</button>
+      <button class="c-option c-option--inline" type="submit" name="truth" value="false" data-shortcut="false" aria-keyshortcuts="F"><span aria-hidden="true">✕</span> {{t "challenges.false"}} {{template "kbdHint" "F"}}</button>
     </div>
     {{else}}
     <label class="c-question__label" for="cloze">{{t "challenges.missing_word"}}</label>
     <div class="o-cluster">
       <input id="cloze" class="c-answer c-answer--word" name="text" autocomplete="off" autofocus>
-      <button class="c-button c-button--primary" type="submit">{{t "review.answer"}}</button>
+      <button class="c-button c-button--primary" type="submit" data-shortcut="submit" aria-keyshortcuts="Control+Enter">{{t "review.answer"}} {{template "kbdHint" "Ctrl ↵"}}</button>
     </div>
     {{end}}
   </form>

@@ -148,7 +148,7 @@ func TestChallengeRunInFocusMode(t *testing.T) {
 		body = do(t, srv, http.MethodGet, "/challenges/runs/"+open.ID).Body.String()
 		switch q.Format {
 		case questions.FormatMultipleChoice:
-			mustContain(t, body, `name="choice" value="0"`, "Qual destas é verdadeira?", `c-option__key" aria-hidden="true">D`)
+			mustContain(t, body, `name="choice" value="0"`, "Qual destas é verdadeira?", `c-option__key" aria-hidden="true">4`)
 		case questions.FormatTrueFalse:
 			mustContain(t, body, "Verdadeiro ou falso?", `name="truth" value="true"`, `name="truth" value="false"`)
 		case questions.FormatCloze:

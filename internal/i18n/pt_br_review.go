@@ -66,6 +66,7 @@ func ptBRReview() Catalog {
 		"review.finish_block":           "Concluir bloco",
 		"review.next":                   "Próxima",
 		"review.dispute":                "Contestar correção",
+		"review.open_note":              "Abrir nota",
 		"review.note_reported":          "Correção da nota proposta",
 		"review.note_wrong":             "A nota está errada",
 		"review.note_wrong_label":       "O que está errado na nota? (opcional)",
