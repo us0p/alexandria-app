@@ -11,6 +11,7 @@ import (
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/parser"
+	"github.com/yuin/goldmark/renderer"
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 
@@ -35,14 +36,27 @@ type linkContext struct {
 func newNoteRenderer() noteRenderer {
 	md := goldmark.New(
 		goldmark.WithExtensions(library.MarkdownExtensions()...),
-		goldmark.WithParserOptions(parser.WithASTTransformers(util.Prioritized(linkRewriter{}, 100))),
+		goldmark.WithParserOptions(parser.WithASTTransformers(
+			util.Prioritized(linkRewriter{}, 100),
+			util.Prioritized(passageMarker{}, 200),
+		)),
+		goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(passageWrapRenderer{}, 500))),
 	)
 	return noteRenderer{md: md}
 }
 
 // Render renders the Note at n.Path, resolving its Links against lib.
 func (r noteRenderer) Render(lib *library.Library, n library.Note) (template.HTML, error) {
+	return r.RenderPassage(lib, n, linesRange{})
+}
+
+// RenderPassage is Render with the blocks that touch the lines of p marked
+// as the passage (see passageMarker).
+func (r noteRenderer) RenderPassage(lib *library.Library, n library.Note, p linesRange) (template.HTML, error) {
 	ctx := parser.NewContext()
+	if p.ok() {
+		ctx.Set(passageContextKey, p)
+	}
 	ctx.Set(linkContextKey, linkContext{lib: lib, from: n.Path})
 	var buf bytes.Buffer
 	if err := r.md.Convert([]byte(n.Body), &buf, parser.WithContext(ctx)); err != nil {

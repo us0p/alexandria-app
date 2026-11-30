@@ -90,8 +90,20 @@
   <a class="c-tabs__tab{{if eq .View "claims"}} is-active{{end}}" href="{{.ClaimsHref}}"{{if eq .View "claims"}} aria-current="page"{{end}}>{{t "term.claims"}}</a>
 </nav>
 {{if eq .View "claims"}}{{template "claims" .Claims}}{{else}}
+{{if .Rereads}}<section class="c-rereadbar o-stack" aria-label="{{t "reread.banner"}}">
+  {{range .Rereads}}<div class="c-rereadbar__item" id="reread-note-{{.ID}}">
+    <ul class="c-rereadbar__entries">
+      {{range .Entries}}<li>
+        <span class="c-rereadbar__question"><span class="c-chip c-chip--small c-chip--{{.Verdict}}"><span aria-hidden="true">{{verdictIcon .Verdict}}</span> {{verdictLabel .Verdict}}</span> {{.Prompt}}</span>
+        <span class="c-rereadbar__answer">{{if .Response}}{{t "reread.answered" "response" .Response}}{{else}}{{t "reread.no_response"}}{{end}}</span>
+      </li>{{end}}
+    </ul>
+    <button class="c-button c-button--ghost" type="button" hx-post="/rereads/{{.ID}}/done" hx-target="#reread-note-{{.ID}}" hx-swap="outerHTML">{{t "reread.done"}}</button>
+  </div>{{end}}
+</section>{{end}}
 {{with .Excerpt}}<aside class="c-excerpt" aria-label="{{t "browser.excerpt"}}"><p class="c-excerpt__label">{{t "browser.excerpt_lines" "lines" .Lines}}</p><p class="c-excerpt__text">{{.Text}}</p></aside>{{end}}
 <div class="c-prose">{{.HTML}}</div>
+{{if .Passage}}<script src="/static/js/passage.js"></script>{{end}}
 {{if or .Relations .Typed}}
 <footer class="c-reader__relations">
   <h2 class="c-reader__subtitle">{{t "browser.relations"}}</h2>

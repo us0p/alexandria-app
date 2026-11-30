@@ -14,6 +14,7 @@ func ptBR() Catalog {
 		ptBRChallenges(),
 		ptBREconomy(),
 		ptBRLayout(),
+		ptBRReread(),
 	)
 }
 

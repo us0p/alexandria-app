@@ -154,6 +154,7 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 	s.mux.HandleFunc("POST /settings/test", s.handleTestSettings)
 	s.mux.HandleFunc("POST /settings/models", s.handleModels)
 	s.registerReview()
+	s.registerRereads()
 	s.registerNoteEdits()
 	s.registerChallenges()
 	s.registerContinuity()

@@ -45,6 +45,10 @@ type readerView struct {
 	ClaimsHref string
 	// Excerpt is the passage a Correction pointed at, when asked for.
 	Excerpt *excerptView
+	// Rereads are the Note's open Rereads, shown as a banner above the text.
+	Rereads []rereadNote
+	// Passage is true when the text has a highlighted passage to scroll to.
+	Passage bool
 	// Relations are the Note's Link items with their relations (M8).
 	Relations []relationView
 }
@@ -118,6 +122,7 @@ func (s *Server) notesPage(q url.Values) appView {
 			b.Reader.NoteHref = notesHref(b.Topic, p)
 			b.Reader.ClaimsHref = claimsHref(b.Topic, p)
 			b.Reader.Excerpt = excerpt(b.Reader.Note, q.Get("lines"))
+			s.highlightPassage(lib, b.Reader, q.Get("passage"))
 			s.relationsFor(context.Background(), b.Reader)
 			if q.Get("view") == "claims" {
 				b.Reader.View = "claims"
@@ -160,6 +165,7 @@ func (s *Server) selectNote(lib *library.Library, b *browseView, p string) int {
 	for _, w := range n.Warnings {
 		r.Warnings = append(r.Warnings, warningItem{Path: n.Path, Title: n.DisplayTitle(), Level: w.Severity, Message: s.warningMessage(w)})
 	}
+	s.bannerFor(context.Background(), r)
 	b.Reader = r
 	return http.StatusOK
 }
