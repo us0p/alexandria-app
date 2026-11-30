@@ -189,6 +189,8 @@ func ProposeFixDuplicateID(notePath string, src []byte, newID, reason string, at
 	return NewEdit(KindFixDuplicateID, notePath, reason, src, out, at), nil
 }
 
+var lowerHeading = regexp.MustCompile(`^( {0,3})#{2,6}([ \t].*)$`)
+
 var atxHeading = regexp.MustCompile(`^ {0,3}#{1,6}[ \t]+(.*?)[ \t]*(?:[ \t]#+)?[ \t]*$`)
 
 // TitleFor returns the title to give a Note that has none: the text of its
@@ -229,8 +231,10 @@ func HumanizeName(notePath string) string {
 	return string(unicode.ToUpper(r)) + base[size:]
 }
 
-// ProposeAddTitle builds the Note Edit adding a "# " heading at the top of
-// the Note's body. The reason is built by the caller from fromHeading.
+// ProposeAddTitle builds the Note Edit that gives the Note a title: the
+// heading that opens the body is promoted to "# " in place when it is of
+// level 2 or lower, otherwise a "# " heading is inserted at the top of the
+// body. The reason is built by the caller from fromHeading.
 func ProposeAddTitle(notePath string, src []byte, reason func(title string, fromHeading bool) string, at time.Time) (Edit, error) {
 	before := library.ParseNote(notePath, src, library.FileMeta{})
 	if before.Title != "" {
@@ -253,6 +257,26 @@ func ProposeAddTitle(notePath string, src []byte, reason func(title string, from
 	}
 	if at0 > 0 && at0 >= len(ls) && len(ls) > 0 && eolOf(ls[len(ls)-1]) == "" {
 		ls[len(ls)-1] += eol
+	}
+	// A heading of level 2 or lower that opens the body becomes the title in
+	// place, instead of a second heading above it.
+	first := at0
+	for first < len(ls) && strings.TrimSpace(ls[first]) == "" {
+		first++
+	}
+	if first < len(ls) {
+		line := trimEOL(ls[first])
+		m, t := lowerHeading.FindStringSubmatch(line), atxHeading.FindStringSubmatch(line)
+		if m != nil && t != nil && strings.TrimSpace(t[1]) != "" {
+			ls[first] = m[1] + "#" + m[2] + eolOf(ls[first])
+			promoted := strings.TrimSpace(t[1])
+			out := []byte(head + JoinLines(ls))
+			wantBody := JoinLines(ls[at0:])
+			if err := verify(notePath, src, out, func(s *shape) { s.Title, s.Body = promoted, wantBody }); err != nil {
+				return Edit{}, err
+			}
+			return NewEdit(KindAddTitle, notePath, reason(promoted, true), src, out, at), nil
+		}
 	}
 	out := []byte(head + JoinLines(slices.Concat(ls[:at0], []string{"# " + title + eol, eol}, ls[at0:])))
 	wantBody := "# " + title + eol + eol + before.Body

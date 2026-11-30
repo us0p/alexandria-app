@@ -92,7 +92,11 @@ func TestProposeAddTitle(t *testing.T) {
 		name, path, src, want string
 		err                   error
 	}{
-		{"from a lower heading", "a.md", "---\nid: x\n---\n## Maps\n\ntext\n", "---\nid: x\n---\n# Maps\n\n## Maps\n\ntext\n", nil},
+		{"first line is a lower heading: promoted in place", "a.md", "---\nid: x\n---\n## Maps\n\ntext\n", "---\nid: x\n---\n# Maps\n\ntext\n", nil},
+		{"blank lines before the heading, level 3", "a.md", "---\nid: x\n---\n\n### Maps\n\ntext\n", "---\nid: x\n---\n\n# Maps\n\ntext\n", nil},
+		{"promoted without frontmatter, CRLF", "a.md", "## Maps\r\ntext\r\n", "# Maps\r\ntext\r\n", nil},
+		{"heading is not the first content line: inserted with its text", "a.md", "---\nid: x\n---\nintro\n\n## Maps\n", "---\nid: x\n---\n# Maps\n\nintro\n\n## Maps\n", nil},
+		{"no heading at all: file name", "go_maps.md", "---\nid: x\n---\nintro\n", "---\nid: x\n---\n# Go maps\n\nintro\n", nil},
 		{"no heading: file name", "go_maps.md", "---\nid: x\n---\ntext\n", "---\nid: x\n---\n# Go maps\n\ntext\n", nil},
 		{"no frontmatter", "go_maps.md", "text\n", "# Go maps\n\ntext\n", nil},
 		{"CRLF", "go_maps.md", "text\r\nmore\r\n", "# Go maps\r\n\r\ntext\r\nmore\r\n", nil},

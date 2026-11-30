@@ -46,7 +46,7 @@ func TestSuggestWarningFixWithoutLLM(t *testing.T) {
 		want string // text of the file after the edit
 	}{
 		{"noid.md", library.WarnMissingID, noteedit.KindAddID, "---\nid: 2026"},
-		{"notitle.md", library.WarnMissingTitle, noteedit.KindAddTitle, "---\nid: nt\ntags: [algorithms]\n---\n# Maps\n\n## Maps\n"},
+		{"notitle.md", library.WarnMissingTitle, noteedit.KindAddTitle, "---\nid: nt\ntags: [algorithms]\n---\n# Maps\n\ntext\n"},
 		{"dup/a.md", library.WarnDuplicateID, noteedit.KindFixDuplicateID, "id: 2026"},
 		{"dup/c.md", library.WarnDuplicateID, noteedit.KindFixDuplicateID, "id: 2026"},
 	}
