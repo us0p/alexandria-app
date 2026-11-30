@@ -39,7 +39,7 @@ type Review struct{}
 func (Review) Name() string { return "review" }
 
 // Version implements cache.Projector.
-func (Review) Version() int { return 3 }
+func (Review) Version() int { return 4 }
 
 // Migrate implements cache.Projector.
 func (Review) Migrate(ctx context.Context, tx *sql.Tx) error {
@@ -216,7 +216,11 @@ func (Review) Apply(ctx context.Context, tx *sql.Tx, e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE review_blocks SET completed_at_ns = ?, xp = ? WHERE id = ? AND completed_at_ns IS NULL`,
+		// A block with no answer closes but awards no XP, whatever the
+		// event says.
+		_, err = tx.ExecContext(ctx, `UPDATE review_blocks SET completed_at_ns = ?,
+			xp = CASE WHEN EXISTS (SELECT 1 FROM review_answers a WHERE a.block_id = review_blocks.id) THEN ? ELSE 0 END
+			WHERE id = ? AND completed_at_ns IS NULL`,
 			e.At.UnixNano(), c.XP, c.BlockID)
 		return err
 	}

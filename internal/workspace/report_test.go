@@ -1,11 +1,18 @@
 package workspace_test
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/us0p/alexandria-app/internal/eventlog"
 
 	"github.com/us0p/alexandria-app/internal/llm"
 	"github.com/us0p/alexandria-app/internal/llm/llmtest"
@@ -331,5 +338,93 @@ func TestTwoReportsOnOneQuestionRewriteItOnce(t *testing.T) {
 	}
 	if got := len(e.pool(b.Items[0].ClaimID)); got != 2 {
 		t.Errorf("pool = %d Questions, want the old and one new", got)
+	}
+}
+
+// foreignBlockCompleted writes a block_completed into another device's log,
+// as if a sync brought it, and reopens the workspace (which reads it).
+func (e *reviewEnv) foreignBlockCompleted(b workspace.ReviewBlock, xp int) {
+	e.t.Helper()
+	dir := filepath.Join(eventlog.EventsDir(e.root), otherDevice)
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		e.t.Fatal(err)
+	}
+	path := filepath.Join(dir, "2026-11.jsonl")
+	old, _ := os.ReadFile(path)
+	seq := strings.Count(string(old), "\n") + 1
+	data, _ := json.Marshal(review.BlockCompleted{BlockID: b.ID, Day: string(b.Day), XP: xp})
+	line, _ := json.Marshal(eventlog.Event{
+		ID: fmt.Sprintf("0194b3a0-0000-7000-8000-%012d", 500+seq), Device: otherDevice, Seq: uint64(seq),
+		At: e.clock.Now().Add(time.Minute), Type: review.BlockCompletedKind.Type(), V: 1, Data: data,
+	})
+	if err := os.WriteFile(path, append(old, append(line, '\n')...), 0o600); err != nil {
+		e.t.Fatal(err)
+	}
+	e.reopen()
+}
+
+func TestABlockOfOnlyReportsEarnsNothing(t *testing.T) {
+	tests := []struct {
+		name       string
+		answered   []int // positions answered; the others are reported
+		foreign    bool  // another device also completes the block, claiming XP
+		wantStreak int
+		wantXP     int
+		wantBlocks int
+		wantDone   bool // the Daily Review Daily Mission
+	}{
+		{"all reported", nil, false, 0, 0, 0, false},
+		{"all reported, another device completes it too", nil, true, 0, 0, 0, false},
+		{"one answered, the rest reported", []int{0}, false, 1, 20, 1, false},
+		{"one answered, the rest reported, another device completes it too", []int{1}, true, 1, 20, 1, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newReviewEnv(t, 2, map[string]int{"a.md": 2})
+			failingRewrites(e)
+			e.missions() // draw the day's missions
+			b := e.start()
+			for _, i := range tt.answered {
+				if _, err := e.w.Answer(t.Context(), b.ID, i, "certo"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for i := range b.Items {
+				if slices.Contains(tt.answered, i) {
+					continue
+				}
+				var err error
+				if b, err = e.w.ReportQuestion(t.Context(), b.ID, i, questions.ReasonIrrelevant, ""); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tt.foreign {
+				e.foreignBlockCompleted(b, 20)
+			}
+			check := func(when string) {
+				t.Helper()
+				got, err := e.w.Block(t.Context(), b.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !got.Completed || got.XP != tt.wantXP {
+					t.Errorf("%s: block = %+v, want closed with %d XP", when, got.Block, tt.wantXP)
+				}
+				td := e.today()
+				if td.Streak.Days != tt.wantStreak || td.BlocksToday != tt.wantBlocks || td.XPToday != tt.wantXP || td.Open != nil {
+					t.Errorf("%s: today = streak %+v, %d blocks, %d XP, open %v", when, td.Streak, td.BlocksToday, td.XPToday, td.Open)
+				}
+				if done := e.missions().Missions[0].Done; done != tt.wantDone {
+					t.Errorf("%s: Daily Review mission done = %v", when, done)
+				}
+			}
+			check("live")
+			e.reopen()
+			check("after a rebuild")
+			// The user can move on: the reported Claims come back in a later block.
+			if next := e.start(); len(next.Items) == 0 {
+				t.Error("no later block for the remaining due Claims")
+			}
+		})
 	}
 }
