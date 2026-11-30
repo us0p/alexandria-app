@@ -71,23 +71,6 @@ func TestNoteTabEndpointReturnsOnlyTheNote(t *testing.T) {
 	}
 }
 
-// A link clicked inside a Note tab targets the tab's panel: /notes answers
-// with the fragment instead of the app.
-func TestNotesFromInsideATabIsAFragment(t *testing.T) {
-	srv, _ := openServer(t)
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/notes?path=notes/linked_lists.md", http.NoBody)
-	req.Header.Set("HX-Request", "true")
-	req.Header.Set("HX-Target", "tabpanel-note-3")
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
-	body := rec.Body.String()
-	mustContain(t, body, "c-reader--tab", "Linked List")
-	mustNotContain(t, body, `id="app"`, "c-topbar", `class="c-apptabs"`)
-
-	// From the app itself it is still the whole screen.
-	mustContain(t, htmx(t, srv, http.MethodGet, "/notes?path=notes/linked_lists.md").Body.String(), `id="app"`, `class="c-apptabs"`)
-}
-
 func TestReviewHasItsOwnTabBar(t *testing.T) {
 	srv, ws := reviewServer(t, 3)
 	body := post(t, srv, "/review/start", nil).Body.String()

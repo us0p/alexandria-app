@@ -285,6 +285,14 @@
     tabs[next].focus();
   });
 
+  // A link clicked inside a Note tab asks for the Note fragment, not the screen.
+  document.addEventListener("htmx:configRequest", function (e) {
+    var d = e.detail;
+    if (d.elt && d.elt.closest && d.elt.closest(".c-tabpanel--note") && d.verb === "get" && d.path.indexOf("/notes?") === 0) {
+      d.path = "/tabs/note" + d.path.slice("/notes".length);
+    }
+  });
+
   // Navigation outside a Note tab shows the pinned tab again; links inside a
   // Note tab that leave the Note reader go to the main view instead.
   document.addEventListener("htmx:beforeRequest", function (e) {
