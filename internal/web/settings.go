@@ -2,12 +2,15 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/us0p/alexandria-app/internal/llm"
@@ -48,6 +51,9 @@ type settingsView struct {
 	SpentToday       int
 	// Similarity is the similarity model section.
 	Similarity *modelView
+	// Models is the model field already filled from the cache; nil makes the
+	// page load the list after it renders.
+	Models *modelsView
 }
 
 func (s *Server) settingsPage(q url.Values) appView {
@@ -78,6 +84,12 @@ func (s *Server) settingsScreen(n *notice, provider string) appView {
 		}
 	}
 	s.fillSettingsView(&v, st)
+	if st.Provider == settings.ProviderGemini {
+		if models, ok := s.models.get(s.modelKey(st)); ok {
+			mv := withCurrentModel(modelsView{Model: st.Model, Models: models})
+			v.Models = &mv
+		}
+	}
 	return appView{Open: open, Screen: "settings", Settings: &v}
 }
 
@@ -248,13 +260,75 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 	if v.Problem == "" {
 		v.Models, v.Problem = s.listModels(r.Context(), st)
 	}
-	if len(v.Models) > 0 && !containsModel(v.Models, v.Model) && v.Model != "" {
+	s.render(w, http.StatusOK, "modelField", withCurrentModel(v))
+}
+
+// withCurrentModel prepends the current model, marked "(atual)", when the
+// list does not offer it.
+func withCurrentModel(v modelsView) modelsView {
+	if len(v.Models) > 0 && v.Model != "" && !containsModel(v.Models, v.Model) {
 		v.Models = append([]llm.Model{{ID: v.Model, Name: v.Model + " (atual)"}}, v.Models...)
 	}
-	s.render(w, http.StatusOK, "modelField", v)
+	return v
+}
+
+// modelCacheTTL is how long a fetched model list is reused.
+const modelCacheTTL = 10 * time.Minute
+
+// modelCache remembers the last successful model list per provider identity,
+// so the settings page can render the list without asking the provider again.
+type modelCache struct {
+	mu      sync.Mutex
+	now     func() time.Time
+	entries map[string]modelCacheEntry
+}
+
+type modelCacheEntry struct {
+	models  []llm.Model
+	expires time.Time
+}
+
+func (c *modelCache) get(key string) ([]llm.Model, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, ok := c.entries[key]
+	if !ok || !c.now().Before(e.expires) {
+		delete(c.entries, key)
+		return nil, false
+	}
+	return append([]llm.Model(nil), e.models...), true
+}
+
+func (c *modelCache) put(key string, models []llm.Model) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entries == nil {
+		c.entries = map[string]modelCacheEntry{}
+	}
+	c.entries[key] = modelCacheEntry{models: append([]llm.Model(nil), models...), expires: c.now().Add(modelCacheTTL)}
+}
+
+// modelKey identifies the model list st would fetch: provider, base URL and a
+// hash of the API key actually used. The key itself is never stored.
+func (s *Server) modelKey(st settings.Settings) string {
+	key, _ := st.Key(s.settings.Getenv)
+	sum := sha256.Sum256([]byte(key))
+	return string(st.Provider) + "\x00" + st.BaseURL + "\x00" + hex.EncodeToString(sum[:])
 }
 
 func (s *Server) listModels(ctx context.Context, st settings.Settings) ([]llm.Model, string) {
+	cache, key := s.models, s.modelKey(st)
+	if models, ok := cache.get(key); ok {
+		return models, ""
+	}
+	models, problem := s.fetchModels(ctx, st)
+	if problem == "" && len(models) > 0 {
+		cache.put(key, models)
+	}
+	return models, problem
+}
+
+func (s *Server) fetchModels(ctx context.Context, st settings.Settings) ([]llm.Model, string) {
 	p, err := s.settings.Provider(ctx, st)
 	if err != nil {
 		return nil, describeLLMError(err)

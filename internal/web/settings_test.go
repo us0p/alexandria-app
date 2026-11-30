@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/us0p/alexandria-app/internal/llm"
 	"github.com/us0p/alexandria-app/internal/llm/llmtest"
@@ -202,6 +203,9 @@ func TestModelsListOnlyFromTheProvider(t *testing.T) {
 	l := &lister{models: []llm.Model{{ID: "gemini-a", Name: "Gemini A"}, {ID: "gemini-3.5-flash-lite", Name: "Flash-Lite"}}}
 	fs := &fakeSettings{st: settings.Defaults(), provider: l}
 	srv := newServerWith(t, Options{Settings: fs})
+	// Each step must reach the provider, so the cache expires between them.
+	now := time.Now()
+	srv.models.now = func() time.Time { now = now.Add(2 * modelCacheTTL); return now }
 
 	body := postForm(t, srv, "/settings/models", validForm()).Body.String()
 	mustContain(t, body, "<select", `<option value="gemini-3.5-flash-lite" selected>`, "Gemini A (gemini-a)")
@@ -218,9 +222,104 @@ func TestModelsListOnlyFromTheProvider(t *testing.T) {
 	mustContain(t, postForm(t, srv, "/settings/models", validForm()).Body.String(), "não lista modelos")
 }
 
+// countingLister counts Models calls.
+type countingLister struct {
+	lister
+	calls int
+}
+
+func (c *countingLister) Models(ctx context.Context) ([]llm.Model, error) {
+	c.calls++
+	return c.lister.Models(ctx)
+}
+
+func settingsPageBody(t *testing.T, srv http.Handler) string {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/settings", nil)
+	req.Header.Set("HX-Request", "true")
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	return rec.Body.String()
+}
+
+func TestModelListIsCached(t *testing.T) {
+	l := &countingLister{lister: lister{models: []llm.Model{{ID: "gemini-a", Name: "Gemini A"}}}}
+	st := settings.Defaults()
+	st.APIKey = secretKey
+	fs := &fakeSettings{st: st, provider: l}
+	srv := newServerWith(t, Options{Settings: fs})
+	now := time.Now()
+	srv.models.now = func() time.Time { return now }
+
+	if body := settingsPageBody(t, srv); !strings.Contains(body, `hx-post="/settings/models" hx-trigger="load"`) {
+		t.Fatalf("cold page should load the models after rendering:\n%s", body)
+	}
+	mustContain(t, postForm(t, srv, "/settings/models", validForm()).Body.String(), "<select")
+	postForm(t, srv, "/settings/models", validForm())
+	if l.calls != 1 {
+		t.Fatalf("cache hit should skip the provider, got %d calls", l.calls)
+	}
+
+	body := settingsPageBody(t, srv)
+	mustContain(t, body, "<select", "Gemini A (gemini-a)")
+	if strings.Contains(body, `hx-trigger="load"`) || strings.Contains(body, secretKey) {
+		t.Fatalf("cached page must not load again nor show the key:\n%s", body)
+	}
+
+	now = now.Add(modelCacheTTL + time.Second)
+	if body := settingsPageBody(t, srv); !strings.Contains(body, `hx-trigger="load"`) {
+		t.Fatal("expired cache should fall back to loading")
+	}
+	postForm(t, srv, "/settings/models", validForm())
+	if l.calls != 2 {
+		t.Fatalf("expiry should call the provider again, got %d calls", l.calls)
+	}
+}
+
+func TestModelListCacheSkipsErrorsAndOtherKeys(t *testing.T) {
+	l := &countingLister{lister: lister{err: &llm.Error{Kind: llm.KindNetwork}}}
+	fs := &fakeSettings{st: settings.Defaults(), provider: l}
+	srv := newServerWith(t, Options{Settings: fs})
+
+	postForm(t, srv, "/settings/models", validForm())
+	postForm(t, srv, "/settings/models", validForm())
+	if l.calls != 2 {
+		t.Fatalf("errors must not be cached, got %d calls", l.calls)
+	}
+
+	l.err, l.models = nil, []llm.Model{{ID: "gemini-a", Name: "Gemini A"}}
+	form := validForm()
+	form.Set("apiKey", "key-one")
+	postForm(t, srv, "/settings/models", form)
+	postForm(t, srv, "/settings/models", form)
+	form.Set("apiKey", "key-two")
+	postForm(t, srv, "/settings/models", form)
+	if l.calls != 4 {
+		t.Fatalf("a different key must miss the cache, got %d calls", l.calls)
+	}
+}
+
 func TestSettingsUnavailableWithoutBackend(t *testing.T) {
 	srv := newTestServer(t)
 	mustContain(t, do(t, srv, http.MethodGet, "/settings").Body.String(), "não estão disponíveis neste modo")
 	mustContain(t, postForm(t, srv, "/settings/test", validForm()).Body.String(), "não estão disponíveis")
 	mustContain(t, postForm(t, srv, "/settings/models", validForm()).Body.String(), "indisponível")
+}
+
+func TestModelFieldAlwaysRendersTheHintSlot(t *testing.T) {
+	const slot = `<span class="c-field__hint c-field__hint--model">`
+	l := &lister{models: []llm.Model{{ID: "gemini-a", Name: "Gemini A"}}}
+	fs := &fakeSettings{st: settings.Defaults(), provider: l}
+	srv := newServerWith(t, Options{Settings: fs})
+
+	// Loaded: the slot is there, empty.
+	mustContain(t, postForm(t, srv, "/settings/models", validForm()).Body.String(), "<select", slot+"</span>")
+
+	// Error: the slot carries the problem (the cached list has expired).
+	srv.models.now = func() time.Time { return time.Now().Add(2 * modelCacheTTL) }
+	l.err = &llm.Error{Kind: llm.KindNetwork}
+	mustContain(t, postForm(t, srv, "/settings/models", validForm()).Body.String(), slot+"Não foi possível listar os modelos")
+
+	// Loading: the initial render of the Settings screen.
+	mustContain(t, do(t, srv, http.MethodGet, "/settings").Body.String(), slot+"Carregando os modelos disponíveis…</span>")
 }

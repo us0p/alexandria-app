@@ -157,3 +157,16 @@ func TestRootFSRejectsEscapes(t *testing.T) {
 		t.Errorf("an empty folder is a valid fs.FS: %v", err)
 	}
 }
+
+// A handler-set Cache-Control survives the server-wide no-store default.
+func TestAttachmentKeepsItsCacheControl(t *testing.T) {
+	srv, lib := openServer(t)
+	lib["images/pic.png"] = mdFile("PNGDATA")
+	rec := do(t, srv, http.MethodGet, "/library/files/images/pic.png")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-cache" {
+		t.Errorf("Cache-Control = %q, want no-cache", got)
+	}
+}

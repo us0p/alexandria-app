@@ -11,7 +11,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/us0p/alexandria-app/internal/library"
 )
@@ -59,6 +61,8 @@ type Server struct {
 	notes      noteRenderer
 	model      SimilarityModel
 	onboarded  func() error
+	// models caches the provider's model list between Settings renders.
+	models *modelCache
 
 	mu sync.Mutex
 	// firstRun: the opening screen is the first-run guide.
@@ -123,6 +127,7 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 		onboarded:  opts.OnOnboarded,
 		firstRun:   opts.FirstRun,
 		theme:      ThemeDark,
+		models:     &modelCache{now: time.Now},
 	}
 	s.mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	s.mux.HandleFunc("GET /{$}", s.page(s.todayPage))
@@ -152,7 +157,15 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 }
 
 // ServeHTTP implements http.Handler.
+//
+// Every response is "Cache-Control: no-store" unless it is a static asset or a
+// handler sets its own value (library attachments use "no-cache"). WebKitGTK
+// reuses custom-scheme responses without Cache-Control forever, which showed
+// stale screens (docs/adr/0006-no-store-for-dynamic-responses.md).
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if !strings.HasPrefix(r.URL.Path, "/static/") {
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	s.mux.ServeHTTP(w, r)
 }
 

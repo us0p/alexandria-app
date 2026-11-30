@@ -376,6 +376,9 @@
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-m);
+  /* A fieldset defaults to min-content; without this a long <select> option
+     widens the box past .c-settings. */
+  min-inline-size: 0;
 }
 
 .c-form__legend {
@@ -408,11 +411,21 @@
 
 .c-field__input {
   font: inherit;
+  line-height: 1.5;
   color: var(--text);
   background: var(--surface-0);
   border: 1px solid var(--border);
   border-radius: var(--radius-s);
   padding: var(--space-2) var(--space-3);
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* WebKit sizes a native select taller than a text input; pin both to line-height + padding + border. */
+input.c-field__input,
+select.c-field__input {
+  block-size: calc(1.5em + 2 * var(--space-2) + 2px);
 }
 
 .c-field__input:focus-visible {
@@ -423,4 +436,9 @@
 .c-field__hint {
   color: var(--text-muted);
   font-size: 12px;
+}
+
+/* Reserve two lines so the models loading, loaded and error states share one height. */
+.c-field__hint--model {
+  min-height: calc(2 * 1.5em);
 }
