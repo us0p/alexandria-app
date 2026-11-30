@@ -126,7 +126,7 @@ func TestSecondInstanceIsToldTheLibraryIsInUse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if body := get(t, second, "/"); !strings.Contains(body, "Esta Library já está aberta em outra janela do Alexandria") {
+	if body := get(t, second, "/"); !strings.Contains(body, "Esta Biblioteca já está aberta em outra janela do Alexandria") {
 		t.Errorf("second instance does not explain the lock:\n%s", body)
 	}
 }

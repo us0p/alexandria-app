@@ -1,83 +1,83 @@
 {{define "settings"}}<main class="o-stack c-settings">
-  <h1 class="c-settings__title">Configurações</h1>
+  <h1 class="c-settings__title">{{t "nav.settings"}}</h1>
   {{template "notice" .Notice}}
   {{if .Available}}
   <form class="c-form o-stack" hx-post="/settings" hx-target="#app" hx-swap="outerHTML" autocomplete="off">
     <fieldset class="c-form__group o-stack">
-      <legend class="c-form__legend">Provedor de LLM</legend>
+      <legend class="c-form__legend">{{t "settings.llm_legend"}}</legend>
       <label class="c-field">
-        <span class="c-field__label">Provedor</span>
+        <span class="c-field__label">{{t "settings.provider"}}</span>
         <select class="c-field__input" name="provider" hx-get="/settings" hx-trigger="change" hx-target="#app" hx-swap="outerHTML" hx-push-url="false">
-          <option value="gemini"{{if eq .Provider "gemini"}} selected{{end}}>Gemini</option>
-          <option value="openai"{{if eq .Provider "openai"}} selected{{end}}>OpenAI-compatível (OpenAI, Ollama)</option>
+          <option value="gemini"{{if eq .Provider "gemini"}} selected{{end}}>{{t "settings.provider_gemini"}}</option>
+          <option value="openai"{{if eq .Provider "openai"}} selected{{end}}>{{t "settings.provider_openai"}}</option>
         </select>
       </label>
 
       {{if eq .Provider "openai"}}
       <label class="c-field">
-        <span class="c-field__label">URL base</span>
+        <span class="c-field__label">{{t "settings.base_url"}}</span>
         <input class="c-field__input" type="url" name="baseUrl" value="{{.BaseURL}}" placeholder="{{.DefaultBaseURL}}">
-        <span class="c-field__hint">Para um Ollama local: http://localhost:11434/v1</span>
+        <span class="c-field__hint">{{t "settings.base_url_hint"}}</span>
       </label>
       {{end}}
 
       <label class="c-field">
-        <span class="c-field__label">Chave da API</span>
+        <span class="c-field__label">{{t "settings.api_key"}}</span>
         <input class="c-field__input" type="password" name="apiKey" value="" autocomplete="new-password"
-               placeholder="{{if .KeyMask}}{{.KeyMask}}{{else}}Cole a chave aqui{{end}}">
+               placeholder="{{if .KeyMask}}{{.KeyMask}}{{else}}{{t "settings.api_key_placeholder"}}{{end}}">
         <span class="c-field__hint">
-          {{- if eq .KeySource "saved"}}Chave salva neste computador ({{.KeyMask}}). Deixe em branco para mantê-la.
-          {{- else if eq .KeySource "env"}}Usando a variável de ambiente {{.EnvName}} ({{.KeyMask}}). Uma chave salva aqui tem prioridade.
-          {{- else if eq .Provider "openai"}}Opcional para um servidor local como o Ollama.
-          {{- else}}Nenhuma chave. Crie uma no Google AI Studio ou defina {{.EnvName}}.{{end}}
-          A chave fica só neste computador, fora da Library.
+          {{- if eq .KeySource "saved"}}{{t "settings.key_saved" "mask" .KeyMask}}
+          {{- else if eq .KeySource "env"}}{{t "settings.key_env" "env" .EnvName "mask" .KeyMask}}
+          {{- else if eq .Provider "openai"}}{{t "settings.key_optional"}}
+          {{- else}}{{t "settings.key_none" "env" .EnvName}}{{end}}
+          {{t "settings.key_local"}}
         </span>
       </label>
       {{if eq .KeySource "saved"}}
-      <label class="c-field c-field--inline"><input type="checkbox" name="clearKey" value="1"> <span>Remover a chave salva</span></label>
+      <label class="c-field c-field--inline"><input type="checkbox" name="clearKey" value="1"> <span>{{t "settings.key_clear"}}</span></label>
       {{end}}
 
       {{if eq .Provider "gemini"}}
       <div class="c-field"{{if not .Models}} hx-post="/settings/models" hx-trigger="load" hx-include="closest form" hx-target="find .c-field__control" hx-swap="outerHTML"{{end}}>
-        <span class="c-field__label">Modelo</span>
+        <span class="c-field__label">{{t "settings.model"}}</span>
         {{if .Models}}{{template "modelField" .Models}}{{else}}{{template "modelField" (modelOnly .Model)}}{{end}}
       </div>
       {{else}}
       <label class="c-field">
-        <span class="c-field__label">Modelo</span>
-        <input class="c-field__input" type="text" name="model" value="{{.Model}}" placeholder="por exemplo, llama3.2 ou gpt-4o-mini" required>
+        <span class="c-field__label">{{t "settings.model"}}</span>
+        <input class="c-field__input" type="text" name="model" value="{{.Model}}" placeholder="{{t "settings.model_placeholder"}}" required>
       </label>
       {{end}}
     </fieldset>
 
     <fieldset class="c-form__group o-stack">
-      <legend class="c-form__legend">Limites</legend>
+      <legend class="c-form__legend">{{t "settings.limits"}}</legend>
       <label class="c-field">
-        <span class="c-field__label">Orçamento diário de tokens</span>
+        <span class="c-field__label">{{t "settings.budget"}}</span>
         <input class="c-field__input" type="number" name="dailyTokenBudget" min="1" step="1" value="{{.DailyTokenBudget}}" required>
-        <span class="c-field__hint">Usados hoje neste computador: {{.SpentToday}}. Ao chegar no limite, a geração pausa até amanhã.</span>
+        <span class="c-field__hint">{{t "settings.budget_hint" "spent" .SpentToday}}</span>
       </label>
       <label class="c-field">
-        <span class="c-field__label">Novas Claims por dia</span>
+        <span class="c-field__label">{{t "settings.new_claims"}}</span>
         <input class="c-field__input" type="number" name="newClaimsPerDay" min="1" step="1" value="{{.NewClaimsPerDay}}" required>
-        <span class="c-field__hint">Quantas Claims novas entram na revisão diária. A extração em si não é limitada.</span>
+        <span class="c-field__hint">{{t "settings.new_claims_hint"}}</span>
       </label>
       <label class="c-field">
-        <span class="c-field__label">Novas conexões por dia</span>
+        <span class="c-field__label">{{t "settings.new_links"}}</span>
         <input class="c-field__input" type="number" name="newLinksPerDay" min="1" step="1" value="{{.NewLinksPerDay}}" required>
-        <span class="c-field__hint">Quantos links entre notas entram na revisão diária, com perguntas sobre como as duas notas se relacionam. Contam à parte das Claims.</span>
+        <span class="c-field__hint">{{t "settings.new_links_hint"}}</span>
       </label>
     </fieldset>
 
     <div class="o-cluster">
-      <button class="c-button c-button--primary" type="submit">Salvar</button>
-      <button class="c-button c-button--ghost" type="button" hx-post="/settings/test" hx-include="closest form" hx-target="#settings-test" hx-swap="outerHTML">Testar conexão</button>
+      <button class="c-button c-button--primary" type="submit">{{t "settings.save"}}</button>
+      <button class="c-button c-button--ghost" type="button" hx-post="/settings/test" hx-include="closest form" hx-target="#settings-test" hx-swap="outerHTML">{{t "settings.test"}}</button>
     </div>
     <div id="settings-test" aria-live="polite"></div>
   </form>
   {{end}}
   {{template "similarityModel" .Similarity}}
-  <p class="c-field__hint"><a href="/welcome">Refazer a configuração inicial</a>: a pasta da Library, o provedor de LLM e o modelo de similaridade, passo a passo.</p>
+  <p class="c-field__hint"><a href="/welcome">{{t "settings.redo_setup"}}</a>{{t "settings.redo_setup_rest"}}</p>
 </main>{{end}}
 
 {{define "settingsTest"}}<div id="settings-test" aria-live="polite">{{template "notice" .}}</div>{{end}}
@@ -90,5 +90,5 @@
   {{- else}}
   <input class="c-field__input" type="text" name="model" value="{{.Model}}" required>
   {{- end}}
-  <span class="c-field__hint c-field__hint--model">{{with .Problem}}{{.}}{{else}}{{if not .Models}}Carregando os modelos disponíveis…{{end}}{{end}}</span>
+  <span class="c-field__hint c-field__hint--model">{{with .Problem}}{{.}}{{else}}{{if not .Models}}{{t "settings.models_loading"}}{{end}}{{end}}</span>
 </span>{{end}}

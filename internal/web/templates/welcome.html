@@ -1,8 +1,8 @@
 {{define "welcome"}}<main class="o-stack c-welcome">
-  <h1 class="c-welcome__title">Boas-vindas ao Alexandria</h1>
-  <p class="c-welcome__lede">Três passos para começar. Pule o que quiser: a pasta pode ser trocada em Hoje, e o resto fica em Configurações.</p>
+  <h1 class="c-welcome__title">{{t "welcome.title"}}</h1>
+  <p class="c-welcome__lede">{{t "welcome.lede"}}</p>
 
-  <ol class="c-steps" aria-label="Passos da configuração inicial">
+  <ol class="c-steps" aria-label="{{t "welcome.steps"}}">
     {{range .Steps}}<li class="c-steps__item{{if .Current}} is-current{{else if .Done}} is-done{{end}}"{{if .Current}} aria-current="step"{{end}}>
       <span class="c-steps__number" aria-hidden="true">{{if .Done}}✓{{else}}{{.Number}}{{end}}</span>
       <a class="c-steps__label" href="/welcome?step={{.ID}}">{{.Label}}</a>
@@ -15,102 +15,102 @@
 </main>{{end}}
 
 {{define "welcomeNav"}}<div class="o-cluster c-welcome__nav">
-  {{if and .Next (or (ne .Step "library") (not .Library))}}<a class="c-button c-button--ghost" href="/welcome?step={{.Next}}">Pular</a>{{end}}
-  <button class="c-button c-button--ghost" type="button" hx-post="/welcome/done">{{if .Next}}Pular configuração{{else}}Concluir{{end}}</button>
+  {{if and .Next (or (ne .Step "library") (not .Library))}}<a class="c-button c-button--ghost" href="/welcome?step={{.Next}}">{{t "welcome.skip"}}</a>{{end}}
+  <button class="c-button c-button--ghost" type="button" hx-post="/welcome/done">{{if .Next}}{{t "welcome.skip_all"}}{{else}}{{t "welcome.finish"}}{{end}}</button>
 </div>{{end}}
 
 {{define "welcomeLibrary"}}<section class="c-form__group o-stack" aria-labelledby="welcome-library-title">
-  <h2 id="welcome-library-title" class="c-form__legend">1. Escolha a pasta da Library</h2>
+  <h2 id="welcome-library-title" class="c-form__legend">{{t "welcome.library_title"}}</h2>
   {{template "notice" .Notice}}
-  <p class="c-welcome__text">A Library é a pasta com as suas notas em Markdown. O Alexandria lê as notas onde estão e guarda o que gera numa pasta oculta <code>.alexandria/</code> ao lado delas.</p>
+  <p class="c-welcome__text">{{th "welcome.library_text"}}</p>
   {{with .Library}}
-  <p><span class="c-chip c-chip--done c-chip--small">aberta</span> <span class="c-welcome__root">{{.Root}}</span></p>
-  <p class="c-field__hint">{{.Notes}} {{plural .Notes "nota" "notas"}} em {{.Topics}} {{plural .Topics "Topic" "Topics"}}.</p>
+  <p><span class="c-chip c-chip--done c-chip--small">{{t "welcome.opened"}}</span> <span class="c-welcome__root">{{.Root}}</span></p>
+  <p class="c-field__hint">{{t "welcome.library_summary" "notes" (t "count.notes" "count" .Notes) "topics" (t "count.topics" "count" .Topics)}}</p>
   {{end}}
   <form class="o-stack" hx-post="/welcome/library" hx-target="#app" hx-swap="outerHTML">
     {{if .Picker}}
     <div class="o-cluster">
-      <button class="c-button {{if .Library}}c-button--ghost{{else}}c-button--primary{{end}}" type="submit" name="pick" value="1">{{if .Library}}Escolher outra pasta{{else}}Escolher pasta{{end}}</button>
+      <button class="c-button {{if .Library}}c-button--ghost{{else}}c-button--primary{{end}}" type="submit" name="pick" value="1">{{if .Library}}{{t "today.pick_other"}}{{else}}{{t "today.pick"}}{{end}}</button>
     </div>
     {{else}}
     <label class="c-field">
-      <span class="c-field__label">Caminho da pasta</span>
-      <input class="c-field__input" type="text" name="path" placeholder="por exemplo, /home/voce/notas" required>
-      <span class="c-field__hint">O seletor de pastas só existe na janela do app; aqui, digite o caminho.</span>
+      <span class="c-field__label">{{t "welcome.path"}}</span>
+      <input class="c-field__input" type="text" name="path" placeholder="{{t "welcome.path_placeholder"}}" required>
+      <span class="c-field__hint">{{t "welcome.path_hint"}}</span>
     </label>
     <div class="o-cluster">
-      <button class="c-button {{if .Library}}c-button--ghost{{else}}c-button--primary{{end}}" type="submit">Abrir pasta</button>
+      <button class="c-button {{if .Library}}c-button--ghost{{else}}c-button--primary{{end}}" type="submit">{{t "welcome.open_folder"}}</button>
     </div>
     {{end}}
   </form>
   <div class="o-cluster c-welcome__nav">
-    {{if .Library}}<a class="c-button c-button--primary" href="/welcome?step={{.Next}}">Continuar</a>{{end}}
+    {{if .Library}}<a class="c-button c-button--primary" href="/welcome?step={{.Next}}">{{t "welcome.continue"}}</a>{{end}}
     {{template "welcomeNav" .}}
   </div>
 </section>{{end}}
 
 {{define "welcomeLLM"}}{{with .Settings}}<section class="c-form__group o-stack" aria-labelledby="welcome-llm-title">
-  <h2 id="welcome-llm-title" class="c-form__legend">2. Configure o provedor de LLM</h2>
+  <h2 id="welcome-llm-title" class="c-form__legend">{{t "welcome.llm_title"}}</h2>
   {{template "notice" .Notice}}
-  <p class="c-welcome__text">Um modelo de linguagem lê as notas, extrai as Claims e escreve as perguntas. Use a sua própria chave de um provedor online ou um servidor local, como o Ollama. Sem ele, dá para ler as notas, mas não revisar.</p>
+  <p class="c-welcome__text">{{t "welcome.llm_text"}}</p>
   {{if .Available}}
   <form class="c-form o-stack" hx-post="/welcome/llm" hx-target="#app" hx-swap="outerHTML" autocomplete="off">
     <label class="c-field">
-      <span class="c-field__label">Provedor</span>
+      <span class="c-field__label">{{t "settings.provider"}}</span>
       <select class="c-field__input" name="provider" hx-get="/welcome?step=llm" hx-trigger="change" hx-target="#app" hx-swap="outerHTML" hx-push-url="false">
-        <option value="gemini"{{if eq .Provider "gemini"}} selected{{end}}>Gemini</option>
-        <option value="openai"{{if eq .Provider "openai"}} selected{{end}}>OpenAI-compatível (OpenAI, Ollama)</option>
+        <option value="gemini"{{if eq .Provider "gemini"}} selected{{end}}>{{t "settings.provider_gemini"}}</option>
+        <option value="openai"{{if eq .Provider "openai"}} selected{{end}}>{{t "settings.provider_openai"}}</option>
       </select>
     </label>
     {{if eq .Provider "openai"}}
     <label class="c-field">
-      <span class="c-field__label">URL base</span>
+      <span class="c-field__label">{{t "settings.base_url"}}</span>
       <input class="c-field__input" type="url" name="baseUrl" value="{{.BaseURL}}" placeholder="{{.DefaultBaseURL}}">
-      <span class="c-field__hint">Para um Ollama local: http://localhost:11434/v1</span>
+      <span class="c-field__hint">{{t "settings.base_url_hint"}}</span>
     </label>
     {{end}}
     <label class="c-field">
-      <span class="c-field__label">Chave da API</span>
+      <span class="c-field__label">{{t "settings.api_key"}}</span>
       <input class="c-field__input" type="password" name="apiKey" value="" autocomplete="new-password"
-             placeholder="{{if .KeyMask}}{{.KeyMask}}{{else}}Cole a chave aqui{{end}}">
+             placeholder="{{if .KeyMask}}{{.KeyMask}}{{else}}{{t "settings.api_key_placeholder"}}{{end}}">
       <span class="c-field__hint">
-        {{- if eq .KeySource "saved"}}Chave salva neste computador ({{.KeyMask}}). Deixe em branco para mantê-la.
-        {{- else if eq .KeySource "env"}}Usando a variável de ambiente {{.EnvName}} ({{.KeyMask}}).
-        {{- else if eq .Provider "openai"}}Opcional para um servidor local como o Ollama.
-        {{- else}}Crie uma chave gratuita no Google AI Studio.{{end}}
-        A chave fica só neste computador, fora da Library.
+        {{- if eq .KeySource "saved"}}{{t "settings.key_saved" "mask" .KeyMask}}
+        {{- else if eq .KeySource "env"}}{{t "settings.key_env_short" "env" .EnvName "mask" .KeyMask}}
+        {{- else if eq .Provider "openai"}}{{t "settings.key_optional"}}
+        {{- else}}{{t "settings.key_create_free"}}{{end}}
+        {{t "settings.key_local"}}
       </span>
     </label>
     {{if eq .Provider "gemini"}}
     <div class="c-field" hx-post="/settings/models" hx-trigger="load" hx-include="closest form" hx-target="find .c-field__control" hx-swap="outerHTML">
-      <span class="c-field__label">Modelo</span>
+      <span class="c-field__label">{{t "settings.model"}}</span>
       {{template "modelField" (modelOnly .Model)}}
     </div>
     {{else}}
     <label class="c-field">
-      <span class="c-field__label">Modelo</span>
-      <input class="c-field__input" type="text" name="model" value="{{.Model}}" placeholder="por exemplo, llama3.2 ou gpt-4o-mini" required>
+      <span class="c-field__label">{{t "settings.model"}}</span>
+      <input class="c-field__input" type="text" name="model" value="{{.Model}}" placeholder="{{t "settings.model_placeholder"}}" required>
     </label>
     {{end}}
     <input type="hidden" name="dailyTokenBudget" value="{{.DailyTokenBudget}}">
     <input type="hidden" name="newClaimsPerDay" value="{{.NewClaimsPerDay}}">
     <input type="hidden" name="newLinksPerDay" value="{{.NewLinksPerDay}}">
     <div class="o-cluster">
-      <button class="c-button c-button--primary" type="submit">Salvar e continuar</button>
-      <button class="c-button c-button--ghost" type="button" hx-post="/settings/test" hx-include="closest form" hx-target="#settings-test" hx-swap="outerHTML">Testar conexão</button>
+      <button class="c-button c-button--primary" type="submit">{{t "welcome.save_continue"}}</button>
+      <button class="c-button c-button--ghost" type="button" hx-post="/settings/test" hx-include="closest form" hx-target="#settings-test" hx-swap="outerHTML">{{t "settings.test"}}</button>
     </div>
     <div id="settings-test" aria-live="polite"></div>
   </form>
-  <p class="c-field__hint">O orçamento diário de tokens e os limites de itens novos por dia ficam em Configurações.</p>
+  <p class="c-field__hint">{{t "welcome.limits_hint"}}</p>
   {{end}}
 </section>{{end}}
 {{template "welcomeNav" .}}{{end}}
 
 {{define "welcomeModel"}}<section class="o-stack" aria-labelledby="welcome-model-title">
-  <h2 id="welcome-model-title" class="c-welcome__step">3. Baixe o modelo de similaridade (opcional)</h2>
+  <h2 id="welcome-model-title" class="c-welcome__step">{{t "welcome.model_title"}}</h2>
   {{template "notice" .Notice}}
-  <p class="c-welcome__text">Ele reconhece uma Claim quando a nota é editada, renomeada ou dividida, para o seu histórico de revisão não recomeçar do zero, e procura contradições entre notas. Roda neste computador, sem chave e sem internet depois do download.</p>
-  {{with .Model}}{{if and .Available (not .Installed)}}<p class="c-welcome__size">Download de cerca de <strong>{{.SizeMB}} MB</strong>.</p>{{end}}{{end}}
+  <p class="c-welcome__text">{{t "welcome.model_text"}}</p>
+  {{with .Model}}{{if and .Available (not .Installed)}}<p class="c-welcome__size">{{th "welcome.model_size" "size" .SizeMB}}</p>{{end}}{{end}}
   {{template "similarityModel" .Model}}
 </section>
 {{template "welcomeNav" .}}{{end}}

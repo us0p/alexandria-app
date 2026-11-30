@@ -15,6 +15,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"github.com/us0p/alexandria-app/internal/i18n"
 	"github.com/us0p/alexandria-app/internal/launch"
 	"github.com/us0p/alexandria-app/internal/pricing"
 	"github.com/us0p/alexandria-app/internal/version"
@@ -67,7 +68,7 @@ func run(log *slog.Logger) error {
 	defer func() { _ = srv.Close() }()
 	app := application.New(application.Options{
 		Name:        "Alexandria",
-		Description: "Revisão espaçada das suas notas",
+		Description: i18n.T(i18n.Default, "app.description"),
 		Assets:      application.AssetOptions{Handler: srv},
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
@@ -118,7 +119,7 @@ func (p *dialogPicker) PickFolder(context.Context) (string, error) {
 		CanChooseDirectories(true).
 		CanChooseFiles(false).
 		CanCreateDirectories(false).
-		SetTitle("Escolha a pasta da Library")
+		SetTitle(i18n.T(i18n.Default, "today.folder_dialog"))
 	if p.window != nil {
 		d = d.AttachToWindow(p.window)
 	}

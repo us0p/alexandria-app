@@ -84,7 +84,7 @@ func (s *Server) browse(section string, q url.Values) (lib *library.Library, v a
 	cur := s.current
 	s.mu.Unlock()
 	if cur == nil {
-		v = s.today(infoNotice("Escolha a pasta da Library para navegar pelas notas."))
+		v = s.today(s.info("browser.pick_library"))
 		return nil, v, false
 	}
 	lib = cur.lib
@@ -110,7 +110,7 @@ func (s *Server) notesPage(q url.Values) appView {
 	b := v.Browse
 	b.Notes = lib.Notes(b.Topic)
 	if len(b.Notes) == 0 && b.Topic != "" {
-		b.Notice = infoNotice("Nenhuma nota no Topic %q.", b.Topic)
+		b.Notice = s.info("browser.no_notes_in_topic", "topic", b.Topic)
 	}
 	if p := q.Get("path"); p != "" {
 		v.status = s.selectNote(lib, b, p)
@@ -133,13 +133,13 @@ func (s *Server) selectNote(lib *library.Library, b *browseView, p string) int {
 	b.Selected = p
 	n, found := lib.Note(p)
 	if !found {
-		b.Notice = errorNotice("A nota %s não existe nesta Library.", p)
+		b.Notice = s.fail("browser.note_missing", "path", p)
 		return http.StatusNotFound
 	}
 	html, err := s.notes.Render(lib, n)
 	if err != nil {
 		s.log.Error("render note", "path", p, "err", err)
-		b.Notice = errorNotice("Não foi possível mostrar a nota %s.", p)
+		b.Notice = s.fail("browser.note_render_error", "path", p)
 		return http.StatusInternalServerError
 	}
 	r := &readerView{Note: n, HTML: html, View: "note", NoteHref: noteHref(n.Path), ClaimsHref: claimsHref("", n.Path)}
@@ -148,7 +148,7 @@ func (s *Server) selectNote(lib *library.Library, b *browseView, p string) int {
 			continue
 		}
 		res := lib.Resolve(n.Path, l)
-		t := typedLinkView{Label: linkTypeLabel(l.Type), Text: l.Text, Exists: res.Exists, Href: gapHref(res.Target)}
+		t := typedLinkView{Label: s.linkTypeLabel(l.Type), Text: l.Text, Exists: res.Exists, Href: gapHref(res.Target)}
 		if res.Exists {
 			t.Href = noteHref(res.Target)
 		}
@@ -158,7 +158,7 @@ func (s *Server) selectNote(lib *library.Library, b *browseView, p string) int {
 		r.Typed = append(r.Typed, t)
 	}
 	for _, w := range n.Warnings {
-		r.Warnings = append(r.Warnings, warningItem{Path: n.Path, Title: n.DisplayTitle(), Level: w.Severity, Message: warningMessage(w)})
+		r.Warnings = append(r.Warnings, warningItem{Path: n.Path, Title: n.DisplayTitle(), Level: w.Severity, Message: s.warningMessage(w)})
 	}
 	b.Reader = r
 	return http.StatusOK
@@ -175,7 +175,7 @@ func (s *Server) gapsPage(q url.Values) appView {
 		b.Selected = t
 		g, found := lib.KnowledgeGap(t)
 		if !found {
-			b.Notice = infoNotice("%s não é um Knowledge Gap: nenhuma nota aponta para ela, ou ela já existe.", t)
+			b.Notice = s.info("browser.not_a_gap", "target", t)
 			v.status = http.StatusNotFound
 			return v
 		}
@@ -197,11 +197,11 @@ func (s *Server) warningsPage(q url.Values) appView {
 	}
 	b := v.Browse
 	groups := []warningGroup{
-		{Title: "Obrigatório", Level: library.SeverityWarning},
-		{Title: "Recomendado", Level: library.SeverityInfo},
+		{Title: s.t("browser.group_required"), Level: library.SeverityWarning},
+		{Title: s.t("browser.group_recommended"), Level: library.SeverityInfo},
 	}
 	for _, w := range lib.Warnings() {
-		item := warningItem{Path: w.Path, Title: w.Title, Level: w.Severity, Message: warningMessage(w.Warning)}
+		item := warningItem{Path: w.Path, Title: w.Title, Level: w.Severity, Message: s.warningMessage(w.Warning)}
 		if _, isNote := lib.Note(w.Path); isNote {
 			item.Href = warningHref(w.Path)
 		}
@@ -222,38 +222,29 @@ func (s *Server) warningsPage(q url.Values) appView {
 	return v
 }
 
-// warningMessage is the Portuguese explanation of a contract Warning.
-func warningMessage(w library.Warning) string {
-	switch w.Code {
-	case library.WarnMissingID:
-		return "Sem id. Recomendado: o id mantém o histórico da nota quando ela é renomeada."
-	case library.WarnMissingTopics:
-		return "Sem tags. Obrigatório: as tags são os Topics da nota."
-	case library.WarnMissingTitle:
-		return "Sem título. Obrigatório: um cabeçalho \"# \" no início da nota."
-	case library.WarnInvalidFrontmatter:
-		return "Frontmatter inválido, ignorado: " + w.Detail
-	case library.WarnDuplicateID:
-		return "Id repetido. Obrigatório: cada nota precisa de um id único. Também usado em: " + w.Detail
-	case library.WarnUnreadable:
-		return "Não foi possível ler, ignorado no Scan: " + w.Detail
-	case library.WarnUnknownType:
-		return "Tipo \"" + w.Detail + "\" desconhecido, ignorado. Use concept, practice ou decision."
-	default:
-		return string(w.Code)
-	}
+// warningKeys maps each contract Warning to its catalog message.
+var warningKeys = map[library.WarningCode]string{
+	library.WarnMissingID:          "warning.missing_id",
+	library.WarnMissingTopics:      "warning.missing_topics",
+	library.WarnMissingTitle:       "warning.missing_title",
+	library.WarnInvalidFrontmatter: "warning.invalid_frontmatter",
+	library.WarnDuplicateID:        "warning.duplicate_id",
+	library.WarnUnreadable:         "warning.unreadable",
+	library.WarnUnknownType:        "warning.unknown_type",
 }
 
-func linkTypeLabel(t library.LinkType) string {
+// warningMessage is the explanation of a contract Warning.
+func (s *Server) warningMessage(w library.Warning) string {
+	if key, ok := warningKeys[w.Code]; ok {
+		return s.t(key, "detail", w.Detail)
+	}
+	return string(w.Code)
+}
+
+func (s *Server) linkTypeLabel(t library.LinkType) string {
 	switch t {
-	case library.LinkDependsOn:
-		return "depende de"
-	case library.LinkContrasts:
-		return "contrasta com"
-	case library.LinkExpands:
-		return "expande"
-	case library.LinkExampleOf:
-		return "é exemplo de"
+	case library.LinkDependsOn, library.LinkContrasts, library.LinkExpands, library.LinkExampleOf:
+		return s.t("relation." + string(t) + ".verb")
 	default:
 		return string(t)
 	}

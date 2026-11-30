@@ -16,10 +16,10 @@ const (
 	stepModel   = "model"
 )
 
-var welcomeSteps = []struct{ ID, Label string }{
-	{stepLibrary, "Library"},
-	{stepLLM, "Provedor de LLM"},
-	{stepModel, "Modelo de similaridade"},
+var welcomeSteps = []struct{ ID, LabelKey string }{
+	{stepLibrary, "welcome.step_library"},
+	{stepLLM, "welcome.step_llm"},
+	{stepModel, "welcome.step_model"},
 }
 
 // welcomeView is one step of the first-run guide.
@@ -83,7 +83,7 @@ func (s *Server) welcome(step string, n *notice, provider string) appView {
 		}
 	}
 	for i, st := range welcomeSteps {
-		v.Steps = append(v.Steps, welcomeStep{ID: st.ID, Label: st.Label, Number: i + 1, Current: i == current, Done: i < current})
+		v.Steps = append(v.Steps, welcomeStep{ID: st.ID, Label: s.t(st.LabelKey), Number: i + 1, Current: i == current, Done: i < current})
 	}
 	if current+1 < len(welcomeSteps) {
 		v.Next = welcomeSteps[current+1].ID
@@ -115,31 +115,31 @@ func (s *Server) welcome(step string, n *notice, provider string) appView {
 // as opening a Library at startup does.
 func (s *Server) handleWelcomeLibrary(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
-		s.show(w, r, s.welcome(stepLibrary, errorNotice("Formulário inválido."), ""))
+		s.show(w, r, s.welcome(stepLibrary, s.fail("error.invalid_form"), ""))
 		return
 	}
 	root := strings.TrimSpace(r.PostFormValue("path"))
 	if r.PostFormValue("pick") != "" {
 		if s.picker == nil {
-			s.show(w, r, s.welcome(stepLibrary, errorNotice("O seletor de pastas não está disponível neste modo. Digite o caminho da pasta."), ""))
+			s.show(w, r, s.welcome(stepLibrary, s.fail("welcome.no_picker"), ""))
 			return
 		}
 		var err error
 		if root, err = s.picker.PickFolder(r.Context()); err != nil {
 			s.log.Error("pick folder", "err", err)
-			s.show(w, r, s.welcome(stepLibrary, errorNotice("Não foi possível abrir o seletor de pastas: %v", err), ""))
+			s.show(w, r, s.welcome(stepLibrary, s.fail("today.picker_error", "err", err), ""))
 			return
 		}
 	}
 	if root == "" {
-		s.show(w, r, s.welcome(stepLibrary, infoNotice("Nenhuma pasta escolhida."), ""))
+		s.show(w, r, s.welcome(stepLibrary, s.info("today.no_folder"), ""))
 		return
 	}
 	if n := s.openFirst(r.Context(), root); n != nil {
 		s.show(w, r, s.welcome(stepLibrary, n, ""))
 		return
 	}
-	s.show(w, r, s.welcome(stepLibrary, infoNotice("Library aberta."), ""))
+	s.show(w, r, s.welcome(stepLibrary, s.info("welcome.library_opened"), ""))
 }
 
 // openFirst scans root and, when it is a new Library, applies the first
@@ -154,7 +154,7 @@ func (s *Server) openFirst(ctx context.Context, root string) *notice {
 	if p != nil && p.root == root {
 		if err := s.apply(ctx, p); err != nil {
 			s.log.Error("apply first scan", "root", root, "err", err)
-			return errorNotice("Não foi possível abrir a Library: %v", err)
+			return s.fail("welcome.open_error", "err", err)
 		}
 	}
 	return nil
@@ -168,9 +168,9 @@ func (s *Server) handleWelcomeLLM(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	saved, _ := s.settings.Load()
-	st, err := formSettings(r, saved)
+	st, err := s.formSettings(r, saved)
 	if err != nil {
-		v := s.welcome(stepLLM, errorNotice("Não foi possível salvar: %v.", err), "")
+		v := s.welcome(stepLLM, s.fail("settings.save_failed", "err", err), "")
 		s.fillSettingsView(v.Welcome.Settings, st)
 		v.Welcome.Settings.KeyMask, v.Welcome.Settings.KeySource = maskOf(s, saved)
 		s.show(w, r, v)
@@ -178,13 +178,13 @@ func (s *Server) handleWelcomeLLM(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.settings.Save(st); err != nil {
 		s.log.Error("save settings", "err", err)
-		s.show(w, r, s.welcome(stepLLM, errorNotice("Não foi possível salvar as configurações: %v", err), ""))
+		s.show(w, r, s.welcome(stepLLM, s.fail("settings.save_error", "err", err), ""))
 		return
 	}
 	if ws := s.currentWorkspace(); ws != nil {
 		ws.WakeExtraction()
 	}
-	s.show(w, r, s.welcome(stepModel, infoNotice("Provedor de LLM salvo."), ""))
+	s.show(w, r, s.welcome(stepModel, s.info("welcome.llm_saved"), ""))
 }
 
 // handleWelcomeDone ends the guide for good and shows "Hoje".

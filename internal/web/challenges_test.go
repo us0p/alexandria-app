@@ -84,7 +84,7 @@ func answerForm(q questions.Stored, pos int, right bool) url.Values {
 func TestChallengesScreenShowsLevelStates(t *testing.T) {
 	srv, ws := reviewServerWith(t, 10, llm.ProviderFunc(challengeLLM))
 	body := do(t, srv, http.MethodGet, "/challenges").Body.String()
-	mustContain(t, body, `href="/challenges" aria-current="page">Desafios`, "recursao", "0 de 10 Claims vistas",
+	mustContain(t, body, `href="/challenges" aria-current="page">Desafios`, "recursao", "0 de 10 Afirmações vistas",
 		"faltam 10 perguntas vistas", "Trancado", "Conclua o nível anterior.", "10 perguntas · 30 XP · 100% do tempo")
 	mustNotContain(t, body, "/challenges/prepare")
 	mustContain(t, post(t, srv, "/challenges/start", url.Values{"topic": {"recursao"}, "level": {"1"}}).Body.String(),
@@ -97,7 +97,7 @@ func TestChallengesScreenShowsLevelStates(t *testing.T) {
 		}
 	}
 	body = do(t, srv, http.MethodGet, "/challenges").Body.String()
-	mustContain(t, body, "10 de 10 Claims vistas", "Desbloqueado", `href="/challenges/prepare?level=1&amp;topic=recursao">Jogar`)
+	mustContain(t, body, "10 de 10 Afirmações vistas", "Desbloqueado", `href="/challenges/prepare?level=1&amp;topic=recursao">Jogar`)
 	mustContain(t, post(t, srv, "/challenges/start", url.Values{"topic": {"recursao"}, "level": {"2"}}).Body.String(),
 		"Conclua o nível 1 de recursao para desbloquear o nível 2.")
 	mustContain(t, post(t, srv, "/challenges/start", url.Values{"topic": {"recursao"}, "level": {"9"}}).Body.String(), "Desafio inválido.")
@@ -115,7 +115,7 @@ func TestChallengesWithoutALibrary(t *testing.T) {
 		post(t, srv, "/challenges/runs/x/answer", nil),
 		post(t, srv, "/challenges/runs/x/leave", nil),
 	} {
-		mustContain(t, rec.Body.String(), "Abra uma Library para jogar os Desafios.")
+		mustContain(t, rec.Body.String(), "Abra uma Biblioteca para jogar os Desafios.")
 	}
 }
 
@@ -157,17 +157,17 @@ func TestChallengeRunInFocusMode(t *testing.T) {
 		// The 3rd answer is wrong; the next screen says so.
 		body = post(t, srv, "/challenges/runs/"+open.ID+"/answer", answerForm(q, pos, pos != 2)).Body.String()
 		if pos == 2 {
-			mustContain(t, body, "✕</span> Errado", "Resposta: ", `c-hud__value c-hud__combo">0`)
+			mustContain(t, body, "✕</span> Errada", "Resposta: ", `c-hud__value c-hud__combo">0`)
 		}
 		if pos == 3 {
-			mustContain(t, body, "✓</span> Correto", `c-hud__value c-hud__combo">1`, `<span class="c-hud__value">5/10</span>`)
+			mustContain(t, body, "✓</span> Correta", `c-hud__value c-hud__combo">1`, `<span class="c-hud__value">5/10</span>`)
 		}
 	}
 	if len(formats) != 3 {
 		t.Errorf("formats = %v", formats)
 	}
-	mustContain(t, body, "c-celebration c-celebration--level", "Nível concluído!", "+51 XP", "+50 Coins", "Novo recorde!",
-		"Nível 2 desbloqueado", "primeira conclusão do nível", "Combo final", "1,70×", "Perguntas erradas", "1 Recheck na próxima Daily Review",
+	mustContain(t, body, "c-celebration c-celebration--level", "Nível concluído!", "+51 XP", "+50 Moedas", "Novo recorde!",
+		"Nível 2 desbloqueado", "primeira conclusão do nível", "Combo final", "1,70×", "Perguntas erradas", "1 Reconferir na próxima Revisão diária",
 		"Sua resposta", "Esperada",
 		// Level 2 is unlocked but needs 15 seen Claims: no link to play it.
 		"Nível 2 bloqueado</span> faltam 5 perguntas vistas",
@@ -220,7 +220,7 @@ func TestLeavingACompletedLevelEarnsNoPartialXP(t *testing.T) {
 	mustContain(t, rec.Body.String(), "Desafio abandonado: conta como tempo esgotado e não rendeu XP, porque o nível já foi concluído.")
 	mustNotContain(t, rec.Body.String(), "rendeu 3 XP")
 	body := do(t, srv, http.MethodGet, "/challenges/runs/"+open.ID).Body.String()
-	mustContain(t, body, "Desafio abandonado", "+0 XP", xpReasonLevelCompleted)
+	mustContain(t, body, "Desafio abandonado", "+0 XP", "sem XP: o nível já foi concluído, e só um novo recorde rende XP")
 	mustNotContain(t, body, "XP parcial")
 }
 
@@ -257,7 +257,7 @@ func TestOutcomeScreens(t *testing.T) {
 	}
 	render := func(r workspace.ChallengeRun) string {
 		rec := httptest.NewRecorder()
-		srv.render(rec, http.StatusOK, "app", appView{Open: true, Focus: true, Challenge: challengeScreen(r)})
+		srv.render(rec, http.StatusOK, "app", appView{Open: true, Focus: true, Challenge: srv.challengeScreen(r)})
 		return rec.Body.String()
 	}
 	body := render(run(challenge.Level3, true, true))
@@ -275,7 +275,7 @@ func TestOutcomeScreens(t *testing.T) {
 	withheld := run(challenge.Level1, true, false)
 	withheld.Reward = &challenge.Reward{PartialXPWithheld: true}
 	body = render(withheld)
-	mustContain(t, body, "Tempo esgotado", "+0 XP", xpReasonLevelCompleted)
+	mustContain(t, body, "Tempo esgotado", "+0 XP", "sem XP: o nível já foi concluído, e só um novo recorde rende XP")
 	mustNotContain(t, body, "XP parcial")
 
 	// A first completion of level 1 offers level 2 only when it can be
@@ -304,7 +304,7 @@ func TestOutcomeScreens(t *testing.T) {
 
 	// A run whose Topic has left the Notes has no levels to play.
 	body = render(run(challenge.Level1, true, true))
-	mustContain(t, body, "Nível 1 bloqueado</span> o Topic não tem mais Claims")
+	mustContain(t, body, "Nível 1 bloqueado</span> o Tópico não tem mais Afirmações")
 	mustNotContain(t, body, "Jogar de novo")
 }
 
@@ -313,13 +313,13 @@ func TestOutcomeActionFor(t *testing.T) {
 	for i, spec := range challenge.Levels {
 		ls[i] = workspace.ChallengeLevel{LevelSpec: spec, Unlocked: i == 0}
 	}
-	if a := actionFor(ls, 0); a != nil {
+	if a := newTestServer(t).actionFor(ls, 0); a != nil {
 		t.Errorf("no level = %+v", a)
 	}
-	if a := actionFor(ls, challenge.Level1); !a.Playable || a.Blocked != "" {
+	if a := newTestServer(t).actionFor(ls, challenge.Level1); !a.Playable || a.Blocked != "" {
 		t.Errorf("level 1 = %+v", a)
 	}
-	if a := actionFor(ls, challenge.Level2); a.Playable || a.Blocked != "conclua o nível 1" {
+	if a := newTestServer(t).actionFor(ls, challenge.Level2); a.Playable || a.Blocked != "conclua o nível 1" {
 		t.Errorf("locked level 2 = %+v", a)
 	}
 }
@@ -383,7 +383,7 @@ func TestChallengeRunRendersAfterItsClaimsArePurged(t *testing.T) {
 		t.Errorf("the run no longer replays: %v", err)
 	}
 	body := do(t, srv, http.MethodGet, "/challenges/runs/"+open.ID).Body.String()
-	mustContain(t, body, "Nível concluído!", "9 de 10", "Perguntas erradas", purgedPrompt, "Esperada</span> —")
+	mustContain(t, body, "Nível concluído!", "9 de 10", "Perguntas erradas", "Pergunta apagada junto com a Afirmação (Aposentadas).", "Esperada</span> —")
 	mustContain(t, do(t, srv, http.MethodGet, "/challenges").Body.String(), "Desafios")
 	mustContain(t, do(t, srv, http.MethodGet, "/retired").Body.String(), "Aposentadas")
 	if td, err := ws.ReviewToday(t.Context()); err != nil || td.Rechecks != 0 {
@@ -404,11 +404,11 @@ func TestTopBarLinksEveryScreen(t *testing.T) {
 		"/":                `href="/" aria-current="page">Hoje`,
 		"/notes":           `href="/notes" aria-current="page">Notas`,
 		"/challenges":      `href="/challenges" aria-current="page">Desafios`,
-		"/edits":           `href="/edits" aria-current="page">Revisão`,
-		"/continuity":      `href="/continuity" aria-current="page">Continuidade`,
-		"/retired":         `href="/continuity" aria-current="page">Continuidade`,
+		"/edits":           `href="/edits" aria-current="page">Mudanças pendentes`,
+		"/continuity":      `href="/continuity" aria-current="page">Afirmações`,
+		"/retired":         `href="/continuity" aria-current="page">Afirmações`,
 		"/settings":        `href="/settings" aria-current="page">Configurações`,
-		"/edits/conflicts": `href="/edits" aria-current="page">Revisão`,
+		"/edits/conflicts": `href="/edits" aria-current="page">Mudanças pendentes`,
 	} {
 		body := do(t, srv, http.MethodGet, path).Body.String()
 		_, bar, _ := strings.Cut(body, `<header class="c-topbar">`)

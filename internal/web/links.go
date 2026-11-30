@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
-	"strings"
 
 	"github.com/us0p/alexandria-app/internal/challenge"
+	"github.com/us0p/alexandria-app/internal/links"
 	"github.com/us0p/alexandria-app/internal/projection"
 	"github.com/us0p/alexandria-app/internal/workspace"
 )
@@ -59,7 +59,7 @@ type relationView struct {
 	Asked bool
 }
 
-func relationsOf(path string, items []projection.LinkItem) []relationView {
+func (s *Server) relationsOf(path string, items []projection.LinkItem) []relationView {
 	var out []relationView
 	for _, l := range items {
 		v := relationView{Outgoing: l.Source == path, Inferred: l.Inferred, Rationale: l.Rationale, Asked: l.Askable(), Pending: l.Knowledge && !l.Current}
@@ -68,12 +68,10 @@ func relationsOf(path string, items []projection.LinkItem) []relationView {
 		} else {
 			v.Other, v.Href = l.SourceTitle, noteHref(l.Source)
 		}
+		v.Object = s.t("browser.links_to_this")
 		if l.Relation != "" {
-			v.Verb = l.Relation.Verb()
-		}
-		v.Object = "liga para esta nota"
-		if v.Verb != "" {
-			v.Object = strings.Replace(v.Verb+" esta nota", " de esta nota", " desta nota", 1)
+			v.Verb = s.relationVerb(l.Relation)
+			v.Object = s.t("relation." + string(l.Relation) + ".incoming")
 		}
 		out = append(out, v)
 	}
@@ -91,7 +89,7 @@ func (s *Server) relationsFor(ctx context.Context, r *readerView) {
 		s.log.Error("read note links", "path", r.Note.Path, "err", err)
 		return
 	}
-	r.Relations = relationsOf(r.Note.Path, items)
+	r.Relations = s.relationsOf(r.Note.Path, items)
 	if len(r.Relations) == 0 {
 		return
 	}
@@ -117,14 +115,22 @@ type linkNotes struct {
 	Rationale  string
 }
 
-func linkNotesOf(l *projection.LinkItem) *linkNotes {
+func (s *Server) linkNotesOf(l *projection.LinkItem) *linkNotes {
 	if l == nil {
 		return nil
 	}
 	return &linkNotes{
 		Source: l.SourceTitle, SourceHref: noteHref(l.Source), Target: l.TargetTitle, TargetHref: noteHref(l.Target),
-		Verb: l.Relation.Verb(), Rationale: l.Rationale,
+		Verb: s.relationVerb(l.Relation), Rationale: l.Rationale,
 	}
+}
+
+// relationVerb is the phrase that joins two Notes: "depende de".
+func (s *Server) relationVerb(r links.Relation) string {
+	if !r.Valid() {
+		r = links.RelationRelated
+	}
+	return s.t("relation." + string(r) + ".verb")
 }
 
 // levelHref prepares a run of a Topic's level of a Challenge Kind.

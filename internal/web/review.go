@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/us0p/alexandria-app/internal/i18n"
 	"github.com/us0p/alexandria-app/internal/library"
 	"github.com/us0p/alexandria-app/internal/noteedit"
 	"github.com/us0p/alexandria-app/internal/questions"
@@ -71,7 +72,7 @@ func (s *Server) dashboardReview(ctx context.Context) *dashboardReview {
 	t, err := rw.ReviewToday(ctx)
 	if err != nil {
 		s.log.Error("read daily review", "err", err)
-		return &dashboardReview{Problem: "Não foi possível ler a Daily Review."}
+		return &dashboardReview{Problem: s.t("review.read_error")}
 	}
 	return &dashboardReview{ReviewToday: t}
 }
@@ -138,14 +139,14 @@ type feedbackItem struct {
 
 // verdictLabel and verdictIcon say each answer state in words and with an
 // icon, so color is never the only signal.
-func verdictLabel(v review.Verdict) string {
+func verdictLabel(lang i18n.Lang, v review.Verdict) string {
 	switch v {
 	case review.Correct:
-		return "Correto"
+		return i18n.T(lang, "verdict.correct")
 	case review.Partial:
-		return "Parcial"
+		return i18n.T(lang, "verdict.partial")
 	default:
-		return "Errado"
+		return i18n.T(lang, "verdict.wrong")
 	}
 }
 
@@ -160,13 +161,18 @@ func verdictIcon(v review.Verdict) string {
 	}
 }
 
-var tierLabels = map[questions.Tier]string{
-	questions.TierDefinition:  "definição",
-	questions.TierMechanism:   "funcionamento",
-	questions.TierApplication: "aplicação",
+var tierKeys = map[questions.Tier]string{
+	questions.TierDefinition:  "tier.definition",
+	questions.TierMechanism:   "tier.mechanism",
+	questions.TierApplication: "tier.application",
 }
 
-func tierLabel(t questions.Tier) string { return tierLabels[t] }
+func tierLabel(lang i18n.Lang, t questions.Tier) string {
+	if key, ok := tierKeys[t]; ok {
+		return i18n.T(lang, key)
+	}
+	return ""
+}
 
 // sourceHref opens a Note in the reader with the lines a Claim rests on.
 func sourceHref(path string, start, end int) string {
@@ -187,7 +193,7 @@ func (s *Server) showReview(w http.ResponseWriter, r *http.Request, v *reviewVie
 // reviewUnavailable explains why the Daily Review cannot run, on the
 // opening screen.
 func (s *Server) reviewUnavailable(w http.ResponseWriter, r *http.Request) {
-	s.show(w, r, s.today(infoNotice("Abra uma Library para fazer a Daily Review.")))
+	s.show(w, r, s.today(s.info("review.open_library")))
 }
 
 func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
@@ -199,7 +205,7 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 	b, ok, err := rw.OpenBlock(r.Context())
 	if err != nil {
 		s.log.Error("read open block", "err", err)
-		s.showReview(w, r, s.summary(r.Context(), rw, errorNotice("Não foi possível ler a Daily Review.")))
+		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.read_error")))
 		return
 	}
 	if !ok {
@@ -216,7 +222,7 @@ func (s *Server) summary(ctx context.Context, rw ReviewWorkspace, n *notice) *re
 	if err != nil {
 		s.log.Error("read daily review", "err", err)
 		if v.Notice == nil {
-			v.Notice = errorNotice("Não foi possível ler a Daily Review.")
+			v.Notice = s.fail("review.read_error")
 		}
 		return v
 	}
@@ -245,7 +251,7 @@ func (s *Server) handleStartBlock(w http.ResponseWriter, r *http.Request) {
 		return
 	case err != nil:
 		s.log.Error("start block", "err", err)
-		s.showReview(w, r, s.summary(r.Context(), rw, errorNotice("Não foi possível preparar as perguntas. %s", describeLLMError(err))))
+		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.prepare_error", "reason", s.describeLLMError(err))))
 		return
 	}
 	w.Header().Set("HX-Push-Url", "/review")
@@ -261,28 +267,28 @@ func (s *Server) handleAnswer(w http.ResponseWriter, r *http.Request) {
 	blockID, text := r.PostFormValue("block"), strings.TrimSpace(r.PostFormValue("answer"))
 	pos, err := strconv.Atoi(r.PostFormValue("position"))
 	if err != nil {
-		s.showReview(w, r, s.summary(r.Context(), rw, errorNotice("Pergunta inválida.")))
+		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.bad_question")))
 		return
 	}
 	c, err := rw.Answer(r.Context(), blockID, pos, text)
 	if err != nil {
 		if errors.Is(err, workspace.ErrUnknownBlock) {
-			s.showReview(w, r, s.summary(r.Context(), rw, errorNotice("Esta pergunta não faz parte de um bloco aberto.")))
+			s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.not_in_block")))
 			return
 		}
 		s.log.Error("correct answer", "block", blockID, "position", pos, "err", err)
 		b, berr := rw.Block(r.Context(), blockID)
 		if berr != nil {
-			s.showReview(w, r, s.summary(r.Context(), rw, errorNotice("Não foi possível corrigir a resposta. %s", describeLLMError(err))))
+			s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.correct_error", "reason", s.describeLLMError(err))))
 			return
 		}
-		s.showReview(w, r, questionScreen(b, pos, text, errorNotice("Não foi possível corrigir a resposta. %s Sua resposta foi mantida; tente de novo.", describeLLMError(err))))
+		s.showReview(w, r, questionScreen(b, pos, text, s.fail("review.correct_error_kept", "reason", s.describeLLMError(err))))
 		return
 	}
-	s.showReview(w, r, correctionScreen(c))
+	s.showReview(w, r, s.correctionScreen(c))
 }
 
-func correctionScreen(c workspace.Correction) *reviewView {
+func (s *Server) correctionScreen(c workspace.Correction) *reviewView {
 	b := c.Block
 	done := b.Completed || b.Next() < 0
 	cv := &correctionView{
@@ -292,7 +298,7 @@ func correctionScreen(c workspace.Correction) *reviewView {
 		Disputed: c.Answer.Disputed, Voided: c.Answer.Voided,
 		CanDispute: !c.Answer.Disputed && c.Answer.Verdict != review.Correct,
 		NextHref:   "/review", BlockDone: done,
-		Link: linkNotesOf(c.Link),
+		Link: s.linkNotesOf(c.Link),
 	}
 	if c.Claim.StartLine > 0 {
 		cv.Lines = strconv.Itoa(c.Claim.StartLine)
@@ -315,11 +321,11 @@ func (s *Server) handleDispute(w http.ResponseWriter, r *http.Request) {
 	c, err := rw.Dispute(r.Context(), r.PostFormValue("answer"))
 	if err != nil {
 		s.log.Error("dispute", "err", err)
-		s.showReview(w, r, s.summary(r.Context(), rw, errorNotice("Não foi possível contestar a correção.")))
+		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.dispute_error")))
 		return
 	}
-	v := correctionScreen(c)
-	v.Notice = infoNotice("Correção contestada: a resposta conta como correta e a pergunta fica marcada como suspeita.")
+	v := s.correctionScreen(c)
+	v.Notice = s.info("review.disputed_notice")
 	s.showReview(w, r, v)
 }
 
@@ -338,11 +344,11 @@ func (s *Server) handleNoteError(w http.ResponseWriter, r *http.Request) {
 		if !errors.Is(err, workspace.ErrUnknownBlock) {
 			s.log.Error("report note error", "answer", answerID, "err", err)
 		}
-		s.showReview(w, r, s.summary(r.Context(), rw, errorNotice("Esta resposta não foi encontrada.")))
+		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.answer_missing")))
 		return
 	}
-	v := correctionScreen(c)
-	v.Notice = flagNotice(err)
+	v := s.correctionScreen(c)
+	v.Notice = s.flagNotice(err)
 	if err == nil {
 		v.Correction.NoteReported = true
 	} else if v.Notice.Level == "error" {
@@ -362,7 +368,7 @@ func (s *Server) blockFor(w http.ResponseWriter, r *http.Request) (ReviewWorkspa
 		if !errors.Is(err, workspace.ErrUnknownBlock) {
 			s.log.Error("read block", "err", err)
 		}
-		s.showReview(w, r, s.summary(r.Context(), rw, errorNotice("Bloco não encontrado.")))
+		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.block_missing")))
 		return nil, b, false
 	}
 	return rw, b, true
@@ -404,7 +410,7 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		s.showReview(w, r, s.summary(r.Context(), rw, errorNotice("Formulário inválido.")))
+		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("error.invalid_form")))
 		return
 	}
 	var ratings []questions.Feedback
@@ -418,12 +424,12 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 	n, err := rw.RateQuestions(r.Context(), b.ID, ratings)
 	if err != nil {
 		s.log.Error("rate questions", "err", err)
-		s.showReview(w, r, s.summary(r.Context(), rw, errorNotice("Não foi possível salvar a avaliação.")))
+		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.rate_error")))
 		return
 	}
-	msg := infoNotice("Nenhuma pergunta avaliada: todas contam como boas.")
+	msg := s.info("review.rated_none")
 	if n > 0 {
-		msg = infoNotice("Obrigado! %d %s.", n, plural(n, "pergunta avaliada", "perguntas avaliadas"))
+		msg = s.info("review.rated", "count", n)
 	}
 	w.Header().Set("HX-Push-Url", "/review")
 	s.showReview(w, r, s.summary(r.Context(), rw, msg))

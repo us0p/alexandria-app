@@ -3,10 +3,15 @@ package web
 import (
 	"html/template"
 	"net/url"
+
+	"github.com/us0p/alexandria-app/internal/economy"
+	"github.com/us0p/alexandria-app/internal/i18n"
+	"github.com/us0p/alexandria-app/internal/questions"
+	"github.com/us0p/alexandria-app/internal/review"
+	"github.com/us0p/alexandria-app/internal/workspace"
 )
 
 var templateFuncs = template.FuncMap{
-	"plural":          plural,
 	"noteHref":        noteHref,
 	"gapHref":         gapHref,
 	"topicHref":       topicHref,
@@ -16,18 +21,59 @@ var templateFuncs = template.FuncMap{
 	"claimsPanelHref": claimsPanelHref,
 	"percent":         percent,
 	"modelOnly":       func(model string) modelsView { return modelsView{Model: model} },
-	"verdictLabel":    verdictLabel,
 	"verdictIcon":     verdictIcon,
-	"tierLabel":       tierLabel,
 	"scores":          func() []int { return []int{1, 2, 3, 4, 5} },
-	"criteria":        func() []criterion { return feedbackCriteria },
 	"historyHref":     historyHref,
 	"conflictHref":    conflictHref,
 	"challengeHref":   challengeHref,
 	"countdown":       countdown,
 	"multiplier":      multiplier,
 	"optionKey":       func(i int) string { return string(rune('A' + i)) },
-	"refusal":         refusalText,
+}
+
+// funcsFor is the template function set of one language: the shared
+// helpers plus every function that reads the text catalog.
+//
+//	{{t "key" "name" .Value "count" .N}}   text, escaped by html/template
+//	{{th "key" "name" .Value}}             text with markup; string args are escaped
+func funcsFor(lang i18n.Lang) template.FuncMap {
+	fm := template.FuncMap{}
+	for k, v := range templateFuncs {
+		fm[k] = v
+	}
+	fm["t"] = func(key string, args ...any) string { return i18n.T(lang, key, args...) }
+	fm["th"] = func(key string, args ...any) template.HTML {
+		safe := make([]any, len(args))
+		for i, a := range args {
+			safe[i] = a
+			if str, ok := a.(string); ok && i%2 == 1 {
+				safe[i] = template.HTMLEscapeString(str)
+			}
+		}
+		return template.HTML(i18n.T(lang, key, safe...)) //nolint:gosec // catalog text is trusted; arguments are escaped above
+	}
+	fm["lang"] = func() string { return string(lang) }
+	fm["verdictLabel"] = func(v review.Verdict) string { return verdictLabel(lang, v) }
+	fm["tierLabel"] = func(t questions.Tier) string { return tierLabel(lang, t) }
+	fm["criteria"] = func() []criterion { return feedbackCriteria(lang) }
+	fm["refusal"] = func(err error) string { return refusalText(lang, err) }
+	fm["achievementTitle"] = func(id economy.AchievementID) string { return i18n.T(lang, "achievement."+string(id)+".title") }
+	fm["achievementDetail"] = func(id economy.AchievementID) string { return i18n.T(lang, "achievement."+string(id)+".detail") }
+	fm["celebrationTitle"] = func(c workspace.Celebration) string {
+		if c.Achievement != "" {
+			return i18n.T(lang, "celebration.achievement", "title", i18n.T(lang, "achievement."+string(c.Achievement)+".title"))
+		}
+		return i18n.T(lang, "celebration.level_up", "topic", c.Topic, "level", c.Level)
+	}
+	fm["celebrationDetail"] = func(c workspace.Celebration) string {
+		if c.Achievement != "" {
+			return i18n.T(lang, "achievement."+string(c.Achievement)+".detail")
+		}
+		return i18n.T(lang, "celebration.level_up_detail")
+	}
+	fm["missionTitle"] = func(id economy.MissionID) string { return i18n.T(lang, "mission."+string(id)+".title") }
+	fm["missionDetail"] = func(id economy.MissionID) string { return i18n.T(lang, "mission."+string(id)+".detail") }
+	return fm
 }
 
 // percent is done as a whole percentage of total, 0 when total is 0.
@@ -40,14 +86,6 @@ func percent(done, total int) int {
 
 // warningHref selects the Note at path in the warnings list.
 func warningHref(path string) string { return "/warnings?path=" + url.QueryEscape(path) }
-
-// plural picks the singular or plural word for n.
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return one
-	}
-	return many
-}
 
 // topicHref filters the Note list by Topic ("" for every Note).
 func topicHref(topic string) string { return notesHref(topic, "") }
@@ -73,8 +111,16 @@ type criterion struct {
 	Hint  string
 }
 
-var feedbackCriteria = []criterion{
-	{Name: "correctness", Label: "Correção", Hint: "A pergunta e a resposta esperada concordam com a nota?"},
-	{Name: "clarity", Label: "Clareza", Hint: "A pergunta é inequívoca e não entrega a resposta?"},
-	{Name: "relevance", Label: "Relevância", Hint: "Testa algo que vale lembrar, e não um detalhe?"},
+// feedbackCriteria are the three dimensions of Question Feedback, in the
+// language of the interface.
+func feedbackCriteria(lang i18n.Lang) []criterion {
+	out := make([]criterion, 0, 3)
+	for _, name := range []string{"correctness", "clarity", "relevance"} {
+		out = append(out, criterion{
+			Name:  name,
+			Label: i18n.T(lang, "criterion."+name),
+			Hint:  i18n.T(lang, "criterion."+name+".hint"),
+		})
+	}
+	return out
 }

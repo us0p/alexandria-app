@@ -1,5 +1,5 @@
 {{define "layout"}}<!doctype html>
-<html lang="pt-BR">
+<html lang="{{lang}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -19,22 +19,22 @@
   {{if .Review}}{{template "review" .Review}}{{else if .Challenge}}{{template "challenge" .Challenge}}{{else}}
   <header class="c-topbar">
     <span class="c-topbar__brand">Alexandria</span>
-    <nav class="c-topbar__nav" aria-label="Principal">
-      <a class="c-topbar__link{{if eq .Screen "today"}} is-active{{end}}" href="/"{{if eq .Screen "today"}} aria-current="page"{{end}}>Hoje</a>
+    <nav class="c-topbar__nav" aria-label="{{t "nav.main"}}">
+      <a class="c-topbar__link{{if eq .Screen "today"}} is-active{{end}}" href="/"{{if eq .Screen "today"}} aria-current="page"{{end}}>{{t "nav.today"}}</a>
       {{- if .Open}}
       {{- $browsing := and (ne .Screen "today") (ne .Screen "settings") (ne .Screen "edits") (ne .Screen "challenges") (ne .Screen "continuity") (ne .Screen "progress") (ne .Screen "welcome")}}
-      <a class="c-topbar__link{{if $browsing}} is-active{{end}}" href="/notes"{{if $browsing}} aria-current="page"{{end}}>Notas</a>
-      <a class="c-topbar__link{{if eq .Screen "challenges"}} is-active{{end}}" href="/challenges"{{if eq .Screen "challenges"}} aria-current="page"{{end}}>Desafios</a>
-      <a class="c-topbar__link{{if eq .Screen "progress"}} is-active{{end}}" href="/progress"{{if eq .Screen "progress"}} aria-current="page"{{end}}>Progresso</a>
+      <a class="c-topbar__link{{if $browsing}} is-active{{end}}" href="/notes"{{if $browsing}} aria-current="page"{{end}}>{{t "nav.notes"}}</a>
+      <a class="c-topbar__link{{if eq .Screen "challenges"}} is-active{{end}}" href="/challenges"{{if eq .Screen "challenges"}} aria-current="page"{{end}}>{{t "nav.challenges"}}</a>
+      <a class="c-topbar__link{{if eq .Screen "progress"}} is-active{{end}}" href="/progress"{{if eq .Screen "progress"}} aria-current="page"{{end}}>{{t "nav.progress"}}</a>
       {{- with .Badge}}
-      <a class="c-topbar__link{{if eq $.Screen "edits"}} is-active{{end}}" href="/edits"{{if eq $.Screen "edits"}} aria-current="page"{{end}}>Revisão {{template "editBadge" .}}</a>
+      <a class="c-topbar__link{{if eq $.Screen "edits"}} is-active{{end}}" href="/edits"{{if eq $.Screen "edits"}} aria-current="page"{{end}}>{{t "nav.edits"}} {{template "editBadge" .}}</a>
       {{- end}}
-      <a class="c-topbar__link{{if eq .Screen "continuity"}} is-active{{end}}" href="/continuity"{{if eq .Screen "continuity"}} aria-current="page"{{end}}>Continuidade{{if .MatchBadge}} <span class="c-chip c-chip--info c-chip--small" title="Claims reconhecidas esperando confirmação">{{.MatchBadge}}</span>{{end}}</a>
+      <a class="c-topbar__link{{if eq .Screen "continuity"}} is-active{{end}}" href="/continuity"{{if eq .Screen "continuity"}} aria-current="page"{{end}}>{{t "nav.continuity"}}{{if .MatchBadge}} <span class="c-chip c-chip--info c-chip--small" title="{{t "nav.continuity_badge"}}">{{.MatchBadge}}</span>{{end}}</a>
       {{- end}}
-      <a class="c-topbar__link{{if eq .Screen "settings"}} is-active{{end}}" href="/settings"{{if eq .Screen "settings"}} aria-current="page"{{end}}>Configurações</a>
+      <a class="c-topbar__link{{if eq .Screen "settings"}} is-active{{end}}" href="/settings"{{if eq .Screen "settings"}} aria-current="page"{{end}}>{{t "nav.settings"}}</a>
     </nav>
     <button class="c-button c-button--ghost" type="button"
-            hx-post="/theme" hx-target="#app" hx-swap="outerHTML">{{.Theme.Label}}</button>
+            hx-post="/theme" hx-target="#app" hx-swap="outerHTML">{{if eq .Theme "dark"}}{{t "theme.to_light"}}{{else}}{{t "theme.to_dark"}}{{end}}</button>
   </header>
   {{if .Today}}{{template "today" .Today}}{{end}}
   {{if .Browse}}{{template "browser" .Browse}}{{end}}
@@ -48,5 +48,5 @@
 </div>{{end}}
 
 {{define "notice"}}{{if .}}<p class="c-notice c-notice--{{.Level}}" role="{{if eq .Level "error"}}alert{{else}}status{{end}}">
-  <span class="c-notice__label">{{if eq .Level "error"}}Erro{{else}}Info{{end}}</span> {{.Text}}
+  <span class="c-notice__label">{{if eq .Level "error"}}{{t "notice.error"}}{{else}}{{t "notice.info"}}{{end}}</span> {{.Text}}
 </p>{{end}}{{end}}
