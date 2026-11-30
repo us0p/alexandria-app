@@ -103,8 +103,13 @@ Subtle: short transitions, animated XP count-up, one animation at the end of a l
 
 ## Layout
 
-- **Opening screen: today's dashboard.** Streak, items due, Daily Missions and "Start Daily Review".
-- **Browsing: three panes** (navigation and Topics, list, detail), as in the reference. Used for the Library, Claims per Note, Knowledge Gaps, Note History, Change Review and Retired items.
-- **Sessions: full-screen focus mode.** One Question at a time and nothing around it. Used for the Daily Review and Challenges. Leaving the session returns to the three-pane layout.
+- **The window is the frame.** The app fills the window height and never scrolls as a whole: the top bar, tab bar and side navigation stay put, and only the pane that holds content (a list, a Note, a form) scrolls. The window cannot be narrower than 300px.
+- **Grids, not stacks.** Every screen lays its cards out in a grid that drops to fewer columns as the window narrows and to one column at the minimum width. Long-form text keeps lines near 70 characters inside its pane.
+- **Top bar:** Today, Notes, Challenges, Progress, Shop, Settings, plus a `?` that opens "How it works". Notes carries a dot when Change Review, Edit Conflicts or Claim matches are waiting.
+- **Opening screen: today's dashboard.** Cards for the Daily Review, Daily Missions, the Library and Claim extraction, with the Reread list as a side column as tall as the cards, grouped by the day each item arrived. At the minimum width the order is Daily Review, Daily Missions, Reread, then the rest.
+- **Browsing: three panes** (navigation and Topics, list, detail), as in the reference. The Notes navigation groups the Library (Notes, Knowledge Gaps, Warnings), Note Edits (Change Review, Edit Conflicts, Note History) and Claims (matches to confirm, Retired). At medium widths the navigation becomes a drawer; at the minimum width only the detail shows, with a way back to the list.
+- **Tabs.** A tab bar under the top bar, with Today pinned first. Opening a Note from the Reread list opens it in a tab. Tabs close only from their ✕. Switching tabs keeps each tab's scroll position and any half-written text.
+- **Sessions: full-screen focus mode.** One Question at a time. Used for the Daily Review and Challenges. The Daily Review has its own tab bar: the current Question is pinned first and Notes opened from a Correction open beside it. Challenges have no tabs, because the clock is running. Both show a `? Shortcuts` button in the session bar.
+- **Explaining the model.** Every domain term the interface shows carries a `?` with a one- or two-sentence definition taken from `CONTEXT.md`, linking to the matching section of "How it works". Every screen opens with one sentence saying what it is for.
 
 Reference: [Super Notes (Dribbble)](https://cdn.dribbble.com/userupload/7738763/file/original-d3463ccdff1201de9eb7eabecaef5a7b.png)
