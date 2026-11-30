@@ -126,24 +126,49 @@
 </section>{{end}}
 
 {{define "reviewFeedback"}}<form class="c-feedback o-stack" method="post" action="/review/blocks/{{.BlockID}}/feedback">
-  <h1>{{t "review.rate_title"}}</h1>
-  <p class="c-focus__lede">{{t "review.rate_lede"}}</p>
+  <header class="c-feedback__head o-stack">
+    <h1>{{t "review.rate_title"}}</h1>
+    <p class="c-focus__lede">{{t "review.rate_lede"}}</p>
+    {{template "reviewFeedbackActions"}}
+  </header>
   {{range .Feedback}}{{$q := .QuestionID}}
-  <fieldset class="c-rate">
-    <legend class="c-rate__prompt">{{.Prompt}}{{with .Verdict}} <span class="c-chip c-chip--small c-chip--{{.}}"><span aria-hidden="true">{{verdictIcon .}}</span> {{verdictLabel .}}</span>{{end}}</legend>
-    {{range criteria}}{{$name := printf "%s-%s" .Name $q}}
-    <div class="c-rate__row" role="radiogroup" aria-label="{{.Label}}">
-      <span class="c-rate__label" title="{{.Hint}}">{{.Label}}</span>
-      {{range scores}}<label class="c-rate__score"><input type="radio" name="{{$name}}" value="{{.}}"><span>{{.}}</span></label>{{end}}
+  <article class="c-rate{{if .Reported}} c-rate--reported{{end}}" aria-label="{{.Pos}} / {{len $.Feedback}}">
+    <dl class="c-rate__parts">
+      <div><dt>{{.Pos}} · {{t "review.rate_question"}}</dt><dd class="c-rate__prompt">{{.Prompt}}</dd></div>
+      {{if .Reported}}<div><dd><span class="c-chip c-chip--small c-chip--pending">{{t "review.rate_reported"}}</span></dd></div>
+      {{else}}
+      <div><dt>{{t "review.your_answer"}}</dt><dd>{{if .Answer}}{{.Answer}}{{else}}<em>{{t "review.blank"}}</em>{{end}}</dd></div>
+      <div><dt>{{t "term.correction"}}{{with .Verdict}} <span class="c-chip c-chip--small c-chip--{{.}}"><span aria-hidden="true">{{verdictIcon .}}</span> {{verdictLabel .}}</span>{{end}}</dt>
+        <dd>{{with .Explanation}}{{.}} {{end}}<span class="c-rate__expected">{{t "review.expected"}}: {{.Expected}}</span></dd></div>
+      <div><dt>{{t "term.note"}}</dt><dd>
+        {{with .Link}}<span><a class="c-correction__link" href="{{.SourceHref}}">{{.Source}}</a> {{.Verb}} <a class="c-correction__link" href="{{.TargetHref}}">{{.Target}}</a>.</span>{{end}}
+        {{if .Quote}}<blockquote class="c-correction__quote">{{.Quote}}</blockquote>
+        <a class="c-rate__source" href="{{.SourceHref}}">{{.Source}}</a>{{end}}
+      </dd></div>
+      {{end}}
+    </dl>
+    {{if not .Reported}}
+    <div class="c-rate__scores" role="group" aria-label="{{t "review.rate_scores"}}">
+      {{range criteria}}{{$name := printf "%s-%s" .Name $q}}
+      <div class="c-rate__criterion">
+        <div class="c-rate__row" role="radiogroup" data-criterion="{{.Name}}" aria-label="{{.Label}}" aria-describedby="hint-{{$name}}">
+          <span class="c-rate__label">{{.Label}}</span>
+          {{range scores}}<label class="c-rate__score"><input type="radio" name="{{$name}}" value="{{.}}"><span>{{.}}</span></label>{{end}}
+        </div>
+        <span class="c-rate__hint" id="hint-{{$name}}">{{.Hint}}</span>
+      </div>
+      {{end}}
     </div>
     {{end}}
-  </fieldset>
+  </article>
   {{end}}
-  <div class="o-cluster">
-    <button class="c-button c-button--primary" type="submit">{{t "review.rate_submit"}}</button>
-    <a class="c-button c-button--ghost" href="/review">{{t "review.skip"}}</a>
-  </div>
+  {{template "reviewFeedbackActions"}}
 </form>{{end}}
+
+{{define "reviewFeedbackActions"}}<div class="o-cluster">
+  <button class="c-button c-button--primary" type="submit">{{t "review.rate_submit"}}</button>
+  <a class="c-button c-button--ghost" href="/review">{{t "review.skip"}}</a>
+</div>{{end}}
 
 {{define "reviewSummary"}}<section class="c-summary o-stack">
   {{with .Today}}

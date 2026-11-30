@@ -309,6 +309,9 @@ type ReviewBlock struct {
 	// Links is aligned with Items: the Link item of an item about a Link
 	// (M8), nil for a Claim.
 	Links []*projection.LinkItem
+	// NoteTitles is aligned with Items: the title of the Note of a Claim
+	// item, "" for a Link item.
+	NoteTitles []string
 	// TranslationErr is why some Questions or Claims of a block being
 	// prepared are shown in the language they were written in instead of
 	// the App Language (no Budget left, no LLM); nil when none is.
@@ -325,7 +328,7 @@ func (w *Workspace) Block(ctx context.Context, id string) (ReviewBlock, error) {
 	if !ok {
 		return ReviewBlock{}, fmt.Errorf("block %s: %w", id, ErrUnknownBlock)
 	}
-	rb := ReviewBlock{Block: b, Questions: make([]questions.Stored, len(b.Items)), Claims: make([]claims.Claim, len(b.Items)), Links: make([]*projection.LinkItem, len(b.Items))}
+	rb := ReviewBlock{Block: b, Questions: make([]questions.Stored, len(b.Items)), Claims: make([]claims.Claim, len(b.Items)), Links: make([]*projection.LinkItem, len(b.Items)), NoteTitles: make([]string, len(b.Items))}
 	for i, it := range b.Items {
 		if rb.Questions[i], _, err = w.questionByID(ctx, it.QuestionID); err != nil {
 			return rb, err
@@ -341,6 +344,9 @@ func (w *Workspace) Block(ctx context.Context, id string) (ReviewBlock, error) {
 			return rb, err
 		}
 		rb.Claims[i] = row.Claim
+		if rb.NoteTitles[i], err = projection.NoteTitle(ctx, db, row.NotePath); err != nil {
+			return rb, err
+		}
 		if _, err := projection.LocalizeClaim(ctx, db, &rb.Claims[i], w.appLang(ctx)); err != nil {
 			return rb, err
 		}
