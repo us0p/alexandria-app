@@ -411,6 +411,7 @@
 
 .c-field__input {
   font: inherit;
+  line-height: 1.5;
   color: var(--text);
   background: var(--surface-0);
   border: 1px solid var(--border);
@@ -419,6 +420,12 @@
   box-sizing: border-box;
   max-width: 100%;
   min-width: 0;
+}
+
+/* WebKit sizes a native select taller than a text input; pin both to line-height + padding + border. */
+input.c-field__input,
+select.c-field__input {
+  block-size: calc(1.5em + 2 * var(--space-2) + 2px);
 }
 
 .c-field__input:focus-visible {
