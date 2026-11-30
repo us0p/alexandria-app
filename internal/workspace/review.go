@@ -15,6 +15,7 @@ import (
 	"github.com/us0p/alexandria-app/internal/progress"
 	"github.com/us0p/alexandria-app/internal/projection"
 	"github.com/us0p/alexandria-app/internal/questions"
+	"github.com/us0p/alexandria-app/internal/reread"
 	"github.com/us0p/alexandria-app/internal/review"
 )
 
@@ -469,6 +470,9 @@ func (w *Workspace) Answer(ctx context.Context, blockID string, pos int, text st
 	if err != nil {
 		return Correction{}, err
 	}
+	if err := w.answeredReread(ctx, reread.Source{Kind: reread.SourceReview}, item.ClaimID, item.QuestionID, text, corr.Verdict); err != nil {
+		return Correction{}, err
+	}
 	if rb.Answered()+1 == len(rb.Items) {
 		if _, err := record(ctx, w, review.BlockCompletedKind, review.BlockCompleted{BlockID: blockID, Day: string(rb.Day), XP: progress.XPPerBlock}); err != nil {
 			return Correction{}, err
@@ -527,6 +531,10 @@ func (w *Workspace) Dispute(ctx context.Context, answerID string) (Correction, e
 		return c, nil
 	}
 	if _, err := record(ctx, w, review.DisputedKind, review.Disputed{AnswerID: answerID}); err != nil {
+		return c, err
+	}
+	// A disputed answer counts as correct, so it clears the Claim's Rereads.
+	if err := w.answeredReread(ctx, reread.Source{Kind: reread.SourceReview}, c.Answer.ClaimID, c.Answer.QuestionID, "", review.Correct); err != nil {
 		return c, err
 	}
 	return w.Correction(ctx, answerID)

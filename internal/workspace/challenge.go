@@ -14,6 +14,7 @@ import (
 	"github.com/us0p/alexandria-app/internal/links"
 	"github.com/us0p/alexandria-app/internal/projection"
 	"github.com/us0p/alexandria-app/internal/questions"
+	"github.com/us0p/alexandria-app/internal/reread"
 	"github.com/us0p/alexandria-app/internal/review"
 )
 
@@ -546,6 +547,14 @@ func (w *Workspace) AnswerChallenge(ctx context.Context, runID string, pos int, 
 		RunID: runID, Position: pos, ClaimID: item.ClaimID, QuestionID: item.QuestionID,
 		Response: describeResponse(q.Question, resp), Correct: correct, At: at,
 	}); err != nil {
+		return ChallengeRun{}, err
+	}
+	verdict := review.Wrong
+	if correct {
+		verdict = review.Correct
+	}
+	src := reread.Source{Kind: reread.SourceChallenge, Topic: r.Challenge.Topic, Level: int(r.Challenge.Level)}
+	if err := w.answeredReread(ctx, src, item.ClaimID, item.QuestionID, describeResponse(q.Question, resp), verdict); err != nil {
 		return ChallengeRun{}, err
 	}
 	if live.Status == challenge.StatusCompleted {
