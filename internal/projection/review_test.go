@@ -90,7 +90,7 @@ var reviewTables = []string{"questions", "question_feedback", "review_blocks", "
 func dump(t *testing.T, db *sql.DB) string {
 	t.Helper()
 	var sb strings.Builder
-	for _, table := range slices.Concat(reviewTables, challengeTables, linkTables) {
+	for _, table := range slices.Concat(reviewTables, challengeTables, linkTables, translationTables) {
 		fmt.Fprintf(&sb, "## %s\n", table)
 		dumpTable(t, db, table, &sb)
 	}

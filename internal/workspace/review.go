@@ -16,6 +16,7 @@ import (
 	"github.com/us0p/alexandria-app/internal/projection"
 	"github.com/us0p/alexandria-app/internal/questions"
 	"github.com/us0p/alexandria-app/internal/review"
+	"github.com/us0p/alexandria-app/internal/translation"
 )
 
 // ReviewConfig sets up Questions and the Daily Review. Its zero value
@@ -37,6 +38,10 @@ type ReviewConfig struct {
 	// Freezer protects missed days in the Streak; nil uses the Streak
 	// Freezes the log says were consumed (projection.Economy).
 	Freezer progress.Freezer
+	// NewTranslator builds a Translator from the current settings. Nil
+	// leaves Translations off: items show in the language they were
+	// written in.
+	NewTranslator func(ctx context.Context) (translation.Translator, error)
 }
 
 // DefaultNewClaimsPerDay is the intake when the settings give none.
@@ -299,6 +304,10 @@ type ReviewBlock struct {
 	// Links is aligned with Items: the Link item of an item about a Link
 	// (M8), nil for a Claim.
 	Links []*projection.LinkItem
+	// TranslationErr is why some Questions or Claims of a block being
+	// prepared are shown in the language they were written in instead of
+	// the App Language (no Budget left, no LLM); nil when none is.
+	TranslationErr error
 }
 
 // Block returns a block of the Daily Review.
@@ -313,7 +322,7 @@ func (w *Workspace) Block(ctx context.Context, id string) (ReviewBlock, error) {
 	}
 	rb := ReviewBlock{Block: b, Questions: make([]questions.Stored, len(b.Items)), Claims: make([]claims.Claim, len(b.Items)), Links: make([]*projection.LinkItem, len(b.Items))}
 	for i, it := range b.Items {
-		if rb.Questions[i], _, err = projection.QuestionByID(ctx, db, it.QuestionID); err != nil {
+		if rb.Questions[i], _, err = w.questionByID(ctx, it.QuestionID); err != nil {
 			return rb, err
 		}
 		if links.IsItemID(it.ClaimID) {
@@ -327,6 +336,9 @@ func (w *Workspace) Block(ctx context.Context, id string) (ReviewBlock, error) {
 			return rb, err
 		}
 		rb.Claims[i] = row.Claim
+		if _, err := projection.LocalizeClaim(ctx, db, &rb.Claims[i], w.appLang(ctx)); err != nil {
+			return rb, err
+		}
 	}
 	return rb, nil
 }
@@ -349,6 +361,16 @@ func (w *Workspace) StartBlock(ctx context.Context) (ReviewBlock, error) {
 	w.rv.mu.Lock()
 	defer w.rv.mu.Unlock()
 	if rb, ok, err := w.OpenBlock(ctx); err != nil || ok {
+		if err != nil {
+			return rb, err
+		}
+		// A block opened before the App Language changed is translated now.
+		if terr := w.translateBest(ctx, itemClaims(rb.Block), itemQuestions(rb.Block)); terr != nil {
+			rb, err = w.Block(ctx, rb.ID)
+			rb.TranslationErr = terr
+			return rb, err
+		}
+		rb, err = w.Block(ctx, rb.ID)
 		return rb, err
 	}
 	today := w.rv.today()
@@ -389,11 +411,34 @@ func (w *Workspace) StartBlock(ctx context.Context) (ReviewBlock, error) {
 	if len(started.Items) == 0 {
 		return ReviewBlock{}, &llm.Error{Kind: llm.KindInvalidResponse, Message: "nenhuma pergunta utilizável foi gerada"}
 	}
+	// The block's Questions and their Claims are translated to the App
+	// Language in one batched call, before the block is shown.
+	terr := w.translateBest(ctx, itemClaims(projection.Block{Items: started.Items}), itemQuestions(projection.Block{Items: started.Items}))
 	e, err := record(ctx, w, review.BlockStartedKind, started)
 	if err != nil {
 		return ReviewBlock{}, err
 	}
-	return w.Block(ctx, e.ID)
+	rb, err := w.Block(ctx, e.ID)
+	rb.TranslationErr = terr
+	return rb, err
+}
+
+// itemClaims and itemQuestions list the Claim and Question ids of a block's
+// items.
+func itemClaims(b projection.Block) []string {
+	ids := make([]string, len(b.Items))
+	for i, it := range b.Items {
+		ids[i] = it.ClaimID
+	}
+	return ids
+}
+
+func itemQuestions(b projection.Block) []string {
+	ids := make([]string, len(b.Items))
+	for i, it := range b.Items {
+		ids[i] = it.QuestionID
+	}
+	return ids
 }
 
 // record appends one event and projects it.
@@ -448,7 +493,7 @@ func (w *Workspace) Answer(ctx context.Context, blockID string, pos int, text st
 		return Correction{}, err
 	}
 	item, q, c := rb.Items[pos], rb.Questions[pos], rb.Claims[pos]
-	in := review.CorrectionInput{Claim: c.Text, Source: c.Quote, Question: q.Prompt, Expected: q.Answer, Answer: text}
+	in := review.CorrectionInput{Claim: c.Text, Source: c.Quote, Question: q.Prompt, Expected: q.Answer, Answer: text, Language: w.appLang(ctx)}
 	if l := rb.Links[pos]; l != nil {
 		// A Question about a Link is corrected against the relation, the
 		// lines around the Link and both Notes' Claims.
@@ -493,7 +538,7 @@ func (w *Workspace) Correction(ctx context.Context, answerID string) (Correction
 		return Correction{}, fmt.Errorf("answer %s: %w", answerID, ErrUnknownBlock)
 	}
 	out := Correction{Answer: a}
-	if out.Question, _, err = projection.QuestionByID(ctx, db, a.QuestionID); err != nil {
+	if out.Question, _, err = w.questionByID(ctx, a.QuestionID); err != nil {
 		return out, err
 	}
 	if links.IsItemID(a.ClaimID) {
@@ -506,6 +551,9 @@ func (w *Workspace) Correction(ctx context.Context, answerID string) (Correction
 			return out, err
 		}
 		out.Claim = row.Claim
+		if _, err := projection.LocalizeClaim(ctx, db, &out.Claim, w.appLang(ctx)); err != nil {
+			return out, err
+		}
 	}
 	b, _, err := projection.BlockByID(ctx, db, a.BlockID)
 	out.Block = b
@@ -625,6 +673,9 @@ func (w *Workspace) questionsFor(ctx context.Context, reqs []QuestionRequest) ([
 			continue
 		}
 		c := row.Claim
+		if c.Language, err = w.claimLanguage(ctx, c.ID); err != nil {
+			return nil, err
+		}
 		card, err := projection.CardOf(ctx, db, r.ClaimID)
 		if err != nil {
 			return nil, err
@@ -678,6 +729,7 @@ func (w *Workspace) questionsFor(ctx context.Context, reqs []QuestionRequest) ([
 	if err != nil {
 		return nil, err
 	}
+	g.Language = w.appLang(ctx)
 	for start := 0; start < len(needs); start += questions.MaxBatch {
 		end := min(start+questions.MaxBatch, len(needs))
 		res, err := g.Generate(ctx, needs[start:end])

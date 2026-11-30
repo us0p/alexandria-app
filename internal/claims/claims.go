@@ -16,6 +16,7 @@ import (
 	"encoding/hex"
 	"strconv"
 
+	"github.com/us0p/alexandria-app/internal/applang"
 	"github.com/us0p/alexandria-app/internal/eventlog"
 	"github.com/us0p/alexandria-app/internal/library"
 	"github.com/us0p/alexandria-app/internal/llm"
@@ -29,8 +30,14 @@ type Claim struct {
 	NotePath string `json:"notePath"`
 	NoteID   string `json:"noteId,omitempty"`
 	NoteHash string `json:"noteHash"`
-	// Text is the self-contained statement, in the Note's language.
+	// Text is the self-contained statement, in the App Language it was
+	// written in (Language).
 	Text string `json:"text"`
+	// Language is the App Language Text was written in. It is empty for
+	// Claims extracted before the App Language existed: their language is
+	// unknown, so it matches no App Language until a Translation exists
+	// (ADR 0007).
+	Language applang.Language `json:"language,omitempty"`
 	// Quote is the exact passage of the Note body the statement rests on:
 	// lines StartLine to EndLine of the body, counting from 1.
 	Quote     string `json:"quote"`

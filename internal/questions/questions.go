@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/us0p/alexandria-app/internal/applang"
 	"github.com/us0p/alexandria-app/internal/eventlog"
 	"github.com/us0p/alexandria-app/internal/llm"
 	"github.com/us0p/alexandria-app/internal/review"
@@ -99,6 +100,12 @@ type Question struct {
 	PromptVersion int       `json:"promptVersion"`
 	Model         string    `json:"model,omitempty"`
 	Usage         llm.Usage `json:"usage"`
+	// Language is the App Language the Question was written in. It is empty
+	// for Questions stored before the App Language existed (unknown: it
+	// matches no App Language until a Translation exists). A Question the
+	// app shows in another language carries that language here and the
+	// Translation's text in its other fields (see package translation).
+	Language applang.Language `json:"language,omitempty"`
 }
 
 // newID derives a stable id from the Question's content, so the same

@@ -381,6 +381,21 @@ func (w *Workspace) prepare(ctx context.Context, ch challenge.Challenge, seen []
 		if err != nil {
 			lastErr = err
 		}
+		// The Questions drawn come from the pool, in whatever language they
+		// were written; a Challenge is timed, so they are translated to the
+		// App Language before the run starts (or shown as written when no
+		// Translation can be made).
+		lang := w.appLang(ctx)
+		var qids []string
+		for _, q := range qs {
+			if q != nil {
+				qids = append(qids, q.ID)
+			}
+		}
+		_ = w.translateBest(ctx, nil, qids)
+		if err := w.showQuestions(ctx, lang, qs); err != nil {
+			return nil, nil, err
+		}
 		items := make([]challenge.Item, 0, len(qs))
 		drawn := make([]challenge.Question, 0, len(qs))
 		for i, q := range qs {
@@ -528,7 +543,7 @@ func (w *Workspace) AnswerChallenge(ctx context.Context, runID string, pos int, 
 		at = max(at, r.Answers[n-1].At)
 	}
 	item := r.Items[pos]
-	q, ok, err := projection.QuestionByID(ctx, w.cache.DB(), item.QuestionID)
+	q, ok, err := w.questionByID(ctx, item.QuestionID)
 	if err != nil {
 		return ChallengeRun{}, err
 	}
@@ -628,7 +643,7 @@ func (w *Workspace) challengeRun(ctx context.Context, id string) (ChallengeRun, 
 	}
 	out := ChallengeRun{ChallengeRun: r, Questions: make([]questions.Stored, len(r.Items))}
 	for i, it := range r.Items {
-		if out.Questions[i], _, err = projection.QuestionByID(ctx, w.cache.DB(), it.QuestionID); err != nil {
+		if out.Questions[i], _, err = w.questionByID(ctx, it.QuestionID); err != nil {
 			return out, err
 		}
 	}
