@@ -375,3 +375,35 @@
 .c-claim__flag-form .c-button {
   align-self: flex-start;
 }
+
+/* Warning fixes on Avisos: each Warning has its action beside it. */
+.c-fixes__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-fixes__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-fixes__main {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.c-fixes__action {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-fixes__busy {
+  font-size: 13px;
+  color: var(--text-muted);
+}

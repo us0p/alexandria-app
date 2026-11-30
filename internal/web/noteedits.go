@@ -20,6 +20,9 @@ import (
 // it; a Workspace without it shows those screens as unavailable.
 type NoteEditor interface {
 	ProposeMissingIDs(ctx context.Context) (int, error)
+	SuggestWarningFix(ctx context.Context, path string, code library.WarningCode) (noteedit.Edit, error)
+	SuggestWarningFixes(ctx context.Context, code library.WarningCode) (workspace.FixBatch, error)
+	PendingWarningFixes(ctx context.Context) (map[workspace.FixKey]bool, error)
 	FlagClaim(ctx context.Context, claimID, comment string) (noteedit.Edit, error)
 	PendingEdits(ctx context.Context) ([]projection.EditRow, error)
 	EditCounts(ctx context.Context) (pending, conflicts int, err error)
@@ -43,6 +46,8 @@ func (s *Server) registerNoteEdits() {
 	s.mux.HandleFunc("GET /history", s.page(s.historyPage))
 	s.mux.HandleFunc("POST /history/revert", s.handleRevert)
 	s.mux.HandleFunc("POST /claims/flag", s.handleFlagClaim)
+	s.mux.HandleFunc("POST /warnings/fix", s.handleWarningFix)
+	s.mux.HandleFunc("POST /warnings/fix-all", s.handleWarningFixAll)
 }
 
 // editor returns the open Library's NoteEditor, or nil.
@@ -159,6 +164,12 @@ var kindKeys = map[noteedit.Kind]string{
 	noteedit.KindUpdateLinks: "edits.kind_update_links",
 	noteedit.KindCorrection:  "edits.kind_correction",
 	noteedit.KindRevert:      "edits.kind_revert",
+
+	noteedit.KindFixDuplicateID: "edits.kind_fix_duplicate_id",
+	noteedit.KindAddTitle:       "edits.kind_add_title",
+	noteedit.KindAddTopics:      "edits.kind_add_topics",
+	noteedit.KindFixType:        "edits.kind_fix_type",
+	noteedit.KindFixFrontmatter: "edits.kind_fix_frontmatter",
 }
 
 // legacyRevertPrefix began the reason of reverts recorded before the

@@ -119,7 +119,7 @@ func TestKeysBuiltAtRunTimeAreInTheCatalog(t *testing.T) {
 	for _, k := range retireReasonKeys {
 		keys = append(keys, k)
 	}
-	for _, kind := range []noteedit.Kind{noteedit.KindAddID, noteedit.KindUpdateLinks, noteedit.KindCorrection, noteedit.KindRevert} {
+	for _, kind := range []noteedit.Kind{noteedit.KindAddID, noteedit.KindUpdateLinks, noteedit.KindCorrection, noteedit.KindRevert, noteedit.KindFixDuplicateID, noteedit.KindAddTitle, noteedit.KindAddTopics, noteedit.KindFixType, noteedit.KindFixFrontmatter} {
 		if _, ok := kindKeys[kind]; !ok {
 			t.Errorf("Note Edit kind %q has no catalog key", kind)
 		}

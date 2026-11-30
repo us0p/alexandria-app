@@ -74,7 +74,7 @@ func TestTitleFor(t *testing.T) {
 		{"first heading of any level", "a.md", "intro\n\n## Maps in Go\n\n### Sub\n", "Maps in Go", true},
 		{"closing hashes dropped", "a.md", "## Maps ##\n", "Maps", true},
 		{"heading inside a fence is ignored", "go_maps.md", "```\n# not a heading\n```\ntext\n", "Go maps", false},
-		{"no heading: file name humanised", "notes/linked-lists_intro.md", "just text\n", "Linked lists intro", false},
+		{"no heading: file name humanized", "notes/linked-lists_intro.md", "just text\n", "Linked lists intro", false},
 		{"empty name", ".md", "", "Nota", false},
 		{"accented first letter", "ação_rápida.md", "x", "Ação rápida", false},
 	}
@@ -87,7 +87,7 @@ func TestTitleFor(t *testing.T) {
 }
 
 func TestProposeAddTitle(t *testing.T) {
-	reason := func(title string, from bool) string { return title }
+	reason := func(title string, _ bool) string { return title }
 	tests := []struct {
 		name, path, src, want string
 		err                   error
@@ -198,8 +198,10 @@ func TestProposeFrontmatter(t *testing.T) {
 		name, src, reply, want string
 		err                    error
 	}{
-		{"repaired, every key kept", broken, `{"repairable":true,"frontmatter":"id: a1\ntitle: \"Go: maps\"\ntags: [x, y]","reason":"r"}`,
-			"---\nid: a1\ntitle: \"Go: maps\"\ntags: [x, y]\n---\n# A\n\nBody.\n", nil},
+		{
+			"repaired, every key kept", broken, `{"repairable":true,"frontmatter":"id: a1\ntitle: \"Go: maps\"\ntags: [x, y]","reason":"r"}`,
+			"---\nid: a1\ntitle: \"Go: maps\"\ntags: [x, y]\n---\n# A\n\nBody.\n", nil,
+		},
 		{"model says it cannot", broken, `{"repairable":false,"frontmatter":"","reason":"r"}`, "", ErrCannotRepair},
 		{"result still invalid", broken, `{"repairable":true,"frontmatter":"id: a1\ntags: [x, y","reason":"r"}`, "", ErrCannotRepair},
 		{"a key was dropped", broken, `{"repairable":true,"frontmatter":"id: a1\ntags: [x, y]","reason":"r"}`, "", ErrCannotRepair},

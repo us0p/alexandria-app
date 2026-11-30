@@ -192,7 +192,7 @@ func ProposeFixDuplicateID(notePath string, src []byte, newID, reason string, at
 var atxHeading = regexp.MustCompile(`^ {0,3}#{1,6}[ \t]+(.*?)[ \t]*(?:[ \t]#+)?[ \t]*$`)
 
 // TitleFor returns the title to give a Note that has none: the text of its
-// first heading of any level, else its file name humanised. fromHeading
+// first heading of any level, else its file name humanized. fromHeading
 // says which.
 func TitleFor(notePath, body string) (title string, fromHeading bool) {
 	fence := ""
