@@ -131,10 +131,28 @@ type correctionView struct {
 	BlockDone bool
 }
 
+// feedbackItem is the card of one Question on the rating page: the
+// Question, the answer, the Correction and the Note passage, so the three
+// scores are given with the evidence in view.
 type feedbackItem struct {
+	Pos        int
 	QuestionID string
 	Prompt     string
-	Verdict    review.Verdict
+	// Reported is true for a Question reported during the block: it is
+	// listed as bad and not rated.
+	Reported    bool
+	Answered    bool
+	Answer      string
+	Verdict     review.Verdict
+	Explanation string
+	Expected    string
+	Quote       string
+	// Source reads "Note title › section" (the title alone without a
+	// section); SourceHref opens the passage.
+	Source     string
+	SourceHref string
+	// Link names both Notes of a Question about a Link, which has no quote.
+	Link *linkNotes
 }
 
 // verdictLabel and verdictIcon say each answer state in words and with an
@@ -395,9 +413,19 @@ func (s *Server) handleFeedbackForm(w http.ResponseWriter, r *http.Request) {
 	}
 	v := &reviewView{Screen: "feedback", BlockID: b.ID, Total: len(b.Items)}
 	for i, q := range b.Questions {
-		item := feedbackItem{QuestionID: q.ID, Prompt: q.Prompt}
+		item := feedbackItem{Pos: i + 1, QuestionID: q.ID, Prompt: q.Prompt, Expected: q.Answer, Reported: b.IsSkipped(i)}
 		if a := b.Answers[i]; a != nil {
-			item.Verdict = a.Effective()
+			item.Answered, item.Answer, item.Verdict, item.Explanation = true, a.Answer, a.Effective(), a.Explanation
+		}
+		if i < len(b.Links) && b.Links[i] != nil {
+			item.Link = s.linkNotesOf(b.Links[i])
+		} else if c := b.Claims[i]; c.NotePath != "" {
+			item.Quote = c.Quote
+			item.Source = b.NoteTitles[i]
+			if c.Section != "" {
+				item.Source += " › " + c.Section
+			}
+			item.SourceHref = sourceHref(c.NotePath, c.StartLine, c.EndLine)
 		}
 		v.Feedback = append(v.Feedback, item)
 	}

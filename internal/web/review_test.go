@@ -169,7 +169,7 @@ func TestDailyReviewFlowInFocusMode(t *testing.T) {
 
 	body = do(t, srv, http.MethodGet, "/review/blocks/"+b.ID+"/feedback").Body.String()
 	q0 := c.Questions[0].ID
-	mustContain(t, body, "Avaliar as perguntas", "Exatidão", "Clareza", "Relevância", `name="correctness-`+q0+`" value="1"`, "conta como boa")
+	mustContain(t, body, "Avaliar as perguntas", "Exatidão", "Clareza", "Relevância", `name="correctness-`+q0+`" value="1"`, "conta como bom")
 
 	body = post(t, srv, "/review/blocks/"+b.ID+"/feedback", url.Values{"correctness-" + q0: {"1"}, "clarity-" + q0: {"3"}}).Body.String()
 	mustContain(t, body, "1 pergunta avaliada", "Revisão diária")

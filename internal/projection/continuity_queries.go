@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"path"
+	"strings"
 	"time"
 
 	"github.com/us0p/alexandria-app/internal/claims"
@@ -101,6 +103,19 @@ func noteMeta(ctx context.Context, q Querier, path string) (NoteMeta, error) {
 		}
 	}
 	return m, nil
+}
+
+// NoteTitle returns the title of the Note at path, or the file name without
+// its extension when the Note has none.
+func NoteTitle(ctx context.Context, q Querier, notePath string) (string, error) {
+	m, err := noteMeta(ctx, q, notePath)
+	if err != nil {
+		return "", err
+	}
+	if m.Title == "" {
+		return strings.TrimSuffix(path.Base(notePath), path.Ext(notePath)), nil
+	}
+	return m.Title, nil
 }
 
 // MatchProposal is a new Claim that probably states the same fact as an
