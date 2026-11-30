@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,8 +19,17 @@ import (
 func TestModelManagerDownloadsThenReportsInstalled(t *testing.T) {
 	body := []byte("pinned bytes")
 	sum := sha256.Sum256(body)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) }))
+	// The handler blocks until the test has made its second click, so the
+	// first download is guaranteed to still be running at that point.
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	open := func() { releaseOnce.Do(func() { close(release) }) }
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		<-release
+		_, _ = w.Write(body)
+	}))
 	defer srv.Close()
+	defer open() // runs before srv.Close, so a failed test never hangs on a blocked handler
 	m := newModelManager(t.TempDir(), "")
 	var assets []embed.Asset
 	for _, name := range []string{embed.ModelFile, embed.TokenizerFile, embed.RuntimeLibrary()} {
@@ -36,6 +46,10 @@ func TestModelManagerDownloadsThenReportsInstalled(t *testing.T) {
 	done := make(chan struct{})
 	m.DownloadModel(func() { close(done) })
 	m.DownloadModel(nil) // a second click while downloading does nothing
+	if !m.ModelStatus().Downloading {
+		t.Fatal("the first download should still be running")
+	}
+	open()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
