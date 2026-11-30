@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
+	"strings"
 	"time"
 
 	fsrs "github.com/open-spaced-repetition/go-fsrs/v4"
@@ -592,4 +594,35 @@ func withAnswersAndRechecks(ctx context.Context, q Querier, out []review.ClaimHi
 		}
 	}
 	return out, rows.Err()
+}
+
+// NoteOrigin is where a Note stands for the Question screen: its title (the
+// file name when it has none) and its first Topic, "" when it has none.
+type NoteOrigin struct {
+	Title string
+	Topic string
+}
+
+// NoteOriginOf returns the title and first Topic of the Note at path. A
+// Note that is not in the cache yields its file name and no Topic.
+func NoteOriginOf(ctx context.Context, q Querier, notePath string) (NoteOrigin, error) {
+	var title, topics string
+	err := q.QueryRowContext(ctx, `SELECT title, topics FROM notes WHERE path = ?`, notePath).Scan(&title, &topics)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return NoteOrigin{}, fmt.Errorf("read note origin: %w", err)
+	}
+	var list []string
+	if topics != "" {
+		if err := json.Unmarshal([]byte(topics), &list); err != nil {
+			return NoteOrigin{}, fmt.Errorf("topics of %s: %w", notePath, err)
+		}
+	}
+	o := NoteOrigin{Title: title}
+	if o.Title == "" {
+		o.Title = strings.TrimSuffix(path.Base(notePath), path.Ext(notePath))
+	}
+	if len(list) > 0 {
+		o.Topic = list[0]
+	}
+	return o, nil
 }
