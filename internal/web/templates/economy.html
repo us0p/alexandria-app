@@ -17,7 +17,7 @@
 
 {{define "dailyMissions"}}{{with .}}<section class="c-missions o-stack" aria-labelledby="missions-title">
   <header class="c-missions__head">
-    <h2 id="missions-title" class="c-missions__title">{{t "term.daily_missions"}}</h2>
+    <h2 id="missions-title" class="c-missions__title">{{t "term.daily_missions"}}{{template "help" "missions"}}</h2>
     {{with .Missions}}<span class="c-chip c-chip--small c-chip--coins"><span aria-hidden="true">●</span> {{t "economy.coins_today" "coins" .Coins}}</span>{{end}}
   </header>
   {{template "notice" .Notice}}
@@ -44,7 +44,7 @@
 </section>{{end}}{{end}}
 
 {{define "achievements"}}<main class="c-page c-achievements">
-  <h1 class="c-achievements__title">{{t "term.achievements"}}</h1>
+  <h1 class="c-achievements__title">{{t "term.achievements"}}{{template "help" "achievements"}}</h1>
   {{template "notice" .Notice}}
   {{if .Unavailable}}
   <p class="c-achievements__lede">{{t "economy.open_library_ach"}}</p>
@@ -80,8 +80,8 @@
   {{else}}<p class="c-shop__lede">{{t "economy.shop_lede"}}</p>
   {{with .Shop}}<div class="c-shop__layout">
   <dl class="c-stats c-shop__balance">
-    <div class="c-stats__item"><dt>{{t "term.coins"}}</dt><dd><span class="c-chip c-chip--coins"><span aria-hidden="true">●</span> {{.Coins}}</span></dd></div>
-    <div class="c-stats__item"><dt>{{t "term.streak_freeze"}}</dt><dd>{{t "economy.held" "held" .Held "max" .Max}}</dd></div>
+    <div class="c-stats__item"><dt>{{t "term.coins"}}{{template "help" "coins"}}</dt><dd><span class="c-chip c-chip--coins"><span aria-hidden="true">●</span> {{.Coins}}</span></dd></div>
+    <div class="c-stats__item"><dt>{{t "term.streak_freeze"}}{{template "help" "freeze"}}</dt><dd>{{t "economy.held" "held" .Held "max" .Max}}</dd></div>
   </dl>
   <div class="c-shop__items">
   <article class="c-item o-stack">

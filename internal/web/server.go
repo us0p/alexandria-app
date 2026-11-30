@@ -179,6 +179,7 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 	s.registerContinuity()
 	s.registerEconomy()
 	s.registerWelcome()
+	s.registerHow()
 	return s, nil
 }
 
@@ -229,6 +230,8 @@ type appView struct {
 	MatchBadge int
 	// Welcome is a step of the first-run guide.
 	Welcome *welcomeView
+	// How is the "Como funciona" page.
+	How *howView
 	// Nav is the side navigation of the Notes screens; Coins is the balance
 	// on the Loja tab (HasCoins: the Library has an economy).
 	Nav      *notesNav
@@ -310,6 +313,8 @@ func (s *Server) pageFor(u *url.URL) appView {
 		return s.shopPage(u.Query())
 	case "/welcome":
 		return s.welcomePage(u.Query())
+	case howPath:
+		return s.howPage(u.Query())
 	default:
 		return s.todayPage(u.Query())
 	}

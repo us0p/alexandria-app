@@ -10,7 +10,7 @@
 {{define "matches"}}
 <header class="c-review__header">
   <div>
-    <h1 class="c-review__title">{{t "continuity.matches_title"}}</h1>
+    <h1 class="c-review__title">{{t "continuity.matches_title"}}{{template "help" "matches"}}</h1>
     <p class="c-review__lede">{{t "continuity.matches_lede"}}</p>
   </div>
   {{if .Working}}<span class="c-chip c-chip--running c-chip--small">{{if eq .Working "embedding"}}{{t "continuity.working_embedding"}}{{else if eq .Working "matching"}}{{t "continuity.working_matching"}}{{else}}{{t "continuity.working_contradictions"}}{{end}}</span>{{end}}
@@ -64,7 +64,7 @@
 {{define "retired"}}
 <header class="c-review__header">
   <div>
-    <h1 class="c-review__title">{{t "continuity.retired_title"}}</h1>
+    <h1 class="c-review__title">{{t "continuity.retired_title"}}{{template "help" "retired"}}</h1>
     <p class="c-review__lede">{{t "continuity.retired_lede"}}</p>
   </div>
 </header>
@@ -106,7 +106,7 @@
 
 {{define "similarityModel"}}<fieldset id="similarity-model" class="c-form__group c-settings__card o-stack"
   {{- if .Downloading}} hx-get="/settings/model" hx-trigger="every 1s" hx-target="this" hx-swap="outerHTML"{{end}}>
-  <legend class="c-form__legend">{{t "model.title"}}</legend>
+  <legend class="c-form__legend">{{t "model.title"}}{{template "help" "similarity"}}</legend>
   {{if not .Available}}
   <p class="c-field__hint">{{t "model.unavailable"}}</p>
   {{else if .Installed}}

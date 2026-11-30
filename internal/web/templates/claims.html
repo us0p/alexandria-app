@@ -47,7 +47,7 @@
 
 {{define "claimsProgress"}}{{if .}}<section id="claims-progress" class="c-progress o-stack" aria-labelledby="claims-progress-title"
   {{- if .Poll}} hx-get="/claims/progress" hx-trigger="every 3s" hx-target="this" hx-swap="outerHTML"{{end}}>
-  <h2 id="claims-progress-title" class="c-progress__title">{{t "claims.progress_title"}}</h2>
+  <h2 id="claims-progress-title" class="c-progress__title">{{t "claims.progress_title"}}{{template "help" "claim"}}</h2>
   <p class="c-progress__summary">{{t "claims.progress" "done" .Done "count" .Total}}{{if .Filtered}} {{t "claims.dev_filter"}}{{end}}{{if .Failed}} · <span class="c-chip c-chip--small c-chip--failed">{{t "claims.failed" "count" .Failed}}</span>{{end}}</p>
   <div class="c-progress__bar" role="progressbar" aria-valuemin="0" aria-valuemax="{{.Total}}" aria-valuenow="{{.Done}}" aria-label="{{t "claims.progress_bar"}}">
     <span class="c-progress__fill" style="width: {{percent .Done .Total}}%"></span>

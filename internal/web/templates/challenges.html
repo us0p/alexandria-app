@@ -1,10 +1,10 @@
 {{define "challenges"}}<main class="c-page c-challenges">
-  <h1 class="c-challenges__title">{{t "nav.challenges"}}</h1>
+  <h1 class="c-challenges__title">{{t "nav.challenges"}}{{template "help" "challenge"}}</h1>
   {{template "notice" .Notice}}
   {{if .Unavailable}}
   <p class="c-challenges__lede">{{t "challenges.open_library"}}</p>
   {{else}}
-  <p class="c-challenges__lede">{{t "challenges.lede"}}</p>
+  <p class="c-challenges__lede">{{t "challenges.lede"}}{{template "help" "levels"}}{{template "help" "record"}}</p>
   {{with .Open}}
   <p class="c-notice c-notice--info" role="status"><span class="c-notice__label">{{t "notice.info"}}</span>
     {{t "challenges.in_progress" "topic" .Challenge.Topic "level" .Challenge.Level}}
@@ -16,7 +16,7 @@
   <section class="c-challenge-topic o-stack" aria-labelledby="topic-{{.Topic}}">
     <header class="c-challenge-topic__head">
       <h2 id="topic-{{.Topic}}" class="c-challenge-topic__name">{{.Topic}}</h2>
-      {{with index $.TopicLevels .Topic}}<span class="c-chip c-chip--small c-chip--level" title="{{t "challenges.topic_level_hint"}}">{{t "challenges.topic_level" "level" .}}</span>{{end}}
+      {{with index $.TopicLevels .Topic}}<span class="c-chip c-chip--small c-chip--level" title="{{t "challenges.topic_level_hint"}}">{{t "challenges.topic_level" "level" .}}</span>{{template "help" "topic_level"}}{{end}}
       <span class="c-challenge-topic__seen">{{t "challenges.seen" "seen" .Seen "count" .Claims}}</span>
     </header>
     <ol class="c-levels">
@@ -149,7 +149,7 @@
   </header>
   <dl class="c-stats">
     <div class="c-stats__item"><dt>{{t "challenges.correct"}}</dt><dd>{{t "challenges.of" "n" .Correct "total" .Questions}}</dd></div>
-    <div class="c-stats__item"><dt>{{t "challenges.final_combo"}}</dt><dd class="c-outcome__combo">{{.Combo}}</dd></div>
+    <div class="c-stats__item"><dt>{{t "challenges.final_combo"}}{{template "help" "combo"}}</dt><dd class="c-outcome__combo">{{.Combo}}</dd></div>
     <div class="c-stats__item"><dt>{{t "challenges.multiplier"}}</dt><dd>{{.Multiplier}}</dd></div>
     {{if .Completed}}<div class="c-stats__item"><dt>{{t "challenges.time_left"}}</dt><dd>{{.TimeLeft}}</dd></div>{{else}}<div class="c-stats__item"><dt>{{t "challenges.answered"}}</dt><dd>{{t "challenges.of" "n" .Answered "total" .Questions}}</dd></div>{{end}}
   </dl>
