@@ -27,17 +27,18 @@ type claimsView struct {
 	Excluded     bool
 	Poll         bool
 	Retry        bool
+	// Translating: the Claims are shown in their original language while
+	// they are translated into the App Language.
+	Translating bool
 	// CanFlag offers "A nota está errada aqui" on each Claim; Flag is the
 	// outcome of the last flag.
 	CanFlag bool
 	Flag    *notice
 }
 
-var statusLabels = map[workspace.Status]string{
-	workspace.StatusPending: "pendente",
-	workspace.StatusRunning: "extraindo",
-	workspace.StatusDone:    "concluída",
-	workspace.StatusFailed:  "falhou",
+// statusLabel names the extraction state of a Note.
+func (s *Server) statusLabel(st workspace.Status) string {
+	return s.t("claims.status." + string(st))
 }
 
 func (s *Server) currentWorkspace() Workspace {
@@ -54,20 +55,20 @@ func (s *Server) claimsFor(ctx context.Context, path string) (*claimsView, int) 
 	v := &claimsView{Path: path}
 	ws := s.currentWorkspace()
 	if ws == nil {
-		v.Problem, v.ProblemLevel = "Escolha a pasta da Library para ver as Claims.", "info"
+		v.Problem, v.ProblemLevel = s.t("claims.pick_library"), "info"
 		return v, http.StatusOK
 	}
 	x, err := ws.Extraction(ctx, path)
 	if errors.Is(err, workspace.ErrUnknownNote) {
-		v.Problem, v.ProblemLevel = "Esta nota não está no último Scan aplicado.", "info"
+		v.Problem, v.ProblemLevel = s.t("claims.not_scanned"), "info"
 		return v, http.StatusNotFound
 	}
 	if err != nil {
 		s.log.Error("read extraction", "path", path, "err", err)
-		v.Problem, v.ProblemLevel = "Não foi possível ler o estado da extração.", "error"
+		v.Problem, v.ProblemLevel = s.t("claims.read_status_error"), "error"
 		return v, http.StatusInternalServerError
 	}
-	v.Status, v.StatusLabel = x.Status, statusLabels[x.Status]
+	v.Status, v.StatusLabel = x.Status, s.statusLabel(x.Status)
 	v.Excluded = x.Excluded
 	switch x.Status {
 	case workspace.StatusDone:
@@ -75,21 +76,29 @@ func (s *Server) claimsFor(ctx context.Context, path string) (*claimsView, int) 
 		cs, err := ws.NoteClaims(ctx, path)
 		if err != nil {
 			s.log.Error("read claims", "path", path, "err", err)
-			v.Problem, v.ProblemLevel = "Não foi possível ler as Claims.", "error"
+			v.Problem, v.ProblemLevel = s.t("claims.read_error"), "error"
 			return v, http.StatusInternalServerError
 		}
 		v.Claims = cs
 		v.CanFlag = s.editor() != nil
+		if pendingClaims(cs, s.language()) {
+			running, err := s.translateNote(ws, path)
+			v.Translating, v.Poll = running, v.Poll || running
+			if err != nil && v.Problem == "" {
+				v.Problem, v.ProblemLevel = s.describeLLMError(err), "info"
+				v.Settings = settingsFixes(err)
+			}
+		}
 	case workspace.StatusFailed:
-		v.Problem, v.ProblemLevel, v.Retry = describeLLMError(x.Err), "error", true
+		v.Problem, v.ProblemLevel, v.Retry = s.describeLLMError(x.Err), "error", true
 	case workspace.StatusRunning:
 		v.Poll = true
 	default:
 		switch {
 		case x.Excluded:
-			v.Problem, v.ProblemLevel = "Esta nota está fora do filtro de extração desta execução.", "info"
+			v.Problem, v.ProblemLevel = s.t("claims.excluded"), "info"
 		case x.Err != nil:
-			v.Problem, v.ProblemLevel = describeLLMError(x.Err), "info"
+			v.Problem, v.ProblemLevel = s.describeLLMError(x.Err), "info"
 			v.Settings = settingsFixes(x.Err)
 			v.Poll = !errors.Is(x.Err, workspace.ErrExtractionOff)
 		default:
@@ -122,7 +131,7 @@ func (s *Server) handleRetryClaims(w http.ResponseWriter, r *http.Request) {
 	v, status := s.claimsFor(r.Context(), path)
 	if v.Status == workspace.StatusFailed {
 		// The retry is queued; show it as waiting rather than failed.
-		v.Status, v.StatusLabel, v.Problem, v.Retry, v.Poll = workspace.StatusPending, statusLabels[workspace.StatusPending], "", false, true
+		v.Status, v.StatusLabel, v.Problem, v.Retry, v.Poll = workspace.StatusPending, s.statusLabel(workspace.StatusPending), "", false, true
 	}
 	s.render(w, okForHTMX(r, status), "claims", v)
 }
@@ -159,7 +168,7 @@ func (s *Server) progress(ctx context.Context) *progressView {
 	}
 	v := &progressView{Progress: p}
 	if p.Paused != nil {
-		v.Problem, v.Settings = describeLLMError(p.Paused), settingsFixes(p.Paused)
+		v.Problem, v.Settings = s.describeLLMError(p.Paused), settingsFixes(p.Paused)
 	}
 	v.Poll = p.Running != "" || (p.Remaining() > 0 && (p.Paused == nil || !v.Settings))
 	return v

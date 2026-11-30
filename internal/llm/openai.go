@@ -35,7 +35,7 @@ type OpenAI struct {
 // NewOpenAI builds an OpenAI-compatible provider. It does not call the network.
 func NewOpenAI(cfg OpenAIConfig) (*OpenAI, error) {
 	if cfg.Model == "" {
-		return nil, &Error{Kind: KindNotConfigured, Message: "falta o modelo"}
+		return nil, &Error{Kind: KindNotConfigured, Message: "falta o modelo", Code: CodeMissingModel}
 	}
 	if cfg.BaseURL == "" {
 		cfg.BaseURL = DefaultOpenAIBaseURL
@@ -111,7 +111,7 @@ func (o *OpenAI) Generate(ctx context.Context, req Request) (Response, error) {
 	if err := o.do(ctx, http.MethodPost, "/chat/completions", body, &out); err != nil {
 		return Response{}, err
 	}
-	resp := Response{Model: out.Model, Usage: Usage{
+	resp := Response{Model: out.Model, Provider: "openai", Usage: Usage{
 		Input:  out.Usage.PromptTokens,
 		Output: out.Usage.CompletionTokens,
 		Total:  out.Usage.TotalTokens,
@@ -120,15 +120,15 @@ func (o *OpenAI) Generate(ctx context.Context, req Request) (Response, error) {
 		resp.Model = o.cfg.Model
 	}
 	if len(out.Choices) == 0 {
-		return resp, &Error{Kind: KindInvalidResponse, Message: "resposta sem conteúdo"}
+		return resp, &Error{Kind: KindInvalidResponse, Message: "resposta sem conteúdo", Code: CodeEmptyResponse}
 	}
 	c := out.Choices[0]
 	if c.Message.Refusal != "" {
-		return resp, &Error{Kind: KindInvalidResponse, Message: "o modelo recusou: " + c.Message.Refusal}
+		return resp, &Error{Kind: KindInvalidResponse, Message: "o modelo recusou: " + c.Message.Refusal, Code: CodeModelRefused, Args: []any{"reason", c.Message.Refusal}}
 	}
 	resp.Text = c.Message.Content
 	if resp.Text == "" {
-		return resp, &Error{Kind: KindInvalidResponse, Message: "resposta vazia (" + c.FinishReason + ")"}
+		return resp, &Error{Kind: KindInvalidResponse, Message: "resposta vazia (" + c.FinishReason + ")", Code: CodeEmptyFinish, Args: []any{"reason", c.FinishReason}}
 	}
 	return resp, nil
 }
@@ -162,7 +162,7 @@ func (o *OpenAI) do(ctx context.Context, method, path string, in, out any) error
 	}
 	req, err := http.NewRequestWithContext(ctx, method, o.cfg.BaseURL+path, reqBody)
 	if err != nil {
-		return &Error{Kind: KindNotConfigured, Message: "URL base inválida"}
+		return &Error{Kind: KindNotConfigured, Message: "URL base inválida", Code: CodeInvalidBaseURL}
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if o.cfg.APIKey != "" {
@@ -189,7 +189,7 @@ func (o *OpenAI) do(ctx context.Context, method, path string, in, out any) error
 		return statusError(res.StatusCode, msg)
 	}
 	if err := json.Unmarshal(data, out); err != nil {
-		return &Error{Kind: KindInvalidResponse, Message: fmt.Sprintf("resposta não é JSON: %v", err)}
+		return &Error{Kind: KindInvalidResponse, Message: fmt.Sprintf("resposta não é JSON: %v", err), Code: CodeNotJSON, Args: []any{"err", err}}
 	}
 	return nil
 }

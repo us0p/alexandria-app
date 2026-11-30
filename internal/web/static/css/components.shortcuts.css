@@ -1,0 +1,136 @@
+/* Components: keyboard shortcuts (key hints, the "? Atalhos" button and its overlay). */
+
+/* A key, inside a button or a table. */
+.c-kbd {
+  display: inline-block;
+  padding: 0 0.3rem;
+  font: 600 10.5px/1.4 var(--font-ui);
+  border: 1px solid currentColor;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  opacity: 0.8;
+  vertical-align: baseline;
+}
+
+/* The option number of a multiple-choice answer is the key itself. */
+.c-option__key.c-kbd {
+  opacity: 1;
+  font-size: 12px;
+}
+
+/* The highlighted button in the session bar: a filled info chip. */
+.c-keyhint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  padding: var(--space-1) var(--space-3);
+  font: 600 12px/1.4 var(--font-ui);
+  color: var(--carbon);
+  background: var(--maya-blue);
+  border: 1px solid var(--maya-blue);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.c-keyhint .c-kbd {
+  opacity: 1;
+  background: var(--carbon);
+  color: var(--white);
+  border-color: var(--carbon);
+}
+
+.c-keyhint:focus-visible {
+  outline: 2px solid var(--accent-info-text);
+  outline-offset: 2px;
+}
+
+.c-keyhint ~ .c-focus__exit {
+  margin-left: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .c-keyhint.is-pulsing {
+    animation: c-keyhint-pulse 1.2s ease-out 1;
+  }
+}
+
+@keyframes c-keyhint-pulse {
+  0% { box-shadow: 0 0 0 0 var(--maya-blue); }
+  70% { box-shadow: 0 0 0 12px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+
+/* The overlay and the leave confirmation. */
+.c-shortcuts {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  background: rgb(27 27 30 / 70%);
+}
+
+.c-shortcuts[hidden] {
+  display: none;
+}
+
+.c-shortcuts__panel {
+  width: 100%;
+  max-width: 28rem;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: var(--space-6);
+  background: var(--surface-1);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+}
+
+.c-shortcuts__head {
+  justify-content: space-between;
+}
+
+.c-shortcuts__title {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.c-shortcuts__group {
+  margin: 0;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.c-shortcuts__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.c-shortcuts__table td {
+  padding: var(--space-1) 0;
+  vertical-align: baseline;
+}
+
+.c-shortcuts__table td:first-child {
+  width: 11rem;
+  white-space: nowrap;
+}
+
+/* The criterion that holds the focus on the rating page. */
+.c-rate__criterion:focus-within {
+  padding: var(--space-2) var(--space-3);
+  margin: calc(var(--space-2) * -1) calc(var(--space-3) * -1);
+  background: var(--surface-2);
+  border-left: 3px solid var(--maya-blue);
+  border-radius: var(--radius-s);
+}
+
+.c-rate__criterion:focus-within .c-rate__label {
+  color: var(--text);
+  font-weight: 600;
+}

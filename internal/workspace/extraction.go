@@ -247,6 +247,8 @@ func (q *queue) step(ctx context.Context) bool {
 		q.pause(err)
 		return false
 	}
+	x.LLM = q.w.recordingLLM(x.LLM)
+	x.Language = q.w.appLang(ctx)
 	q.mu.Lock()
 	q.running = n.Path
 	q.mu.Unlock()
@@ -352,7 +354,7 @@ func (w *Workspace) processVersion(ctx context.Context, x claims.Extractor, n li
 		}
 	}
 	kept, rest := claims.Carry(n, old)
-	rv, err := claims.Revalidator(x).Revalidate(ctx, n, rest)
+	rv, err := claims.Revalidator{LLM: x.LLM, Model: x.Model}.Revalidate(ctx, n, rest)
 	if err != nil {
 		return err
 	}
@@ -448,8 +450,16 @@ func (w *Workspace) retireClaims(ctx context.Context) error {
 }
 
 // NoteClaims returns the active Claims of the Note at path.
+//
+// The statements are shown in the App Language: a Claim written in another
+// one shows its Translation when it has one, and its original text until
+// then (TranslateNoteClaims makes the missing ones).
 func (w *Workspace) NoteClaims(ctx context.Context, path string) ([]claims.Claim, error) {
-	return projection.NoteClaims(ctx, w.cache.DB(), path)
+	cs, err := projection.NoteClaims(ctx, w.cache.DB(), path)
+	if err != nil {
+		return nil, err
+	}
+	return w.shownClaims(ctx, cs)
 }
 
 // Extraction returns the extraction state of the current version of the
@@ -476,7 +486,7 @@ func (w *Workspace) Extraction(ctx context.Context, path string) (NoteExtraction
 var ErrUnknownNote = errors.New("workspace: no such note")
 
 // ErrExtractionOff explains a pending state when no extraction queue runs.
-var ErrExtractionOff = &llm.Error{Kind: llm.KindNotConfigured, Message: "a extração de Claims está desligada"}
+var ErrExtractionOff = &llm.Error{Kind: llm.KindNotConfigured, Message: "a extração de Claims está desligada", Code: llm.CodeExtractionOff}
 
 func (w *Workspace) currentHash(path string) (string, bool) {
 	snap, _ := w.Applied()

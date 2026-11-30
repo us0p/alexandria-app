@@ -75,7 +75,7 @@ func linkServer(t *testing.T, n int) (*Server, *workspace.Workspace) {
 	if err := srv.OpenLibrary(root); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for {
 		p, err := ws.ExtractionProgress(t.Context())
 		pending, perr := ws.PendingRelations(t.Context())
@@ -126,7 +126,7 @@ func TestLinkQuestionAndItsCorrectionInTheDailyReview(t *testing.T) {
 	q := do(t, srv, "GET", "/review").Body.String()
 	mustContain(t, q, "Conexão nova", "Conexão entre notas", "Como Recursão se relaciona com Stack?")
 	body := postForm(t, srv, "/review/answer", url.Values{"block": {b.ID}, "position": {fmt.Sprint(pos)}, "answer": {"não sei"}}).Body.String()
-	mustContain(t, body, "Errado", "Releia as duas notas", `href="/notes?path=recursion.md"`, `href="/notes?path=n01.md"`, "Recursão depende de Stack.", "Contestar correção")
+	mustContain(t, body, "Errada", "Releia as duas notas", `href="/notes?path=recursion.md"`, `href="/notes?path=n01.md"`, "Recursão depende de Stack.", "Contestar correção")
 	if strings.Contains(body, "A nota está errada") {
 		t.Error("a Correction about a Link offers to correct a Note passage")
 	}

@@ -7,6 +7,7 @@ import (
 	"net/url"
 
 	"github.com/us0p/alexandria-app/internal/economy"
+	"github.com/us0p/alexandria-app/internal/i18n"
 	"github.com/us0p/alexandria-app/internal/projection"
 	"github.com/us0p/alexandria-app/internal/workspace"
 )
@@ -82,7 +83,7 @@ func (s *Server) dashboardEconomy(ctx context.Context) *dashboardEconomy {
 	m, err := ew.DailyMissions(ctx)
 	if err != nil {
 		s.log.Error("read daily missions", "err", err)
-		v.Problem = "Não foi possível ler as Daily Missions."
+		v.Problem = s.t("economy.read_missions_error")
 		return v
 	}
 	v.Missions = &m
@@ -105,19 +106,19 @@ func (s *Server) todayWithMissionNotice(problem *notice) appView {
 func (s *Server) handleSwapMission(w http.ResponseWriter, r *http.Request) {
 	ew := s.economyWorkspace()
 	if ew == nil {
-		s.show(w, r, s.today(infoNotice("Abra uma Library para ver as Daily Missions.")))
+		s.show(w, r, s.today(s.info("economy.open_library_missions")))
 		return
 	}
 	var problem *notice
 	if _, err := ew.SwapMission(r.Context(), economy.MissionID(r.FormValue("mission"))); err != nil {
 		switch {
 		case errors.Is(err, workspace.ErrSwapUsed):
-			problem = infoNotice("A troca de hoje já foi usada.")
+			problem = s.info("economy.swap_used")
 		case errors.Is(err, workspace.ErrCannotSwap):
-			problem = infoNotice("Esta missão não pode ser trocada.")
+			problem = s.info("economy.cannot_swap")
 		default:
 			s.log.Error("swap mission", "err", err)
-			problem = errorNotice("Não foi possível trocar a missão.")
+			problem = s.fail("economy.swap_error")
 		}
 	}
 	w.Header().Set("HX-Push-Url", "/")
@@ -162,7 +163,7 @@ func (s *Server) achievementsPage(url.Values) appView {
 	as, err := ew.Achievements(context.Background())
 	if err != nil {
 		s.log.Error("read achievements", "err", err)
-		v.Notice = errorNotice("Não foi possível ler as Conquistas.")
+		v.Notice = s.fail("economy.read_ach_error")
 		return out
 	}
 	for _, a := range as {
@@ -194,7 +195,7 @@ func (s *Server) shopPage(url.Values) appView {
 
 func (s *Server) shop(ctx context.Context, n *notice, bought bool) appView {
 	v := &shopView{Notice: n, Bought: bought}
-	out := appView{Open: s.libraryOpen(), Screen: "progress", Shop: v}
+	out := appView{Open: s.libraryOpen(), Screen: "shop", Shop: v}
 	ew := s.economyWorkspace()
 	if ew == nil {
 		v.Unavailable = true
@@ -204,7 +205,7 @@ func (s *Server) shop(ctx context.Context, n *notice, bought bool) appView {
 	if err != nil {
 		s.log.Error("read shop", "err", err)
 		if v.Notice == nil {
-			v.Notice = errorNotice("Não foi possível abrir a Loja.")
+			v.Notice = s.fail("economy.shop_error")
 		}
 		v.Unavailable = true
 		return out
@@ -213,17 +214,17 @@ func (s *Server) shop(ctx context.Context, n *notice, bought bool) appView {
 	return out
 }
 
-// refusalText says in Portuguese why a Streak Freeze cannot be bought.
-func refusalText(err error) string {
+// refusalText says why a Streak Freeze cannot be bought.
+func refusalText(lang i18n.Lang, err error) string {
 	switch {
 	case errors.Is(err, economy.ErrFreezeLimit):
-		return "Você já tem o máximo de Streak Freezes."
+		return i18n.T(lang, "economy.refusal_limit")
 	case errors.Is(err, economy.ErrInsufficientCoins):
-		return "Coins insuficientes."
+		return i18n.T(lang, "economy.refusal_coins")
 	case err == nil:
 		return ""
 	}
-	return "Não foi possível comprar."
+	return i18n.T(lang, "economy.refusal_other")
 }
 
 func (s *Server) handleBuyFreeze(w http.ResponseWriter, r *http.Request) {
@@ -237,10 +238,10 @@ func (s *Server) handleBuyFreeze(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 	case errors.Is(err, economy.ErrFreezeLimit), errors.Is(err, economy.ErrInsufficientCoins):
-		n = infoNotice("%s", refusalText(err))
+		n = &notice{Level: "info", Text: refusalText(s.language(), err)}
 	default:
 		s.log.Error("buy freeze", "err", err)
-		n = errorNotice("Não foi possível comprar o Streak Freeze.")
+		n = s.fail("economy.buy_error")
 	}
 	w.Header().Set("HX-Push-Url", "/shop")
 	s.show(w, r, s.shop(r.Context(), n, err == nil))

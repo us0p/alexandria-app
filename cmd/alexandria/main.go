@@ -15,7 +15,9 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"github.com/us0p/alexandria-app/internal/i18n"
 	"github.com/us0p/alexandria-app/internal/launch"
+	"github.com/us0p/alexandria-app/internal/pricing"
 	"github.com/us0p/alexandria-app/internal/version"
 	"github.com/us0p/alexandria-app/internal/web"
 )
@@ -43,8 +45,13 @@ func run(log *slog.Logger) error {
 		return err
 	}
 
+	// Prices and the exchange rate load in the background; nothing waits on
+	// them (ADR 0008). Settings reads the same service for the AI Cost card.
+	feeds, stopFeeds := startPriceFeeds(log, cfg.CacheDir)
+	defer stopFeeds()
+
 	if cfg.Serve != "" {
-		srv, err := launch.NewServer(log, cfg, web.Options{})
+		srv, err := launch.NewServer(log, cfg, web.Options{Prices: feeds})
 		if err != nil {
 			return err
 		}
@@ -55,14 +62,14 @@ func run(log *slog.Logger) error {
 	}
 
 	picker := &dialogPicker{}
-	srv, err := launch.NewServer(log, cfg, web.Options{Picker: picker})
+	srv, err := launch.NewServer(log, cfg, web.Options{Picker: picker, Prices: feeds})
 	if err != nil {
 		return err
 	}
 	defer func() { _ = srv.Close() }()
 	app := application.New(application.Options{
 		Name:        "Alexandria",
-		Description: "Revisão espaçada das suas notas",
+		Description: i18n.T(i18n.Default, "app.description"),
 		Assets:      application.AssetOptions{Handler: srv},
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
@@ -76,9 +83,33 @@ func run(log *slog.Logger) error {
 		Title:  "Alexandria",
 		Width:  1200,
 		Height: 800,
-		URL:    "/",
+		// The layout works down to 300px wide (docs/design-system.md, Layout).
+		MinWidth:  300,
+		MinHeight: 400,
+		URL:       "/",
 	})
 	return app.Run()
+}
+
+// startPriceFeeds starts the price and exchange-rate refresh and returns the
+// function that stops it. A failure to set it up is logged, not fatal: only
+// the reais figures go missing.
+func startPriceFeeds(log *slog.Logger, cacheDir string) (feeds web.PriceFeeds, stop func()) {
+	if cacheDir == "" {
+		dir, err := os.UserCacheDir()
+		if err != nil {
+			log.Warn("price feeds disabled: no cache directory", "err", err)
+			return nil, func() {}
+		}
+		cacheDir = dir
+	}
+	svc, err := pricing.New(pricing.Options{CacheDir: cacheDir, Log: log})
+	if err != nil {
+		log.Warn("price feeds disabled", "err", err)
+		return nil, func() {}
+	}
+	svc.Start()
+	return svc, svc.Stop
 }
 
 // dialogPicker asks for the Library folder with the native Wails dialog.
@@ -92,7 +123,7 @@ func (p *dialogPicker) PickFolder(context.Context) (string, error) {
 		CanChooseDirectories(true).
 		CanChooseFiles(false).
 		CanCreateDirectories(false).
-		SetTitle("Escolha a pasta da Library")
+		SetTitle(i18n.T(i18n.Default, "today.folder_dialog"))
 	if p.window != nil {
 		d = d.AttachToWindow(p.window)
 	}

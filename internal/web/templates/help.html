@@ -1,0 +1,28 @@
+{{/* help is the "?" next to a domain term; its argument is the term id of
+     helpTerms (template "help" "gap"). The button opens a short definition
+     (help.<term>.* in the catalog) with a "Saiba mais" link to its section of
+     "Como funciona". help.js opens and closes it. */}}
+{{define "help"}}<span class="c-help"><button class="c-help__button" type="button" data-help aria-expanded="false" aria-label="{{t "help.label" "term" (helpTitle .)}}"><span aria-hidden="true">?</span></button><span class="c-help__pop" role="note"><strong class="c-help__term">{{helpTitle .}}</strong> <span class="c-help__text">{{helpText .}}</span> <a class="c-help__more" href="{{helpHref .}}" hx-boost="false">{{t "help.more"}}</a></span></span>{{end}}
+
+{{/* how is "Como funciona": the flow of the app and one card per section. */}}
+{{define "how"}}<main class="c-page c-how">
+  <h1 class="c-how__title">{{t "how.title"}}</h1>
+  <p class="c-how__lede">{{t "how.lede"}}</p>
+
+  <ol class="c-flow" aria-label="{{t "how.flow"}}">
+    <li class="c-flow__step"><span class="c-flow__node">{{t "how.flow_note"}}</span><span class="c-flow__arrow" aria-hidden="true">→</span></li>
+    <li class="c-flow__step"><span class="c-flow__node">{{t "how.flow_claims"}}</span><span class="c-flow__arrow" aria-hidden="true">→</span></li>
+    <li class="c-flow__step"><span class="c-flow__node">{{t "how.flow_questions"}}</span><span class="c-flow__arrow" aria-hidden="true">→</span></li>
+    <li class="c-flow__step"><span class="c-flow__node">{{t "how.flow_review"}}</span><span class="c-flow__arrow" aria-hidden="true">→</span></li>
+    <li class="c-flow__step"><span class="c-flow__node">{{t "how.flow_correction"}}</span><span class="c-flow__arrow" aria-hidden="true">→</span></li>
+    <li class="c-flow__step"><span class="c-flow__node">{{t "how.flow_reread"}}</span></li>
+  </ol>
+
+  <div class="c-how__grid">
+    {{range .Sections}}<section id="{{howAnchor .}}" class="c-how__card o-stack" aria-labelledby="{{howAnchor .}}-title">
+      <h2 id="{{howAnchor .}}-title" class="c-how__heading">{{howTitle .}}</h2>
+      <p class="c-how__text">{{howText . "text"}}</p>
+      <p class="c-how__text c-how__text--more">{{howText . "more"}}</p>
+    </section>{{end}}
+  </div>
+</main>{{end}}

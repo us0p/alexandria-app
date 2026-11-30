@@ -1,0 +1,196 @@
+/* Components: the "?" term help and the "Como funciona" page. */
+
+/* "?" button: a small info-coloured ring next to a term. The definition opens
+   under it and is kept inside the window by help.js. */
+.c-help {
+  position: relative;
+  display: inline-block;
+  vertical-align: middle;
+  margin-left: var(--space-1);
+  font-family: var(--font-read);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-transform: none;
+}
+
+.c-help__button {
+  display: inline-grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border: 1px solid var(--accent-info-text);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--accent-info-text);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.c-help__button[aria-expanded="true"] {
+  background: var(--accent-info-text);
+  color: var(--surface-1);
+}
+
+.c-help__pop {
+  position: fixed;
+  z-index: 30;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(18rem, calc(100vw - 2rem));
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--surface-3);
+  color: var(--text);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.28);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.c-help__button[aria-expanded="false"] + .c-help__pop {
+  display: none;
+}
+
+.c-help__term {
+  font-family: var(--font-ui);
+}
+
+.c-help__more {
+  display: inline-block;
+  color: var(--accent-info-text);
+}
+
+/* In the Notes side navigation the "?" sits at the end of the entry's row. */
+.c-sidenav__list > li {
+  display: flex;
+  align-items: center;
+}
+
+.c-sidenav__list > li > .c-sidenav__link {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* A group heading with its "?" beside it. */
+.c-sidenav__head {
+  display: flex;
+  align-items: center;
+  margin-bottom: var(--space-2);
+}
+
+.c-sidenav__head > .c-sidenav__heading {
+  margin-bottom: 0;
+}
+
+/* The opening sentence of Configurações. */
+.c-settings__lede {
+  max-width: 65ch;
+  margin: 0;
+  font-family: var(--font-read);
+  color: var(--text-muted);
+}
+
+/* The "?" at the right of the top bar opens "Como funciona". */
+.c-topbar__help {
+  flex: none;
+  min-width: 2.25rem;
+  padding-inline: var(--space-3);
+  text-align: center;
+}
+
+.c-topbar__help[aria-current="page"] {
+  background: var(--accent-info-text);
+  color: var(--surface-1);
+}
+
+/* "Como funciona" */
+.c-how {
+  padding: var(--space-6);
+}
+
+.c-how__title {
+  margin: 0;
+}
+
+.c-how__lede {
+  max-width: 65ch;
+  margin: 0;
+  font-family: var(--font-read);
+  color: var(--text-muted);
+}
+
+/* The flow of the app: boxes joined by arrows, wrapping at narrow widths. */
+.c-flow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.c-flow__step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-flow__node {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
+.c-flow__arrow {
+  color: var(--text-muted);
+}
+
+/* One card per section, in an auto-fill grid like Desafios. */
+.c-how__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.c-how__card {
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface-1);
+  scroll-margin-top: var(--space-4);
+}
+
+.c-how__card:target {
+  border-color: var(--accent-info-text);
+}
+
+.c-how__heading {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.c-how__text {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-read);
+}
+
+.c-how__text--more {
+  color: var(--text-muted);
+}
+
+@media (max-width: 639px) {
+  .c-how {
+    padding: var(--space-4);
+  }
+}

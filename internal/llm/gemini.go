@@ -34,7 +34,7 @@ type Gemini struct {
 // NewGemini builds a Gemini provider. It does not call the network.
 func NewGemini(ctx context.Context, cfg GeminiConfig) (*Gemini, error) {
 	if cfg.APIKey == "" {
-		return nil, &Error{Kind: KindNotConfigured, Message: "falta a chave da API do Gemini"}
+		return nil, &Error{Kind: KindNotConfigured, Message: "falta a chave da API do Gemini", Code: CodeMissingKey}
 	}
 	if cfg.Model == "" {
 		cfg.Model = DefaultGeminiModel
@@ -52,7 +52,7 @@ func NewGemini(ctx context.Context, cfg GeminiConfig) (*Gemini, error) {
 	}
 	client, err := genai.NewClient(ctx, cc)
 	if err != nil {
-		return nil, &Error{Kind: KindNotConfigured, Message: "não foi possível criar o cliente do Gemini", Err: err}
+		return nil, &Error{Kind: KindNotConfigured, Message: "não foi possível criar o cliente do Gemini", Code: CodeClientFailed, Err: err}
 	}
 	return &Gemini{client: client, model: strings.TrimPrefix(cfg.Model, "models/")}, nil
 }
@@ -75,7 +75,7 @@ func (g *Gemini) Generate(ctx context.Context, req Request) (Response, error) {
 	if err != nil {
 		return Response{}, geminiError(err)
 	}
-	out := Response{Text: resp.Text(), Model: g.model}
+	out := Response{Text: resp.Text(), Model: g.model, Provider: "gemini"}
 	if resp.ModelVersion != "" {
 		out.Model = resp.ModelVersion
 	}

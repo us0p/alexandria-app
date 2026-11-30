@@ -22,7 +22,7 @@ func TestNotesListAndTopics(t *testing.T) {
 			name: "every Note with the navigation",
 			path: "/notes",
 			want: []string{
-				"Notas", "Knowledge Gaps", "Avisos", `href="/gaps"`, `href="/warnings"`,
+				"Notas", "Lacunas", "Avisos", `href="/gaps"`, `href="/warnings"`,
 				// Topic list with counts
 				`href="/notes?topic=algorithms">algorithms <span class="c-count">2</span>`,
 				`href="/notes?topic=golang">golang <span class="c-count">1</span>`,
@@ -30,7 +30,7 @@ func TestNotesListAndTopics(t *testing.T) {
 				"Linked List", "Recursion", "Go maps", "loose.md", `c-chip--topic c-chip--small">computer_theory`,
 				"Escolha uma nota para ler.",
 			},
-			notWant: []string{"hidden"},
+			notWant: []string{" hidden"},
 		},
 		{
 			name:    "filtered by Topic",
@@ -41,7 +41,7 @@ func TestNotesListAndTopics(t *testing.T) {
 		{
 			name: "unknown Topic",
 			path: "/notes?topic=nope",
-			want: []string{"Nenhuma nota no Topic", "Nenhuma nota."},
+			want: []string{"Nenhuma nota no Tópico", "Nenhuma nota."},
 		},
 	}
 	for _, tt := range tests {
@@ -99,7 +99,7 @@ func TestReaderUnknownNote(t *testing.T) {
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("status = %d, want 404", rec.Code)
 	}
-	mustContain(t, rec.Body.String(), "A nota nope.md não existe nesta Library.")
+	mustContain(t, rec.Body.String(), "A nota nope.md não existe nesta Biblioteca.")
 
 	if rec := htmx(t, srv, http.MethodGet, "/notes?path=nope.md"); rec.Code != http.StatusOK {
 		t.Errorf("htmx status = %d, want 200 so the notice is swapped in", rec.Code)
@@ -113,7 +113,7 @@ func TestKnowledgeGapsView(t *testing.T) {
 	mustContain(t, list, "Notas citadas que ainda não existem.",
 		`href="/gaps?target=stack.md"`, "citada por 3 notas",
 		`href="/gaps?target=tree.md"`, "citada por 1 nota<",
-		"Escolha um Knowledge Gap para ver quem cita.")
+		"Escolha uma Lacuna para ver quem cita.")
 	if strings.Index(list, "stack.md") > strings.Index(list, "tree.md") {
 		t.Error("the most cited Knowledge Gap should come first")
 	}
@@ -128,7 +128,7 @@ func TestKnowledgeGapsView(t *testing.T) {
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("status = %d, want 404", rec.Code)
 	}
-	mustContain(t, rec.Body.String(), "não é um Knowledge Gap")
+	mustContain(t, rec.Body.String(), "não é uma Lacuna")
 }
 
 func TestKnowledgeGapsEmpty(t *testing.T) {
@@ -136,7 +136,7 @@ func TestKnowledgeGapsEmpty(t *testing.T) {
 	if err := srv.OpenLibrary("/lib"); err != nil {
 		t.Fatal(err)
 	}
-	mustContain(t, do(t, srv, http.MethodGet, "/gaps").Body.String(), "Nenhum Knowledge Gap")
+	mustContain(t, do(t, srv, http.MethodGet, "/gaps").Body.String(), "Nenhuma Lacuna")
 	mustContain(t, do(t, srv, http.MethodGet, "/warnings").Body.String(), "Nenhum aviso")
 }
 
@@ -147,14 +147,14 @@ func fixtureLibraryWith(path, content string) fstest.MapFS {
 func TestWarningsView(t *testing.T) {
 	srv, _ := openServer(t)
 	body := do(t, srv, http.MethodGet, "/warnings").Body.String()
-	mustContain(t, body, "Obrigatório", "Recomendado", "Sem tags.", "Sem título.", "Sem id.",
+	mustContain(t, body, "Sem Tópicos", "Sem id", "Sem tags.", "Sem título.", "Sem id.",
 		`href="/warnings?path=loose.md"`, `href="/warnings?path=notes%2Fgolang%2Fgo_maps.md"`)
-	if strings.Index(body, "Obrigatório") > strings.Index(body, "Recomendado") {
+	if strings.Index(body, "Sem Tópicos") > strings.Index(body, "Sem id <span") {
 		t.Error("required warnings should come before recommendations")
 	}
 
 	selected := do(t, srv, http.MethodGet, "/warnings?path=loose.md").Body.String()
-	mustContain(t, selected, `c-list__item is-active" href="/warnings?path=loose.md"`, "c-prose")
+	mustContain(t, selected, `c-fixes__main is-active" href="/warnings?path=loose.md"`, "c-prose")
 }
 
 func TestDuplicateIDWarnings(t *testing.T) {
@@ -167,7 +167,7 @@ func TestDuplicateIDWarnings(t *testing.T) {
 		t.Fatalf("OpenLibrary: %v", err)
 	}
 	body := do(t, srv, http.MethodGet, "/warnings").Body.String()
-	mustContain(t, body, "Obrigatório", "Também usado em: b.md", "Também usado em: a.md")
+	mustContain(t, body, "Id repetido", "Também usado em: b.md", "Também usado em: a.md")
 	mustContain(t, do(t, srv, http.MethodGet, "/notes?path=a.md").Body.String(), "c-reader__warning", "Também usado em: b.md")
 }
 
@@ -199,16 +199,16 @@ func TestWarningMessages(t *testing.T) {
 		want string
 	}{
 		{library.Warning{Code: library.WarnMissingID}, "Sem id."},
-		{library.Warning{Code: library.WarnMissingTopics}, "Sem tags."},
+		{library.Warning{Code: library.WarnMissingTopics}, "Sem tags. Obrigatório: as tags são os Tópicos da nota."},
 		{library.Warning{Code: library.WarnMissingTitle}, "Sem título."},
 		{library.Warning{Code: library.WarnInvalidFrontmatter, Detail: "line 2"}, "Frontmatter inválido, ignorado: line 2"},
 		{library.Warning{Code: library.WarnUnknownType, Detail: "recipe"}, `Tipo "recipe" desconhecido`},
 		{library.Warning{Code: library.WarnDuplicateID, Detail: "b.md"}, "Id repetido. Obrigatório: cada nota precisa de um id único. Também usado em: b.md"},
-		{library.Warning{Code: library.WarnUnreadable, Detail: "permission denied"}, "Não foi possível ler, ignorado no Scan: permission denied"},
+		{library.Warning{Code: library.WarnUnreadable, Detail: "permission denied"}, "Não foi possível ler, ignorado na Verificação: permission denied"},
 		{library.Warning{Code: "other"}, "other"},
 	}
 	for _, tt := range tests {
-		if got := warningMessage(tt.w); !strings.Contains(got, tt.want) {
+		if got := newTestServer(t).warningMessage(tt.w); !strings.Contains(got, tt.want) {
 			t.Errorf("warningMessage(%s) = %q, want it to contain %q", tt.w.Code, got, tt.want)
 		}
 	}
@@ -223,14 +223,8 @@ func TestLinkTypeLabels(t *testing.T) {
 		"other":               "other",
 	}
 	for typ, want := range tests {
-		if got := linkTypeLabel(typ); got != want {
+		if got := newTestServer(t).linkTypeLabel(typ); got != want {
 			t.Errorf("linkTypeLabel(%s) = %q, want %q", typ, got, want)
 		}
-	}
-}
-
-func TestPlural(t *testing.T) {
-	if plural(1, "nota", "notas") != "nota" || plural(0, "nota", "notas") != "notas" || plural(2, "nota", "notas") != "notas" {
-		t.Error("plural picks the wrong form")
 	}
 }

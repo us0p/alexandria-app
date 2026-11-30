@@ -31,7 +31,7 @@ var (
 )
 
 // ErrCorrectionOff explains that no LLM is set up for corrections.
-var ErrCorrectionOff = &llm.Error{Kind: llm.KindNotConfigured, Message: "as correções de conteúdo estão desligadas"}
+var ErrCorrectionOff = &llm.Error{Kind: llm.KindNotConfigured, Message: "as correções de conteúdo estão desligadas", Code: llm.CodeCorrectionOff}
 
 func (w *Workspace) now() eventlog.Clock {
 	if w.clock == nil {
@@ -228,7 +228,7 @@ func (w *Workspace) proposeCorrection(ctx context.Context, c claims.Claim, comme
 	if err != nil {
 		return noteedit.Edit{}, err
 	}
-	e, _, err := noteedit.Corrector{LLM: p}.ProposeCorrection(ctx, c, src, comment, w.now().Now())
+	e, _, err := noteedit.Corrector{LLM: w.recordingLLM(p), Language: w.appLang(ctx)}.ProposeCorrection(ctx, c, src, comment, w.now().Now())
 	if err != nil {
 		return noteedit.Edit{}, err
 	}

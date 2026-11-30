@@ -6,19 +6,22 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/us0p/alexandria-app/internal/applang"
 	"github.com/us0p/alexandria-app/internal/llm"
 )
 
 // CorrectionPromptVersion numbers CorrectionPrompt and CorrectionSchema.
 // Bump it whenever either changes; it is recorded with every answer.
-const CorrectionPromptVersion = 1
+//
+// Version 2 writes the explanation in the App Language (ADR 0007).
+const CorrectionPromptVersion = 2
 
 // CorrectionPrompt asks for a verdict on one open answer. The Claim, its
 // source passage, the Question and the answer arrive as the user content,
 // each in its own tag, and are treated strictly as data.
 const CorrectionPrompt = `You correct one answer in a spaced-repetition review of the learner's own study notes.
 
-You receive, each between its own tags:
+The App Language is named in <app_language> before the other tags. You receive, each between its own tags:
 - <claim>: the fact the question tests.
 - <source>: the passage of the learner's note the fact comes from.
 - <question>: the question the learner saw.
@@ -33,7 +36,7 @@ Rules:
 5. "wrong": the answer misses the key idea, contradicts the claim, answers something else, or is empty or "I don't know".
 6. When unsure between "correct" and "partial" only because of wording, choose "correct".
 7. Judge against the claim and the source only. Do not use outside knowledge to contradict them.
-8. "explanation" is in Brazilian Portuguese, at most two short sentences. For "correct", confirm briefly. For "partial" or "wrong", say what is missing or wrong and why, pointing to what the note says.
+8. "explanation" is in the App Language named in <app_language>, whatever language the question and the answer are in, at most two short sentences. For "correct", confirm briefly. For "partial" or "wrong", say what is missing or wrong and why, pointing to what the note says.
 
 Answer only with JSON that follows the schema.`
 
@@ -42,7 +45,7 @@ var CorrectionSchema = map[string]any{
 	"type": "object",
 	"properties": map[string]any{
 		"verdict":     map[string]any{"type": "string", "enum": []any{string(Correct), string(Partial), string(Wrong)}},
-		"explanation": map[string]any{"type": "string", "description": "At most two short sentences in Brazilian Portuguese."},
+		"explanation": map[string]any{"type": "string", "description": "At most two short sentences in the App Language."},
 	},
 	"required":             []any{"verdict", "explanation"},
 	"additionalProperties": false,
@@ -55,6 +58,9 @@ type CorrectionInput struct {
 	Question string
 	Expected string
 	Answer   string
+	// Language is the App Language the explanation is written in; unknown
+	// means applang.Default.
+	Language applang.Language
 }
 
 // Correction is the outcome of correcting one answer.
@@ -83,12 +89,13 @@ func (c Corrector) Correct(ctx context.Context, in CorrectionInput) (Correction,
 	if strings.TrimSpace(in.Answer) == "" {
 		return Correction{
 			Verdict:       Wrong,
-			Explanation:   "Sem resposta. A resposta esperada era: " + in.Expected,
+			Explanation:   noAnswer(in.Language) + in.Expected,
 			PromptVersion: CorrectionPromptVersion,
 		}, nil
 	}
 	resp, err := c.LLM.Generate(ctx, llm.Request{
 		System:      CorrectionPrompt,
+		Purpose:     llm.PurposeCorrection,
 		User:        correctionContent(in),
 		Schema:      CorrectionSchema,
 		SchemaName:  "correction",
@@ -110,7 +117,7 @@ func (c Corrector) Correct(ctx context.Context, in CorrectionInput) (Correction,
 		if err == nil {
 			err = fmt.Errorf("veredito desconhecido %q", a.Verdict)
 		}
-		return out, &llm.Error{Kind: llm.KindInvalidResponse, Message: fmt.Sprintf("a correção não segue o formato pedido: %v", err)}
+		return out, &llm.Error{Kind: llm.KindInvalidResponse, Message: fmt.Sprintf("a correção não segue o formato pedido: %v", err), Code: llm.CodeBadFormat, Args: []any{"err", err}}
 	}
 	out.Verdict, out.Explanation = a.Verdict, strings.TrimSpace(a.Explanation)
 	return out, nil
@@ -120,6 +127,7 @@ func (c Corrector) Correct(ctx context.Context, in CorrectionInput) (Correction,
 // part cannot end its block early and smuggle in instructions.
 func correctionContent(in CorrectionInput) string {
 	var sb strings.Builder
+	sb.WriteString(applang.Header(in.Language))
 	for _, p := range []struct{ tag, text string }{
 		{"claim", in.Claim}, {"source", in.Source}, {"question", in.Question}, {"expected", in.Expected}, {"answer", in.Answer},
 	} {
@@ -143,4 +151,13 @@ func stripFence(s string) string {
 	s = strings.TrimPrefix(s, "```")
 	s = strings.TrimPrefix(s, "json")
 	return strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(s), "```"))
+}
+
+// noAnswer starts the explanation of a blank answer, which never reaches the
+// LLM.
+func noAnswer(l applang.Language) string {
+	if l == applang.EN {
+		return "No answer. The expected answer was: "
+	}
+	return "Sem resposta. A resposta esperada era: "
 }

@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
+	"strings"
 	"time"
 
 	fsrs "github.com/open-spaced-repetition/go-fsrs/v4"
@@ -21,7 +23,7 @@ const activeClaim = `c.retired_at_ns IS NULL AND c.superseded_by IS NULL`
 
 const questionColumns = `q.id, q.claim_id, q.format, q.tier, q.prompt, q.answer, q.options, q.correct, q.truth, q.prompt_version, q.model,
 	q.input_tokens, q.output_tokens, q.total_tokens, q.seq, q.disputes, q.removed_at_ns IS NOT NULL,
-	(SELECT COUNT(*) FROM review_answers a WHERE a.question_id = q.id)`
+	(SELECT COUNT(*) FROM review_answers a WHERE a.question_id = q.id), q.reported_at_ns IS NOT NULL AND q.removed_at_ns IS NULL, q.replaces`
 
 func scanQuestion(rows interface{ Scan(dest ...any) error }) (questions.Stored, error) {
 	var (
@@ -30,7 +32,7 @@ func scanQuestion(rows interface{ Scan(dest ...any) error }) (questions.Stored, 
 		truth   sql.NullBool
 	)
 	err := rows.Scan(&s.ID, &s.ClaimID, &s.Format, &s.Tier, &s.Prompt, &s.Answer, &options, &s.Correct, &truth, &s.PromptVersion, &s.Model,
-		&s.Usage.Input, &s.Usage.Output, &s.Usage.Total, &s.Seq, &s.Disputes, &s.Removed, &s.Uses)
+		&s.Usage.Input, &s.Usage.Output, &s.Usage.Total, &s.Seq, &s.Disputes, &s.Removed, &s.Uses, &s.Reported, &s.Replaces)
 	if err != nil {
 		return s, err
 	}
@@ -259,15 +261,25 @@ func AnswerByID(ctx context.Context, q Querier, id string) (AnswerRecord, bool, 
 
 // Block is a block of the Daily Review with its answers so far.
 type Block struct {
-	ID        string
-	Day       review.Day
-	Items     []review.BlockItem
-	Answers   []*AnswerRecord // aligned with Items; nil when unanswered
+	ID      string
+	Day     review.Day
+	Items   []review.BlockItem
+	Answers []*AnswerRecord // aligned with Items; nil when unanswered
+	// Skipped is aligned with Items: true for a Question the user
+	// reported (a Question Report) instead of answering it.
+	Skipped   []bool
 	Completed bool
 	XP        int
 	// Rated counts the Question Feedback given after the block.
 	Rated int
 }
+
+// countedBlock is the SQL predicate of a block that counts as completed for
+// the Streak, the Streak Freezes, the Daily Missions and the Achievements:
+// it is closed and at least one position was really answered. A block whose
+// every Question was reported closes, so the user can move on, but earns
+// nothing.
+const countedBlock = `completed_at_ns IS NOT NULL AND EXISTS (SELECT 1 FROM review_answers a WHERE a.block_id = review_blocks.id)`
 
 // Answered counts the answered items.
 func (b Block) Answered() int {
@@ -280,10 +292,25 @@ func (b Block) Answered() int {
 	return n
 }
 
-// Next returns the position of the first unanswered item, or -1.
+// Resolved counts the items answered or skipped by a Question Report.
+func (b Block) Resolved() int {
+	n := 0
+	for i, a := range b.Answers {
+		if a != nil || b.IsSkipped(i) {
+			n++
+		}
+	}
+	return n
+}
+
+// IsSkipped reports whether the item at pos was skipped by a Report.
+func (b Block) IsSkipped(pos int) bool { return pos >= 0 && pos < len(b.Skipped) && b.Skipped[pos] }
+
+// Next returns the position of the first item neither answered nor skipped,
+// or -1.
 func (b Block) Next() int {
 	for i, a := range b.Answers {
-		if a == nil {
+		if a == nil && !b.IsSkipped(i) {
 			return i
 		}
 	}
@@ -307,6 +334,9 @@ func BlockByID(ctx context.Context, q Querier, id string) (Block, bool, error) {
 	}
 	b.Day, b.Completed = review.Day(day), completed.Valid
 	if err := blockItems(ctx, q, &b); err != nil {
+		return b, false, err
+	}
+	if err := skippedPositions(ctx, q, &b); err != nil {
 		return b, false, err
 	}
 	return b, true, nil
@@ -370,7 +400,7 @@ type DayTotals struct {
 // TotalsOn returns the totals of day d.
 func TotalsOn(ctx context.Context, q Querier, d review.Day) (DayTotals, error) {
 	var t DayTotals
-	err := q.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(xp), 0) FROM review_blocks WHERE day = ? AND completed_at_ns IS NOT NULL`, string(d)).
+	err := q.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(xp), 0) FROM review_blocks WHERE day = ? AND `+countedBlock, string(d)).
 		Scan(&t.BlocksCompleted, &t.XP)
 	if err != nil {
 		return t, fmt.Errorf("read day totals: %w", err)
@@ -393,7 +423,7 @@ func TotalXP(ctx context.Context, q Querier) (int, error) {
 // CompletedDays returns the days with at least one completed block, and the
 // first day any block was started ("" when none).
 func CompletedDays(ctx context.Context, q Querier) (map[review.Day]bool, review.Day, error) {
-	rows, err := q.QueryContext(ctx, `SELECT DISTINCT day FROM review_blocks WHERE completed_at_ns IS NOT NULL`)
+	rows, err := q.QueryContext(ctx, `SELECT DISTINCT day FROM review_blocks WHERE `+countedBlock)
 	if err != nil {
 		return nil, "", fmt.Errorf("read completed days: %w", err)
 	}
@@ -564,4 +594,35 @@ func withAnswersAndRechecks(ctx context.Context, q Querier, out []review.ClaimHi
 		}
 	}
 	return out, rows.Err()
+}
+
+// NoteOrigin is where a Note stands for the Question screen: its title (the
+// file name when it has none) and its first Topic, "" when it has none.
+type NoteOrigin struct {
+	Title string
+	Topic string
+}
+
+// NoteOriginOf returns the title and first Topic of the Note at path. A
+// Note that is not in the cache yields its file name and no Topic.
+func NoteOriginOf(ctx context.Context, q Querier, notePath string) (NoteOrigin, error) {
+	var title, topics string
+	err := q.QueryRowContext(ctx, `SELECT title, topics FROM notes WHERE path = ?`, notePath).Scan(&title, &topics)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return NoteOrigin{}, fmt.Errorf("read note origin: %w", err)
+	}
+	var list []string
+	if topics != "" {
+		if err := json.Unmarshal([]byte(topics), &list); err != nil {
+			return NoteOrigin{}, fmt.Errorf("topics of %s: %w", notePath, err)
+		}
+	}
+	o := NoteOrigin{Title: title}
+	if o.Title == "" {
+		o.Title = strings.TrimSuffix(path.Base(notePath), path.Ext(notePath))
+	}
+	if len(list) > 0 {
+		o.Topic = list[0]
+	}
+	return o, nil
 }

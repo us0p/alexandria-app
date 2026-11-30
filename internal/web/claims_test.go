@@ -47,7 +47,7 @@ func TestClaimsViewListsStatementQuoteAndSection(t *testing.T) {
 	body := rec.Body.String()
 	mustContain(t, body, `id="claims-panel"`, "Extração concluída", "c-chip--done",
 		"A recursão precisa de um caso base.", "<blockquote class=\"c-claim__quote\">precisa de um &lt;caso base&gt;</blockquote>",
-		"Seção: Caso base", "2 descartadas na checagem da fonte", "420 tokens", `aria-current="page">Claims`)
+		"Seção: Caso base", "2 descartadas na checagem da fonte", "420 tokens", `aria-current="page">Afirmações`)
 	if strings.Contains(body, "every 2s") {
 		t.Error("a finished extraction should not poll")
 	}
@@ -61,7 +61,7 @@ func TestClaimsViewPollsWhileExtracting(t *testing.T) {
 	for _, st := range []workspace.Status{workspace.StatusPending, workspace.StatusRunning} {
 		ws.set("notes/recursion.md", workspace.NoteExtraction{Status: st})
 		body := htmx(t, srv, http.MethodGet, "/claims?path=notes/recursion.md").Body.String()
-		mustContain(t, body, `hx-trigger="every 2s"`, `hx-get="/claims?path=notes%2Frecursion.md"`, "Extração "+statusLabels[st])
+		mustContain(t, body, `hx-trigger="every 2s"`, `hx-get="/claims?path=notes%2Frecursion.md"`, "Extração "+newTestServer(t).statusLabel(st))
 		if strings.Contains(body, "c-topbar") {
 			t.Error("the panel route should return only the panel")
 		}
@@ -104,7 +104,7 @@ func TestClaimsViewUnknownNoteAndNoLibrary(t *testing.T) {
 	if rec := htmx(t, srv, http.MethodGet, "/claims?path=nope.md"); rec.Code != http.StatusOK {
 		t.Errorf("htmx status = %d, want 200 so the panel swaps", rec.Code)
 	}
-	mustContain(t, htmx(t, newTestServer(t), http.MethodGet, "/claims?path=a.md").Body.String(), "Escolha a pasta da Library")
+	mustContain(t, htmx(t, newTestServer(t), http.MethodGet, "/claims?path=a.md").Body.String(), "Escolha a pasta da Biblioteca")
 }
 
 func TestReaderOffersTheClaimsTab(t *testing.T) {
@@ -140,7 +140,7 @@ func TestTodayShowsExtractionProgress(t *testing.T) {
 
 func TestDescribeLLMError(t *testing.T) {
 	for kind, want := range map[llm.Kind]string{
-		llm.KindNotConfigured:   "Falta configurar",
+		llm.KindNotConfigured:   "Falta configurar o provedor de IA",
 		llm.KindAuth:            "chave da API foi recusada",
 		llm.KindQuota:           "HTTP 429",
 		llm.KindBudget:          "orçamento diário",
@@ -150,7 +150,7 @@ func TestDescribeLLMError(t *testing.T) {
 		llm.KindBadRequest:      "Confira o modelo",
 		llm.KindInvalidResponse: "formato inesperado",
 	} {
-		if got := describeLLMError(&llm.Error{Kind: kind}); !strings.Contains(got, want) {
+		if got := newTestServer(t).describeLLMError(&llm.Error{Kind: kind}); !strings.Contains(got, want) {
 			t.Errorf("%s: %q lacks %q", kind, got, want)
 		}
 	}

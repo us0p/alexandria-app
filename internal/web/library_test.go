@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -77,8 +78,11 @@ func htmx(t *testing.T, h http.Handler, method, path string) *httptest.ResponseR
 
 func mustContain(t *testing.T, body string, wants ...string) {
 	t.Helper()
+	// html/template escapes the text the catalog renders ("+" becomes &#43;),
+	// which the browser shows as the same characters.
+	plain := html.UnescapeString(body)
 	for _, w := range wants {
-		if !strings.Contains(body, w) {
+		if !strings.Contains(body, w) && !strings.Contains(plain, w) {
 			t.Errorf("response is missing %q", w)
 		}
 	}
@@ -190,12 +194,12 @@ func TestPickShowsScanDiffThenApply(t *testing.T) {
 	srv := newServerWith(t, Options{Picker: picker("/lib", nil), Opener: fakeOpener{"/lib": lib}.open})
 
 	body := htmx(t, srv, http.MethodPost, "/library/pick").Body.String()
-	mustContain(t, body, "Novo Scan", "/lib", "4 novas", "0 alteradas", "0 removidas", "0 renomeadas",
+	mustContain(t, body, "Nova Verificação", "/lib", "4 novas", "0 alteradas", "0 removidas", "0 renomeadas",
 		"c-chip--removed", `hx-post="/library/apply"`, "Aplicar", "notes/linked_lists.md")
 	mustNotContain(t, body, ".obsidian")
 
 	// Nothing is applied until "Aplicar".
-	if home := do(t, srv, http.MethodGet, "/notes").Body.String(); !strings.Contains(home, "Escolha a pasta da Library") {
+	if home := do(t, srv, http.MethodGet, "/notes").Body.String(); !strings.Contains(home, "Escolha a pasta da Biblioteca") {
 		t.Error("the Library opened before the Scan was applied")
 	}
 
@@ -206,7 +210,7 @@ func TestPickShowsScanDiffThenApply(t *testing.T) {
 	mustContain(t, rec.Body.String(), "Linked List", "Recursion", "Go maps", "loose.md", "o-panes")
 
 	again := htmx(t, srv, http.MethodPost, "/library/apply").Body.String()
-	mustContain(t, again, "Não há Scan pendente para aplicar.")
+	mustContain(t, again, "Não há Verificação pendente para aplicar.")
 }
 
 func TestDiscardKeepsTheLibraryClosed(t *testing.T) {
@@ -215,20 +219,20 @@ func TestDiscardKeepsTheLibraryClosed(t *testing.T) {
 	body := htmx(t, srv, http.MethodPost, "/library/discard").Body.String()
 	mustNotContain(t, body, "Aplicar")
 	mustContain(t, body, "Escolher pasta")
-	mustContain(t, htmx(t, srv, http.MethodPost, "/library/apply").Body.String(), "Não há Scan pendente")
+	mustContain(t, htmx(t, srv, http.MethodPost, "/library/apply").Body.String(), "Não há Verificação pendente")
 }
 
 func TestRescan(t *testing.T) {
 	t.Run("without a Library", func(t *testing.T) {
 		body := htmx(t, newTestServer(t), http.MethodPost, "/library/scan").Body.String()
-		mustContain(t, body, "Escolha a pasta da Library antes de verificar mudanças.")
+		mustContain(t, body, "Escolha a pasta da Biblioteca antes de verificar mudanças.")
 	})
 
 	t.Run("no changes", func(t *testing.T) {
 		srv, _ := openServer(t)
 		home := do(t, srv, http.MethodGet, "/").Body.String()
-		mustContain(t, home, "Verificar mudanças", `hx-post="/library/scan"`, "Escolher outra pasta", `href="/notes"`)
-		mustContain(t, htmx(t, srv, http.MethodPost, "/library/scan").Body.String(), "Nenhuma mudança desde o último Scan.")
+		mustContain(t, home, "Verificar mudanças", `hx-post="/library/scan"`, "Trocar pasta", `href="/notes"`)
+		mustContain(t, htmx(t, srv, http.MethodPost, "/library/scan").Body.String(), "Nenhuma mudança desde a última Verificação.")
 	})
 
 	t.Run("changes are summarized and applied", func(t *testing.T) {
@@ -242,7 +246,7 @@ func TestRescan(t *testing.T) {
 		delete(lib, "notes/linked_lists.md")
 
 		body := htmx(t, srv, http.MethodPost, "/library/scan").Body.String()
-		mustContain(t, body, "Mudanças desde o último Scan", "1 nova", "1 alterada", "1 removida", "2 renomeadas",
+		mustContain(t, body, "Mudanças desde a última Verificação", "1 nova", "1 alterada", "1 removida", "2 renomeadas",
 			"notes/recursion.md → notes/trees/recursion.md", "notes/golang/go_maps.md → notes/golang/maps.md")
 
 		htmx(t, srv, http.MethodPost, "/library/apply")
@@ -261,10 +265,10 @@ func TestRescan(t *testing.T) {
 		opener["/lib"] = unreadableFS{m: lib, path: "notes/recursion.md"}
 
 		body := htmx(t, srv, http.MethodPost, "/library/scan").Body.String()
-		mustContain(t, body, "Nenhuma mudança desde o último Scan.")
+		mustContain(t, body, "Nenhuma mudança desde a última Verificação.")
 		warnings := do(t, srv, http.MethodGet, "/warnings").Body.String()
 		mustContain(t, warnings, "Obrigatório", "notes/recursion.md",
-			"Não foi possível ler, ignorado no Scan: permission denied")
+			"Não foi possível ler, ignorado na Verificação: permission denied")
 		// The Note read before is still there.
 		mustContain(t, do(t, srv, http.MethodGet, "/notes").Body.String(), "Recursion")
 	})
@@ -277,7 +281,7 @@ func TestRescan(t *testing.T) {
 			t.Fatalf("OpenLibrary: %v", err)
 		}
 		warnings := do(t, srv, http.MethodGet, "/warnings").Body.String()
-		mustContain(t, warnings, "notes/locked.md", "ignorado no Scan: permission denied")
+		mustContain(t, warnings, "notes/locked.md", "ignorado na Verificação: permission denied")
 		mustNotContain(t, warnings, `href="/warnings?path=notes%2Flocked.md"`)
 	})
 
@@ -295,7 +299,7 @@ func TestRescan(t *testing.T) {
 func TestPickingTheOpenFolderAgainScansAgainstIt(t *testing.T) {
 	srv, _ := openServer(t)
 	body := htmx(t, srv, http.MethodPost, "/library/pick").Body.String()
-	mustContain(t, body, "Nenhuma mudança desde o último Scan.")
+	mustContain(t, body, "Nenhuma mudança desde a última Verificação.")
 }
 
 func TestBrowserRoutesWithoutLibrary(t *testing.T) {
@@ -305,7 +309,7 @@ func TestBrowserRoutesWithoutLibrary(t *testing.T) {
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d", rec.Code)
 			}
-			mustContain(t, rec.Body.String(), "Escolha a pasta da Library para navegar pelas notas.", "Escolher pasta")
+			mustContain(t, rec.Body.String(), "Escolha a pasta da Biblioteca para navegar pelas notas.", "Escolher pasta")
 		})
 	}
 }
@@ -336,7 +340,7 @@ func TestOpenLibrary(t *testing.T) {
 			if err := srv.OpenLibrary("/lib"); !errors.Is(err, tt.wantErr) {
 				t.Errorf("OpenLibrary error = %v, want %v", err, tt.wantErr)
 			}
-			mustContain(t, do(t, srv, http.MethodGet, "/").Body.String(), "A Library ainda não foi carregada")
+			mustContain(t, do(t, srv, http.MethodGet, "/").Body.String(), "A Biblioteca ainda não foi carregada")
 		})
 	}
 }
@@ -372,7 +376,7 @@ func TestDescribeFSError(t *testing.T) {
 		{errors.New("disk on fire"), "disk on fire"},
 	}
 	for _, tt := range tests {
-		if got := describeFSError(tt.err); got != tt.want {
+		if got := newTestServer(t).describeFSError(tt.err); got != tt.want {
 			t.Errorf("describeFSError(%v) = %q, want %q", tt.err, got, tt.want)
 		}
 	}

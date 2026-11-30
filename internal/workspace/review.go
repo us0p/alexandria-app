@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"sync"
 	"time"
@@ -15,7 +16,9 @@ import (
 	"github.com/us0p/alexandria-app/internal/progress"
 	"github.com/us0p/alexandria-app/internal/projection"
 	"github.com/us0p/alexandria-app/internal/questions"
+	"github.com/us0p/alexandria-app/internal/reread"
 	"github.com/us0p/alexandria-app/internal/review"
+	"github.com/us0p/alexandria-app/internal/translation"
 )
 
 // ReviewConfig sets up Questions and the Daily Review. Its zero value
@@ -37,6 +40,13 @@ type ReviewConfig struct {
 	// Freezer protects missed days in the Streak; nil uses the Streak
 	// Freezes the log says were consumed (projection.Economy).
 	Freezer progress.Freezer
+	// Log reports the failures of the background rewrite of reported
+	// Questions; nil discards them.
+	Log *slog.Logger
+	// NewTranslator builds a Translator from the current settings. Nil
+	// leaves Translations off: items show in the language they were
+	// written in.
+	NewTranslator func(ctx context.Context) (translation.Translator, error)
 }
 
 // DefaultNewClaimsPerDay is the intake when the settings give none.
@@ -78,7 +88,7 @@ func (r *reviewer) newPerDay() int {
 
 // ErrReviewOff is returned when no LLM is set up for Questions and
 // Corrections.
-var ErrReviewOff = &llm.Error{Kind: llm.KindNotConfigured, Message: "a Daily Review está desligada"}
+var ErrReviewOff = &llm.Error{Kind: llm.KindNotConfigured, Message: "a Daily Review está desligada", Code: llm.CodeReviewOff}
 
 // ErrNothingDue is returned by StartBlock when nothing is due today.
 var ErrNothingDue = errors.New("workspace: nothing due today")
@@ -209,7 +219,7 @@ func (w *Workspace) ReviewToday(ctx context.Context) (ReviewToday, error) {
 			planned[it.ClaimID] = true
 		}
 		for i, it := range open.Items {
-			if open.Answers[i] == nil && planned[it.ClaimID] {
+			if open.Answers[i] == nil && !open.IsSkipped(i) && planned[it.ClaimID] {
 				inOpen++
 			}
 		}
@@ -299,6 +309,17 @@ type ReviewBlock struct {
 	// Links is aligned with Items: the Link item of an item about a Link
 	// (M8), nil for a Claim.
 	Links []*projection.LinkItem
+	// NoteTitles is aligned with Items: the title of the Note of a Claim
+	// item, "" for a Link item.
+	NoteTitles []string
+	// Origins is aligned with Items: the Note title and Topic of the item's
+	// Claim, so the Question screen can say where the Question comes from.
+	// The zero value for a Link item (its Notes are in Links).
+	Origins []projection.NoteOrigin
+	// TranslationErr is why some Questions or Claims of a block being
+	// prepared are shown in the language they were written in instead of
+	// the App Language (no Budget left, no LLM); nil when none is.
+	TranslationErr error
 }
 
 // Block returns a block of the Daily Review.
@@ -311,9 +332,9 @@ func (w *Workspace) Block(ctx context.Context, id string) (ReviewBlock, error) {
 	if !ok {
 		return ReviewBlock{}, fmt.Errorf("block %s: %w", id, ErrUnknownBlock)
 	}
-	rb := ReviewBlock{Block: b, Questions: make([]questions.Stored, len(b.Items)), Claims: make([]claims.Claim, len(b.Items)), Links: make([]*projection.LinkItem, len(b.Items))}
+	rb := ReviewBlock{Block: b, Questions: make([]questions.Stored, len(b.Items)), Claims: make([]claims.Claim, len(b.Items)), Links: make([]*projection.LinkItem, len(b.Items)), NoteTitles: make([]string, len(b.Items)), Origins: make([]projection.NoteOrigin, len(b.Items))}
 	for i, it := range b.Items {
-		if rb.Questions[i], _, err = projection.QuestionByID(ctx, db, it.QuestionID); err != nil {
+		if rb.Questions[i], _, err = w.questionByID(ctx, it.QuestionID); err != nil {
 			return rb, err
 		}
 		if links.IsItemID(it.ClaimID) {
@@ -327,6 +348,13 @@ func (w *Workspace) Block(ctx context.Context, id string) (ReviewBlock, error) {
 			return rb, err
 		}
 		rb.Claims[i] = row.Claim
+		if rb.Origins[i], err = projection.NoteOriginOf(ctx, db, row.NotePath); err != nil {
+			return rb, err
+		}
+		rb.NoteTitles[i] = rb.Origins[i].Title
+		if _, err := projection.LocalizeClaim(ctx, db, &rb.Claims[i], w.appLang(ctx)); err != nil {
+			return rb, err
+		}
 	}
 	return rb, nil
 }
@@ -349,6 +377,16 @@ func (w *Workspace) StartBlock(ctx context.Context) (ReviewBlock, error) {
 	w.rv.mu.Lock()
 	defer w.rv.mu.Unlock()
 	if rb, ok, err := w.OpenBlock(ctx); err != nil || ok {
+		if err != nil {
+			return rb, err
+		}
+		// A block opened before the App Language changed is translated now.
+		if terr := w.translateBest(ctx, itemClaims(rb.Block), itemQuestions(rb.Block)); terr != nil {
+			rb, err = w.Block(ctx, rb.ID)
+			rb.TranslationErr = terr
+			return rb, err
+		}
+		rb, err = w.Block(ctx, rb.ID)
 		return rb, err
 	}
 	today := w.rv.today()
@@ -387,13 +425,36 @@ func (w *Workspace) StartBlock(ctx context.Context) (ReviewBlock, error) {
 		started.Items = append(started.Items, review.BlockItem{ClaimID: it.ClaimID, QuestionID: qs[i].ID, Kind: it.Kind, Recheck: it.Recheck})
 	}
 	if len(started.Items) == 0 {
-		return ReviewBlock{}, &llm.Error{Kind: llm.KindInvalidResponse, Message: "nenhuma pergunta utilizável foi gerada"}
+		return ReviewBlock{}, &llm.Error{Kind: llm.KindInvalidResponse, Message: "nenhuma pergunta utilizável foi gerada", Code: llm.CodeNoUsableQuestion}
 	}
+	// The block's Questions and their Claims are translated to the App
+	// Language in one batched call, before the block is shown.
+	terr := w.translateBest(ctx, itemClaims(projection.Block{Items: started.Items}), itemQuestions(projection.Block{Items: started.Items}))
 	e, err := record(ctx, w, review.BlockStartedKind, started)
 	if err != nil {
 		return ReviewBlock{}, err
 	}
-	return w.Block(ctx, e.ID)
+	rb, err := w.Block(ctx, e.ID)
+	rb.TranslationErr = terr
+	return rb, err
+}
+
+// itemClaims and itemQuestions list the Claim and Question ids of a block's
+// items.
+func itemClaims(b projection.Block) []string {
+	ids := make([]string, len(b.Items))
+	for i, it := range b.Items {
+		ids[i] = it.ClaimID
+	}
+	return ids
+}
+
+func itemQuestions(b projection.Block) []string {
+	ids := make([]string, len(b.Items))
+	for i, it := range b.Items {
+		ids[i] = it.QuestionID
+	}
+	return ids
 }
 
 // record appends one event and projects it.
@@ -440,6 +501,9 @@ func (w *Workspace) Answer(ctx context.Context, blockID string, pos int, text st
 	if a := rb.Answers[pos]; a != nil {
 		return w.Correction(ctx, a.ID)
 	}
+	if rb.IsSkipped(pos) {
+		return Correction{}, ErrReported
+	}
 	if w.rv.cfg.NewCorrector == nil {
 		return Correction{}, ErrReviewOff
 	}
@@ -447,8 +511,9 @@ func (w *Workspace) Answer(ctx context.Context, blockID string, pos int, text st
 	if err != nil {
 		return Correction{}, err
 	}
+	corrector.LLM = w.recordingLLM(corrector.LLM)
 	item, q, c := rb.Items[pos], rb.Questions[pos], rb.Claims[pos]
-	in := review.CorrectionInput{Claim: c.Text, Source: c.Quote, Question: q.Prompt, Expected: q.Answer, Answer: text}
+	in := review.CorrectionInput{Claim: c.Text, Source: c.Quote, Question: q.Prompt, Expected: q.Answer, Answer: text, Language: w.appLang(ctx)}
 	if l := rb.Links[pos]; l != nil {
 		// A Question about a Link is corrected against the relation, the
 		// lines around the Link and both Notes' Claims.
@@ -469,7 +534,10 @@ func (w *Workspace) Answer(ctx context.Context, blockID string, pos int, text st
 	if err != nil {
 		return Correction{}, err
 	}
-	if rb.Answered()+1 == len(rb.Items) {
+	if err := w.answeredReread(ctx, reread.Source{Kind: reread.SourceReview}, item.ClaimID, item.QuestionID, text, corr.Verdict); err != nil {
+		return Correction{}, err
+	}
+	if rb.Resolved()+1 == len(rb.Items) {
 		if _, err := record(ctx, w, review.BlockCompletedKind, review.BlockCompleted{BlockID: blockID, Day: string(rb.Day), XP: progress.XPPerBlock}); err != nil {
 			return Correction{}, err
 		}
@@ -493,7 +561,7 @@ func (w *Workspace) Correction(ctx context.Context, answerID string) (Correction
 		return Correction{}, fmt.Errorf("answer %s: %w", answerID, ErrUnknownBlock)
 	}
 	out := Correction{Answer: a}
-	if out.Question, _, err = projection.QuestionByID(ctx, db, a.QuestionID); err != nil {
+	if out.Question, _, err = w.questionByID(ctx, a.QuestionID); err != nil {
 		return out, err
 	}
 	if links.IsItemID(a.ClaimID) {
@@ -506,6 +574,9 @@ func (w *Workspace) Correction(ctx context.Context, answerID string) (Correction
 			return out, err
 		}
 		out.Claim = row.Claim
+		if _, err := projection.LocalizeClaim(ctx, db, &out.Claim, w.appLang(ctx)); err != nil {
+			return out, err
+		}
 	}
 	b, _, err := projection.BlockByID(ctx, db, a.BlockID)
 	out.Block = b
@@ -527,6 +598,10 @@ func (w *Workspace) Dispute(ctx context.Context, answerID string) (Correction, e
 		return c, nil
 	}
 	if _, err := record(ctx, w, review.DisputedKind, review.Disputed{AnswerID: answerID}); err != nil {
+		return c, err
+	}
+	// A disputed answer counts as correct, so it clears the Claim's Rereads.
+	if err := w.answeredReread(ctx, reread.Source{Kind: reread.SourceReview}, c.Answer.ClaimID, c.Answer.QuestionID, "", review.Correct); err != nil {
 		return c, err
 	}
 	return w.Correction(ctx, answerID)
@@ -625,6 +700,9 @@ func (w *Workspace) questionsFor(ctx context.Context, reqs []QuestionRequest) ([
 			continue
 		}
 		c := row.Claim
+		if c.Language, err = w.claimLanguage(ctx, c.ID); err != nil {
+			return nil, err
+		}
 		card, err := projection.CardOf(ctx, db, r.ClaimID)
 		if err != nil {
 			return nil, err
@@ -678,6 +756,8 @@ func (w *Workspace) questionsFor(ctx context.Context, reqs []QuestionRequest) ([
 	if err != nil {
 		return nil, err
 	}
+	g.LLM = w.recordingLLM(g.LLM)
+	g.Language = w.appLang(ctx)
 	for start := 0; start < len(needs); start += questions.MaxBatch {
 		end := min(start+questions.MaxBatch, len(needs))
 		res, err := g.Generate(ctx, needs[start:end])
@@ -704,7 +784,7 @@ func preferred(pool []questions.Stored, r QuestionRequest) (questions.Question, 
 		return questions.Question{}, false
 	}
 	for _, s := range pool {
-		if s.ID == r.Prefer && !s.Removed && s.Format == r.Format {
+		if s.ID == r.Prefer && !s.Excluded() && s.Format == r.Format {
 			return s.Question, true
 		}
 	}
@@ -729,7 +809,7 @@ func (w *Workspace) ClaimCard(ctx context.Context, claimID string) (review.Card,
 func removed(pool []questions.Stored, id string) bool {
 	for _, s := range pool {
 		if s.ID == id {
-			return s.Removed
+			return s.Excluded()
 		}
 	}
 	return false
@@ -742,7 +822,7 @@ func avoid(pool []questions.Stored, f questions.Format) []string {
 	for _, s := range pool {
 		switch {
 		case s.Format != f:
-		case s.Removed:
+		case s.Excluded():
 			removed = append(removed, s.Prompt)
 		default:
 			kept = append(kept, s.Prompt)

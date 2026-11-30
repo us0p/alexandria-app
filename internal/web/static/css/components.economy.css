@@ -99,9 +99,12 @@
   color: var(--text-muted);
 }
 
+/* Compact row: chip, reward and swap share the first line; the text takes
+   the full width below, so the title never wraps word by word. */
 .c-mission {
   display: flex;
-  gap: var(--space-4);
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
   align-items: center;
   padding: var(--space-3) var(--space-4);
   background: var(--surface-2);
@@ -114,11 +117,18 @@
 
 .c-mission__state {
   flex: 0 0 auto;
-  min-width: 7.5em;
+  order: 1;
 }
 
 .c-mission__text {
-  flex: 1 1 auto;
+  flex: 1 1 100%;
+  order: 4;
+  min-width: 0;
+}
+
+.c-mission > form {
+  order: 3;
+  margin: 0;
 }
 
 .c-mission__title,
@@ -141,6 +151,8 @@
 }
 
 .c-mission__reward {
+  order: 2;
+  margin-inline-start: auto;
   color: var(--accent-orange-text);
   font-weight: 600;
 }
@@ -167,8 +179,7 @@
 /* Conquistas */
 .c-achievements,
 .c-shop {
-  padding: var(--space-8) var(--space-6);
-  max-width: 820px;
+  padding: var(--space-6);
 }
 
 .c-achievements__title,

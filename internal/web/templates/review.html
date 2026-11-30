@@ -1,165 +1,223 @@
 {{define "dailyReview"}}{{if .}}<section class="c-daily o-stack" aria-labelledby="daily-title">
-  <h2 id="daily-title" class="c-daily__title">Daily Review</h2>
-  {{if .Problem}}<p class="c-notice c-notice--error" role="alert"><span class="c-notice__label">Erro</span> {{.Problem}}</p>{{else}}
+  <h2 id="daily-title" class="c-daily__title">{{t "term.daily_review"}}{{template "help" "review"}}</h2>
+  {{if .Problem}}<p class="c-notice c-notice--error" role="alert"><span class="c-notice__label">{{t "notice.error"}}</span> {{.Problem}}</p>{{else}}
   <dl class="c-stats">
-    <div class="c-stats__item"><dt>Streak</dt><dd class="c-daily__streak">{{.Streak.Days}} {{plural .Streak.Days "dia" "dias"}}{{if .Freezes}} <span class="c-daily__freezes" title="Streak Freezes"><span aria-hidden="true">❄</span> {{.Freezes}}<span class="u-visually-hidden"> {{plural .Freezes "Streak Freeze" "Streak Freezes"}}</span></span>{{end}}</dd></div>
-    <div class="c-stats__item"><dt>Para hoje</dt><dd>{{.Due}}</dd></div>
-    <div class="c-stats__item"><dt>XP hoje</dt><dd><span data-countup="{{.XPToday}}" data-countup-format="+# XP" class="c-chip c-chip--xp">+{{.XPToday}} XP</span></dd></div>
-    <div class="c-stats__item"><dt>Claims maduras</dt><dd>{{.Mature}} de {{.InReview}}</dd></div>
-    <div class="c-stats__item"><dt>Coins</dt><dd><a class="c-daily__coins" href="/shop" title="Abrir a Loja"><span class="c-chip c-chip--coins"><span aria-hidden="true">●</span> {{.Coins}}</span></a></dd></div>
+    <div class="c-stats__item"><dt>{{t "term.streak"}}{{template "help" "streak"}}</dt><dd class="c-daily__streak">{{t "review.days" "count" .Streak.Days}}{{if .Freezes}} <span class="c-daily__freezes" title="{{t "term.streak_freeze"}}"><span aria-hidden="true">❄</span> {{.Freezes}}<span class="u-visually-hidden"> {{t "term.streak_freeze"}}</span></span>{{end}}</dd></div>
+    <div class="c-stats__item"><dt>{{t "review.due_today"}}</dt><dd>{{.Due}}</dd></div>
+    <div class="c-stats__item"><dt>{{t "review.xp_today"}}{{template "help" "xp"}}</dt><dd><span data-countup="{{.XPToday}}" data-countup-format="+# XP" class="c-chip c-chip--xp">+{{.XPToday}} XP</span></dd></div>
+    <div class="c-stats__item"><dt>{{t "review.mature"}}{{template "help" "mature"}}</dt><dd>{{t "review.mature_of" "mature" .Mature "total" .InReview}}</dd></div>
+    <div class="c-stats__item"><dt>{{t "term.coins"}}{{template "help" "coins"}}</dt><dd><a class="c-daily__coins" href="/shop" title="{{t "review.open_shop"}}"><span class="c-chip c-chip--coins"><span aria-hidden="true">●</span> {{.Coins}}</span></a></dd></div>
   </dl>
   {{if .Due}}
-  <p class="c-daily__detail">{{.Due}} {{plural .Due "pergunta" "perguntas"}}{{if .New}} · {{.New}} {{plural .New "Claim nova" "Claims novas"}}{{end}}{{if .NewLinks}} · {{.NewLinks}} {{plural .NewLinks "conexão nova" "conexões novas"}}{{end}}{{if .Rechecks}} · <span class="c-chip c-chip--small c-chip--info">{{.Rechecks}} Recheck</span>{{end}}{{if .Queue}} · {{.Queue}} na fila para os próximos dias{{end}}</p>
-  {{if .Streak.AtRisk}}<p class="c-daily__detail">Complete um bloco hoje para manter o Streak.</p>{{end}}
+  <p class="c-daily__detail">{{t "review.questions" "count" .Due}}{{if .New}} · {{t "review.new_claims" "count" .New}}{{end}}{{if .NewLinks}} · {{t "review.new_links" "count" .NewLinks}}{{end}}{{if .Rechecks}} · <span class="c-chip c-chip--small c-chip--info">{{t "review.rechecks" "count" .Rechecks}}</span>{{end}}{{if .Queue}} · {{t "review.queue" "count" .Queue}}{{end}}{{template "help" "blocks"}}</p>
+  {{if .Streak.AtRisk}}<p class="c-daily__detail">{{t "review.at_risk"}}</p>{{end}}
   {{if .Enabled}}
   <form method="post" action="/review/start" hx-disabled-elt="find button">
-    <button class="c-button c-button--primary" type="submit">{{if .Open}}Continuar{{else}}Começar{{end}} a Daily Review · {{.Blocks}} {{plural .Blocks "bloco" "blocos"}}</button>
-    <span class="htmx-indicator c-daily__busy">Preparando as perguntas…</span>
+    <button class="c-button c-button--primary" type="submit">{{if .Open}}{{t "review.continue"}}{{else}}{{t "review.start"}}{{end}} · {{t "review.blocks" "count" .Blocks}}</button>
+    <span class="htmx-indicator c-daily__busy">{{t "review.preparing"}}</span>
   </form>
   {{else}}
-  <p class="c-notice c-notice--info" role="status"><span class="c-notice__label">Info</span> Configure o provedor de LLM para gerar as perguntas e corrigir as respostas. <a class="c-notice__link" href="/settings">Abrir Configurações</a></p>
+  <p class="c-notice c-notice--info" role="status"><span class="c-notice__label">{{t "notice.info"}}</span> {{t "review.configure"}} <a class="c-notice__link" href="/settings">{{t "claims.open_settings"}}</a></p>
   {{end}}
   {{else}}
-  <p class="c-daily__detail">{{if .InReview}}Nada para revisar hoje.{{if .Streak.Today}} O Streak de hoje está garantido.{{end}}{{else}}Nenhuma Claim pronta para revisar ainda. As perguntas aparecem quando a extração das Claims termina.{{end}}</p>
+  <p class="c-daily__detail">{{if .InReview}}{{t "review.nothing_due"}}{{if .Streak.Today}} {{t "review.streak_safe"}}{{end}}{{else}}{{t "review.no_claims"}}{{end}}</p>
   {{end}}
   {{end}}
 </section>{{end}}{{end}}
 
-{{define "review"}}<main class="c-focus" aria-label="Daily Review">
+{{define "review"}}<main class="c-focus" aria-label="{{t "term.daily_review"}}">
   <header class="c-focus__bar">
-    <span class="c-focus__title">Daily Review</span>
+    <span class="c-focus__title">{{t "term.daily_review"}}</span>
     {{if and .Total (or (eq .Screen "question") (eq .Screen "correction"))}}
     <span class="c-focus__count">{{.Position}} / {{.Total}}</span>
-    <span class="c-focus__track" role="progressbar" aria-label="Perguntas do bloco" aria-valuemin="0" aria-valuemax="{{.Total}}" aria-valuenow="{{.Position}}">
+    <span class="c-focus__track" role="progressbar" aria-label="{{t "review.block_questions"}}" aria-valuemin="0" aria-valuemax="{{.Total}}" aria-valuenow="{{.Position}}">
       <span class="c-focus__fill" style="width: {{percent .Position .Total}}%"></span>
     </span>
     {{end}}
-    <a class="c-button c-button--ghost c-focus__exit" href="/">Sair</a>
+    {{template "shortcutsButton"}}
+    <a class="c-button c-button--ghost c-focus__exit" href="/" data-shortcut="leave" aria-keyshortcuts="Escape">{{t "review.exit"}} {{template "kbdHint" "Esc"}}</a>
   </header>
-  <div class="c-focus__body o-stack">
-    {{template "notice" .Notice}}
-    {{if eq .Screen "question"}}{{template "reviewQuestion" .}}{{end}}
-    {{if eq .Screen "correction"}}{{template "reviewCorrection" .Correction}}{{end}}
-    {{if eq .Screen "done"}}{{template "reviewDone" .}}{{end}}
-    {{if eq .Screen "feedback"}}{{template "reviewFeedback" .}}{{end}}
-    {{if eq .Screen "summary"}}{{template "reviewSummary" .}}{{end}}
+  <div class="c-tabhost" data-tabs-scope="review" data-shortcut="tabs" data-close-label="{{t "tabs.close"}}">
+    {{template "tabBar" (reviewTabLabel .)}}
+    <div class="c-tabpanels">
+      <div id="tabpanel-pinned" class="c-tabpanel c-tabpanel--pinned is-active" role="tabpanel" aria-labelledby="tab-pinned" data-tab-key="pinned">
+        <div class="c-focus__body o-stack">
+          {{template "notice" .Notice}}
+          {{if eq .Screen "question"}}{{template "reviewQuestion" .}}{{end}}
+          {{if eq .Screen "correction"}}{{template "reviewCorrection" .Correction}}{{end}}
+          {{if eq .Screen "done"}}{{template "reviewDone" .}}{{end}}
+          {{if eq .Screen "feedback"}}{{template "reviewFeedback" .}}{{end}}
+          {{if eq .Screen "summary"}}{{template "reviewSummary" .}}{{end}}
+        </div>
+      </div>
+    </div>
   </div>
+  {{template "reviewShortcuts" .}}
 </main>{{end}}
 
 {{define "reviewQuestion"}}{{with .Question}}<article class="c-question o-stack">
   <p class="o-cluster c-question__meta">
-    {{if .Recheck}}<span class="c-chip c-chip--small c-chip--info"><span aria-hidden="true">↻</span> Recheck</span>{{end}}
-    {{if eq .Kind "new"}}<span class="c-chip c-chip--small c-chip--pending">{{if .Link}}Conexão nova{{else}}Claim nova{{end}}</span>{{end}}
-    {{if .Link}}<span class="c-chip c-chip--small c-chip--type">Conexão entre notas</span>{{end}}
-    {{with tierLabel .Tier}}<span class="c-question__tier">Pergunta de {{.}}</span>{{end}}
+    {{if .Recheck}}<span class="c-chip c-chip--small c-chip--info"><span aria-hidden="true">↻</span> {{t "term.recheck"}}</span>{{template "help" "recheck"}}{{end}}
+    {{if eq .Kind "new"}}<span class="c-chip c-chip--small c-chip--pending">{{if .Link}}{{t "review.new_link"}}{{else}}{{t "review.new_claim"}}{{end}}</span>{{end}}
+    {{if .Link}}<span class="c-chip c-chip--small c-chip--type">{{t "review.link_between"}}</span>{{end}}
+    {{with tierLabel .Tier}}<span class="c-question__tier">{{t "review.question_of" "tier" .}}</span>{{end}}
   </p>
+  {{with .Origin}}<p class="c-question__origin">{{.}}</p>{{end}}
   <h1 class="c-question__prompt">{{.Prompt}}</h1>
   <form class="o-stack" method="post" action="/review/answer" hx-disabled-elt="find button">
     <input type="hidden" name="block" value="{{$.BlockID}}">
     <input type="hidden" name="position" value="{{.Pos}}">
-    <label class="c-question__label" for="answer">Sua resposta</label>
+    <label class="c-question__label" for="answer">{{t "review.your_answer"}}</label>
     <textarea id="answer" class="c-answer" name="answer" rows="5" autofocus
-              placeholder="Responda com suas palavras, em qualquer idioma.">{{$.Draft}}</textarea>
+              placeholder="{{t "review.answer_placeholder"}}">{{$.Draft}}</textarea>
     <div class="o-cluster">
-      <button class="c-button c-button--primary" type="submit">Responder</button>
-      <span class="htmx-indicator c-focus__busy">Corrigindo…</span>
+      <button class="c-button c-button--primary" type="submit" data-shortcut="submit" aria-keyshortcuts="Control+Enter">{{t "review.answer"}} {{template "kbdHint" "Ctrl ↵"}}</button>
+      <span class="htmx-indicator c-focus__busy">{{t "review.correcting"}}</span>
     </div>
   </form>
+  <details class="c-question__report">
+    <summary>{{t "review.bad_question_open"}}</summary>
+    <form class="o-stack c-question__report-form" method="post" action="/review/report">
+      <input type="hidden" name="block" value="{{$.BlockID}}">
+      <input type="hidden" name="position" value="{{.Pos}}">
+      <p class="c-question__report-title">{{t "review.report_title"}}{{template "help" "bad_question"}}</p>
+      <div class="o-cluster">
+        {{range .Reasons}}<button class="c-button c-button--ghost" type="submit" name="reason" value="{{.Value}}">{{.Label}}</button>
+        {{end}}
+      </div>
+      <label class="c-field">
+        <span class="c-field__label">{{t "review.report_comment"}}</span>
+        <textarea class="c-field__input" name="comment" rows="2"></textarea>
+      </label>
+      <p class="c-field__hint">{{t "review.report_hint"}}</p>
+    </form>
+  </details>
 </article>{{end}}{{end}}
 
 {{define "reviewCorrection"}}<article class="c-correction c-correction--{{.Verdict}} o-stack" aria-live="polite">
   <p class="o-cluster">
     <span class="c-chip c-chip--{{.Verdict}}"><span aria-hidden="true">{{verdictIcon .Verdict}}</span> {{verdictLabel .Verdict}}</span>
-    {{if .Disputed}}<span class="c-chip c-chip--small c-chip--info">Contestada</span>{{end}}
-    {{if .Voided}}<span class="c-chip c-chip--small c-chip--pending">Anulada no agendamento</span>{{end}}
+    {{if .Disputed}}<span class="c-chip c-chip--small c-chip--info">{{t "review.disputed"}}</span>{{end}}
+    {{if .Voided}}<span class="c-chip c-chip--small c-chip--pending">{{t "review.voided"}}</span>{{end}}
   </p>
   <h1 class="c-question__prompt">{{.Prompt}}</h1>
   <dl class="c-correction__parts">
-    <div><dt>Sua resposta</dt><dd>{{if .Answer}}{{.Answer}}{{else}}<em>(em branco)</em>{{end}}</dd></div>
-    <div><dt>Correção</dt><dd>{{.Explanation}}</dd></div>
-    <div><dt>Resposta esperada</dt><dd>{{.Expected}}</dd></div>
+    <div><dt>{{t "review.your_answer"}}</dt><dd>{{if .Answer}}{{.Answer}}{{else}}<em>{{t "review.blank"}}</em>{{end}}</dd></div>
+    <div><dt>{{t "term.correction"}}</dt><dd>{{.Explanation}}</dd></div>
+    <div><dt>{{t "review.expected"}}</dt><dd>{{.Expected}}</dd></div>
   </dl>
   {{with .Link}}<figure class="c-correction__source">
-    <blockquote class="c-correction__quote"><a class="c-correction__link" href="{{.SourceHref}}">{{.Source}}</a> {{.Verb}} <a class="c-correction__link" href="{{.TargetHref}}">{{.Target}}</a>.{{with .Rationale}} {{.}}{{end}}</blockquote>
-    <figcaption>Releia as duas notas: <a class="c-correction__link" href="{{.SourceHref}}">{{.Source}}</a> · <a class="c-correction__link" href="{{.TargetHref}}">{{.Target}}</a></figcaption>
+    <blockquote class="c-correction__quote"><a class="c-correction__link" href="{{.SourceHref}}" data-open-tab>{{.Source}}</a> {{.Verb}} <a class="c-correction__link" href="{{.TargetHref}}" data-open-tab>{{.Target}}</a>.{{with .Rationale}} {{.}}{{end}}</blockquote>
+    <figcaption>{{t "review.reread_both"}} <a class="c-correction__link" href="{{.SourceHref}}" data-open-tab>{{.Source}}</a> · <a class="c-correction__link" href="{{.TargetHref}}" data-open-tab>{{.Target}}</a></figcaption>
   </figure>{{end}}
   {{if .Quote}}<figure class="c-correction__source">
     <blockquote class="c-correction__quote">{{.Quote}}</blockquote>
-    <figcaption><a class="c-correction__link" href="{{.SourceHref}}">{{.NotePath}}{{with .Lines}} · linhas {{.}}{{end}}</a></figcaption>
+    <figcaption><a class="c-correction__link" href="{{.SourceHref}}" data-open-tab>{{.NotePath}}{{with .Lines}} · {{t "review.lines" "lines" .}}{{end}}</a></figcaption>
   </figure>{{end}}
   <div class="o-cluster">
-    <a class="c-button c-button--primary" href="{{.NextHref}}">{{if .BlockDone}}Concluir bloco{{else}}Próxima{{end}}</a>
+    <a class="c-button c-button--primary" data-shortcut="next" aria-keyshortcuts="Enter ArrowRight" href="{{.NextHref}}">{{if .BlockDone}}{{t "review.finish_block"}}{{else}}{{t "review.next"}}{{end}} {{template "kbdHint" "↵"}}</a>
+    {{if or .Link .Quote}}<a class="c-button c-button--ghost" href="{{.SourceHref}}" data-open-tab data-shortcut="open-note" aria-keyshortcuts="N">{{t "review.open_note"}} {{template "kbdHint" "N"}}</a>{{end}}
     {{if .CanDispute}}
     <form method="post" action="/review/dispute">
       <input type="hidden" name="answer" value="{{.AnswerID}}">
-      <button class="c-button c-button--ghost" type="submit">Contestar correção</button>
+      <button class="c-button c-button--ghost" type="submit" data-shortcut="dispute" aria-keyshortcuts="C">{{t "review.dispute"}} {{template "kbdHint" "C"}}</button>{{template "help" "dispute"}}
     </form>
     {{end}}
-    {{if .NoteReported}}<span class="c-chip c-chip--small c-chip--info">Correção da nota proposta</span>{{end}}
+    {{if .NoteReported}}<span class="c-chip c-chip--small c-chip--info">{{t "review.note_reported"}}</span>{{end}}
   </div>
-  {{if .CanReportNote}}<details class="c-correction__report">
-    <summary>A nota está errada</summary>
+  {{if .CanReportNote}}<details class="c-correction__report" data-shortcut="note-error">
+    <summary aria-keyshortcuts="E">{{t "review.note_wrong"}} {{template "kbdHint" "E"}}</summary>
     <form class="o-stack c-correction__report-form" method="post" action="/review/note-error" hx-disabled-elt="find button">
       <input type="hidden" name="answer" value="{{.AnswerID}}">
       <label class="c-field">
-        <span class="c-field__label">O que está errado na nota? (opcional)</span>
+        <span class="c-field__label">{{t "review.note_wrong_label"}}</span>
         <textarea class="c-field__input" name="comment" rows="2"></textarea>
       </label>
       <div class="o-cluster">
-        <button class="c-button c-button--ghost" type="submit">Propor correção da nota</button>
-        <span class="htmx-indicator c-focus__busy">Propondo a correção…</span>
+        <button class="c-button c-button--ghost" type="submit">{{t "review.note_wrong_submit"}}</button>
+        <span class="htmx-indicator c-focus__busy">{{t "review.proposing"}}</span>
       </div>
-      <p class="c-field__hint">O app propõe a menor mudança nas linhas desta Claim. Nada é escrito antes de você aprovar na Revisão de mudanças.</p>
+      <p class="c-field__hint">{{t "review.note_wrong_hint"}}</p>
     </form>
   </details>{{end}}
 </article>{{end}}
 
 {{define "reviewDone"}}<section class="c-done o-stack">
+  {{if .NoneAnswered}}<h1>{{t "review.none_answered"}}</h1>
+  <p class="c-focus__lede">{{t "review.none_answered_hint"}}</p>{{else}}
   <p><span class="c-chip c-chip--xp">+{{.XP}} XP</span></p>
-  <h1>Bloco concluído</h1>
-  {{with .Today}}<p class="c-focus__lede">Streak de {{.Streak.Days}} {{plural .Streak.Days "dia" "dias"}} · {{.XPToday}} XP hoje{{if .Due}} · {{.Due}} {{plural .Due "pergunta restante" "perguntas restantes"}}{{end}}</p>{{end}}
-  <p class="c-done__ask">Avaliar as perguntas deste bloco?</p>
+  <h1>{{t "review.block_done"}}</h1>{{end}}
+  {{with .Today}}<p class="c-focus__lede">{{t "review.streak_of" "days" (t "review.days" "count" .Streak.Days)}} · {{t "review.xp_today_n" "xp" .XPToday}}{{if .Due}} · {{t "review.remaining" "count" .Due}}{{end}}</p>{{end}}
+  {{if .NoneAnswered}}<div class="o-cluster">
+    <a class="c-button c-button--primary" href="/review">{{t "review.continue_block"}}</a>
+  </div>{{else}}
+  <p class="c-done__ask">{{t "review.rate_ask"}}</p>
   <div class="o-cluster">
-    <a class="c-button c-button--primary" href="/review/blocks/{{.BlockID}}/feedback">Avaliar</a>
-    <a class="c-button c-button--ghost" href="/review">Pular</a>
-  </div>
+    <a class="c-button c-button--primary" href="/review/blocks/{{.BlockID}}/feedback">{{t "review.rate"}}</a>
+    <a class="c-button c-button--ghost" href="/review">{{t "review.skip"}}</a>
+  </div>{{end}}
 </section>{{end}}
 
-{{define "reviewFeedback"}}<form class="c-feedback o-stack" method="post" action="/review/blocks/{{.BlockID}}/feedback">
-  <h1>Avaliar as perguntas</h1>
-  <p class="c-focus__lede">Dê uma nota de 1 a 5 a cada critério. Deixe em branco o que estiver bom: uma pergunta sem avaliação conta como boa. Correção 1 ou 2 tira a pergunta do repertório e anula a resposta dela no agendamento.</p>
+{{define "reviewFeedback"}}<form class="c-feedback o-stack" data-shortcut-focus method="post" action="/review/blocks/{{.BlockID}}/feedback">
+  <header class="c-feedback__head o-stack">
+    <h1>{{t "review.rate_title"}}</h1>
+    <p class="c-focus__lede">{{t "review.rate_lede"}}</p>
+    {{template "reviewFeedbackActions"}}
+  </header>
   {{range .Feedback}}{{$q := .QuestionID}}
-  <fieldset class="c-rate">
-    <legend class="c-rate__prompt">{{.Prompt}}{{with .Verdict}} <span class="c-chip c-chip--small c-chip--{{.}}"><span aria-hidden="true">{{verdictIcon .}}</span> {{verdictLabel .}}</span>{{end}}</legend>
-    {{range criteria}}{{$name := printf "%s-%s" .Name $q}}
-    <div class="c-rate__row" role="radiogroup" aria-label="{{.Label}}">
-      <span class="c-rate__label" title="{{.Hint}}">{{.Label}}</span>
-      {{range scores}}<label class="c-rate__score"><input type="radio" name="{{$name}}" value="{{.}}"><span>{{.}}</span></label>{{end}}
+  <article class="c-rate{{if .Reported}} c-rate--reported{{end}}" aria-label="{{.Pos}} / {{len $.Feedback}}">
+    <dl class="c-rate__parts">
+      <div><dt>{{.Pos}} · {{t "review.rate_question"}}</dt><dd class="c-rate__prompt">{{.Prompt}}</dd></div>
+      {{if .Reported}}<div><dd><span class="c-chip c-chip--small c-chip--pending">{{t "review.rate_reported"}}</span></dd></div>
+      {{else}}
+      <div><dt>{{t "review.your_answer"}}</dt><dd>{{if .Answer}}{{.Answer}}{{else}}<em>{{t "review.blank"}}</em>{{end}}</dd></div>
+      <div><dt>{{t "term.correction"}}{{with .Verdict}} <span class="c-chip c-chip--small c-chip--{{.}}"><span aria-hidden="true">{{verdictIcon .}}</span> {{verdictLabel .}}</span>{{end}}</dt>
+        <dd>{{with .Explanation}}{{.}} {{end}}<span class="c-rate__expected">{{t "review.expected"}}: {{.Expected}}</span></dd></div>
+      <div><dt>{{t "term.note"}}</dt><dd>
+        {{with .Link}}<span><a class="c-correction__link" href="{{.SourceHref}}">{{.Source}}</a> {{.Verb}} <a class="c-correction__link" href="{{.TargetHref}}">{{.Target}}</a>.</span>{{end}}
+        {{if .Quote}}<blockquote class="c-correction__quote">{{.Quote}}</blockquote>
+        <a class="c-rate__source" href="{{.SourceHref}}">{{.Source}}</a>{{end}}
+      </dd></div>
+      {{end}}
+    </dl>
+    {{if not .Reported}}
+    <div class="c-rate__scores" role="group" aria-label="{{t "review.rate_scores"}}">
+      {{range criteria}}{{$name := printf "%s-%s" .Name $q}}
+      <div class="c-rate__criterion">
+        <div class="c-rate__row" role="radiogroup" data-shortcut="score" data-criterion="{{.Name}}" aria-label="{{.Label}}" aria-describedby="hint-{{$name}}">
+          <span class="c-rate__label">{{.Label}}</span>
+          {{range scores}}<label class="c-rate__score"><input type="radio" name="{{$name}}" value="{{.}}"><span>{{.}}</span></label>{{end}}
+        </div>
+        <span class="c-rate__hint" id="hint-{{$name}}">{{.Hint}}</span>
+      </div>
+      {{end}}
     </div>
     {{end}}
-  </fieldset>
+  </article>
   {{end}}
-  <div class="o-cluster">
-    <button class="c-button c-button--primary" type="submit">Enviar avaliação</button>
-    <a class="c-button c-button--ghost" href="/review">Pular</a>
-  </div>
+  {{template "reviewFeedbackActions"}}
 </form>{{end}}
+
+{{define "reviewFeedbackActions"}}<div class="o-cluster">
+  <button class="c-button c-button--primary" type="submit">{{t "review.rate_submit"}}</button>
+  <a class="c-button c-button--ghost" href="/review">{{t "review.skip"}}</a>
+</div>{{end}}
 
 {{define "reviewSummary"}}<section class="c-summary o-stack">
   {{with .Today}}
-  <h1>{{if .Due}}Daily Review{{else}}Tudo revisado por hoje{{end}}</h1>
+  <h1>{{if .Due}}{{t "term.daily_review"}}{{else}}{{t "review.all_done"}}{{end}}</h1>
   <dl class="c-stats">
-    <div class="c-stats__item"><dt>Streak</dt><dd>{{.Streak.Days}} {{plural .Streak.Days "dia" "dias"}}</dd></div>
-    <div class="c-stats__item"><dt>XP hoje</dt><dd><span class="c-chip c-chip--xp">+{{.XPToday}} XP</span></dd></div>
-    <div class="c-stats__item"><dt>Blocos hoje</dt><dd>{{.BlocksToday}}</dd></div>
-    <div class="c-stats__item"><dt>Restantes</dt><dd>{{.Due}}</dd></div>
+    <div class="c-stats__item"><dt>{{t "term.streak"}}</dt><dd>{{t "review.days" "count" .Streak.Days}}</dd></div>
+    <div class="c-stats__item"><dt>{{t "review.xp_today"}}</dt><dd><span class="c-chip c-chip--xp">+{{.XPToday}} XP</span></dd></div>
+    <div class="c-stats__item"><dt>{{t "review.blocks_today"}}</dt><dd>{{.BlocksToday}}</dd></div>
+    <div class="c-stats__item"><dt>{{t "review.left"}}</dt><dd>{{.Due}}</dd></div>
   </dl>
   {{if .Due}}
   <form method="post" action="/review/start" hx-disabled-elt="find button">
-    <button class="c-button c-button--primary" type="submit">{{if .Open}}Continuar o bloco{{else}}Começar o próximo bloco{{end}} · {{.Blocks}} {{plural .Blocks "bloco" "blocos"}}</button>
-    <span class="htmx-indicator c-focus__busy">Preparando as perguntas…</span>
+    <button class="c-button c-button--primary" type="submit">{{if .Open}}{{t "review.continue_block"}}{{else}}{{t "review.start_next"}}{{end}} · {{t "review.blocks" "count" .Blocks}}</button>
+    <span class="htmx-indicator c-focus__busy">{{t "review.preparing"}}</span>
   </form>
   {{end}}
   {{end}}
-  <a class="c-button c-button--ghost" href="/">Voltar para Hoje</a>
+  <a class="c-button c-button--ghost" href="/">{{t "review.back_today"}}</a>
 </section>{{end}}

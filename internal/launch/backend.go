@@ -4,12 +4,14 @@ import (
 	"context"
 	"os"
 
+	"github.com/us0p/alexandria-app/internal/applang"
 	"github.com/us0p/alexandria-app/internal/claims"
 	"github.com/us0p/alexandria-app/internal/links"
 	"github.com/us0p/alexandria-app/internal/llm"
 	"github.com/us0p/alexandria-app/internal/questions"
 	"github.com/us0p/alexandria-app/internal/review"
 	"github.com/us0p/alexandria-app/internal/settings"
+	"github.com/us0p/alexandria-app/internal/translation"
 )
 
 // Seams for tests: the environment and the provider factory. Tests replace
@@ -55,7 +57,7 @@ func (b *settingsBackend) extractor(ctx context.Context) (claims.Extractor, erro
 func (b *settingsBackend) client(ctx context.Context) (llm.Provider, string, error) {
 	st, err := b.store.Load()
 	if err != nil {
-		return nil, "", &llm.Error{Kind: llm.KindNotConfigured, Message: "não foi possível ler as configurações", Err: err}
+		return nil, "", &llm.Error{Kind: llm.KindNotConfigured, Message: "não foi possível ler as configurações", Code: llm.CodeSettingsUnreadable, Err: err}
 	}
 	p, model, err := newProvider(ctx, st, getenv)
 	if err != nil {
@@ -75,6 +77,23 @@ func (b *settingsBackend) generator(ctx context.Context) (questions.Generator, e
 func (b *settingsBackend) corrector(ctx context.Context) (review.Corrector, error) {
 	c, model, err := b.client(ctx)
 	return review.Corrector{LLM: c, Model: model}, err
+}
+
+// translator builds a Translator of Claims and Questions from the current
+// settings, behind the same retrying, budgeted Client as extraction.
+func (b *settingsBackend) translator(ctx context.Context) (translation.Translator, error) {
+	c, model, err := b.client(ctx)
+	return translation.Translator{LLM: c, Model: model}, err
+}
+
+// appLanguage is this machine's App Language, the default of a Library that
+// never chose one.
+func (b *settingsBackend) appLanguage() applang.Language {
+	st, err := b.store.Load()
+	if err != nil {
+		return applang.Default
+	}
+	return st.AppLanguage
 }
 
 // newClaimsPerDay is the daily intake of new Claims from the settings.

@@ -45,7 +45,7 @@ type Economy struct {
 func (Economy) Name() string { return "economy" }
 
 // Version implements cache.Projector.
-func (Economy) Version() int { return 1 }
+func (Economy) Version() int { return 2 }
 
 // Migrate implements cache.Projector.
 func (Economy) Migrate(ctx context.Context, tx *sql.Tx) error {
@@ -371,7 +371,7 @@ type pastDays struct {
 
 func (f *pastDays) missed(d review.Day) (bool, error) {
 	var completed int
-	if err := f.q.QueryRowContext(f.ctx, `SELECT COUNT(*) FROM review_blocks WHERE day = ? AND completed_at_ns IS NOT NULL`, string(d)).Scan(&completed); err != nil {
+	if err := f.q.QueryRowContext(f.ctx, `SELECT COUNT(*) FROM review_blocks WHERE day = ? AND `+countedBlock, string(d)).Scan(&completed); err != nil {
 		return false, err
 	}
 	if completed > 0 {
@@ -418,8 +418,11 @@ func (a *applier) blockCompleted(c review.BlockCompleted) error {
 		return err
 	}
 	var n int
-	if err := a.tx.QueryRowContext(a.ctx, `SELECT COUNT(*) FROM review_blocks WHERE day = ? AND completed_at_ns IS NOT NULL`, day).Scan(&n); err != nil {
+	if err := a.tx.QueryRowContext(a.ctx, `SELECT COUNT(*) FROM review_blocks WHERE day = ? AND `+countedBlock, day).Scan(&n); err != nil {
 		return err
+	}
+	if n == 0 {
+		return nil // every Question was reported: the block closed, but earns nothing
 	}
 	if n == 1 {
 		a.st.Streak++

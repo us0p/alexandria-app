@@ -98,10 +98,14 @@ func NewServer(log *slog.Logger, c Config, opts web.Options) (*web.Server, error
 	}
 	dirs.Extraction = workspace.ExtractionConfig{NewExtractor: backend.extractor, NewInferrer: backend.inferrer, Only: c.extractOnly(), Log: log}
 	dirs.Review = workspace.ReviewConfig{
-		NewGenerator: backend.generator, NewCorrector: backend.corrector,
+		NewGenerator: backend.generator, NewCorrector: backend.corrector, NewTranslator: backend.translator,
 		NewClaimsPerDay: backend.newClaimsPerDay, NewLinksPerDay: backend.newLinksPerDay,
 	}
 	dirs.NoteEdits = workspace.NoteEditConfig{NewProvider: backend.correctionLLM}
+	dirs.AppLanguage = backend.appLanguage
+	if opts.Prices != nil {
+		wirePrices(&dirs, store, opts.Prices)
+	}
 	models := newModelManager(dirs.CacheDir, bundledRuntime())
 	dirs.Continuity = workspace.ContinuityConfig{NewEmbedder: models.embedder, NewJudge: backend.judge, Log: log}
 	if opts.Model == nil {

@@ -7,6 +7,8 @@ import (
 	"net/url"
 
 	"github.com/us0p/alexandria-app/internal/library"
+	"github.com/us0p/alexandria-app/internal/noteedit"
+	"github.com/us0p/alexandria-app/internal/workspace"
 )
 
 // browseView is the three-pane browser: navigation and Topics, a list, and
@@ -25,6 +27,8 @@ type browseView struct {
 	Reader      *readerView
 	Gap         *gapDetail
 	Notice      *notice
+	// ListNotice is the result of a Warning fix, shown above the Warnings.
+	ListNotice *notice
 }
 
 type browseCounts struct {
@@ -45,6 +49,10 @@ type readerView struct {
 	ClaimsHref string
 	// Excerpt is the passage a Correction pointed at, when asked for.
 	Excerpt *excerptView
+	// Rereads are the Note's open Rereads, shown as a banner above the text.
+	Rereads []rereadNote
+	// Passage is true when the text has a highlighted passage to scroll to.
+	Passage bool
 	// Relations are the Note's Link items with their relations (M8).
 	Relations []relationView
 }
@@ -62,9 +70,13 @@ type gapDetail struct {
 }
 
 type warningGroup struct {
+	Code  library.WarningCode
 	Title string
-	Level library.Severity
 	Items []warningItem
+	// Fixable is true when the group's Warnings have a fix. Suggestable
+	// counts the items "Sugerir para todos" would work on.
+	Fixable     bool
+	Suggestable int
 }
 
 type warningItem struct {
@@ -75,6 +87,12 @@ type warningItem struct {
 	Title   string
 	Level   library.Severity
 	Message string
+	Code    library.WarningCode
+	// Fixable items offer "Sugerir correção"; Pending ones already wait in
+	// Change Review; Keeps marks the Note that keeps a duplicated id.
+	Fixable bool
+	Pending bool
+	Keeps   bool
 }
 
 // browse starts a browser view of the open Library. ok is false when no
@@ -84,7 +102,7 @@ func (s *Server) browse(section string, q url.Values) (lib *library.Library, v a
 	cur := s.current
 	s.mu.Unlock()
 	if cur == nil {
-		v = s.today(infoNotice("Escolha a pasta da Library para navegar pelas notas."))
+		v = s.today(s.info("browser.pick_library"))
 		return nil, v, false
 	}
 	lib = cur.lib
@@ -110,7 +128,7 @@ func (s *Server) notesPage(q url.Values) appView {
 	b := v.Browse
 	b.Notes = lib.Notes(b.Topic)
 	if len(b.Notes) == 0 && b.Topic != "" {
-		b.Notice = infoNotice("Nenhuma nota no Topic %q.", b.Topic)
+		b.Notice = s.info("browser.no_notes_in_topic", "topic", b.Topic)
 	}
 	if p := q.Get("path"); p != "" {
 		v.status = s.selectNote(lib, b, p)
@@ -118,6 +136,7 @@ func (s *Server) notesPage(q url.Values) appView {
 			b.Reader.NoteHref = notesHref(b.Topic, p)
 			b.Reader.ClaimsHref = claimsHref(b.Topic, p)
 			b.Reader.Excerpt = excerpt(b.Reader.Note, q.Get("lines"))
+			s.highlightPassage(lib, b.Reader, q.Get("passage"))
 			s.relationsFor(context.Background(), b.Reader)
 			if q.Get("view") == "claims" {
 				b.Reader.View = "claims"
@@ -133,13 +152,13 @@ func (s *Server) selectNote(lib *library.Library, b *browseView, p string) int {
 	b.Selected = p
 	n, found := lib.Note(p)
 	if !found {
-		b.Notice = errorNotice("A nota %s não existe nesta Library.", p)
+		b.Notice = s.fail("browser.note_missing", "path", p)
 		return http.StatusNotFound
 	}
 	html, err := s.notes.Render(lib, n)
 	if err != nil {
 		s.log.Error("render note", "path", p, "err", err)
-		b.Notice = errorNotice("Não foi possível mostrar a nota %s.", p)
+		b.Notice = s.fail("browser.note_render_error", "path", p)
 		return http.StatusInternalServerError
 	}
 	r := &readerView{Note: n, HTML: html, View: "note", NoteHref: noteHref(n.Path), ClaimsHref: claimsHref("", n.Path)}
@@ -148,7 +167,7 @@ func (s *Server) selectNote(lib *library.Library, b *browseView, p string) int {
 			continue
 		}
 		res := lib.Resolve(n.Path, l)
-		t := typedLinkView{Label: linkTypeLabel(l.Type), Text: l.Text, Exists: res.Exists, Href: gapHref(res.Target)}
+		t := typedLinkView{Label: s.linkTypeLabel(l.Type), Text: l.Text, Exists: res.Exists, Href: gapHref(res.Target)}
 		if res.Exists {
 			t.Href = noteHref(res.Target)
 		}
@@ -158,8 +177,9 @@ func (s *Server) selectNote(lib *library.Library, b *browseView, p string) int {
 		r.Typed = append(r.Typed, t)
 	}
 	for _, w := range n.Warnings {
-		r.Warnings = append(r.Warnings, warningItem{Path: n.Path, Title: n.DisplayTitle(), Level: w.Severity, Message: warningMessage(w)})
+		r.Warnings = append(r.Warnings, warningItem{Path: n.Path, Title: n.DisplayTitle(), Level: w.Severity, Message: s.warningMessage(w)})
 	}
+	s.bannerFor(context.Background(), r)
 	b.Reader = r
 	return http.StatusOK
 }
@@ -175,7 +195,7 @@ func (s *Server) gapsPage(q url.Values) appView {
 		b.Selected = t
 		g, found := lib.KnowledgeGap(t)
 		if !found {
-			b.Notice = infoNotice("%s não é um Knowledge Gap: nenhuma nota aponta para ela, ou ela já existe.", t)
+			b.Notice = s.info("browser.not_a_gap", "target", t)
 			v.status = http.StatusNotFound
 			return v
 		}
@@ -190,70 +210,112 @@ func (s *Server) gapsPage(q url.Values) appView {
 	return v
 }
 
+// warningOrder is the order of the groups on Avisos: required checks
+// first, then the recommended ones.
+var warningOrder = []library.WarningCode{
+	library.WarnMissingTitle, library.WarnMissingTopics, library.WarnInvalidFrontmatter,
+	library.WarnDuplicateID, library.WarnUnreadable, library.WarnMissingID, library.WarnUnknownType,
+}
+
 func (s *Server) warningsPage(q url.Values) appView {
 	lib, v, ok := s.browse("warnings", q)
 	if !ok {
 		return v
 	}
 	b := v.Browse
-	groups := []warningGroup{
-		{Title: "Obrigatório", Level: library.SeverityWarning},
-		{Title: "Recomendado", Level: library.SeverityInfo},
-	}
-	for _, w := range lib.Warnings() {
-		item := warningItem{Path: w.Path, Title: w.Title, Level: w.Severity, Message: warningMessage(w.Warning)}
-		if _, isNote := lib.Note(w.Path); isNote {
-			item.Href = warningHref(w.Path)
-		}
-		for i := range groups {
-			if groups[i].Level == w.Severity {
-				groups[i].Items = append(groups[i].Items, item)
-			}
-		}
-	}
-	for _, g := range groups {
-		if len(g.Items) > 0 {
-			b.Groups = append(b.Groups, g)
-		}
-	}
+	b.Groups = s.warningGroups(context.Background(), lib)
 	if p := q.Get("path"); p != "" {
 		v.status = s.selectNote(lib, b, p)
 	}
 	return v
 }
 
-// warningMessage is the Portuguese explanation of a contract Warning.
-func warningMessage(w library.Warning) string {
-	switch w.Code {
-	case library.WarnMissingID:
-		return "Sem id. Recomendado: o id mantém o histórico da nota quando ela é renomeada."
-	case library.WarnMissingTopics:
-		return "Sem tags. Obrigatório: as tags são os Topics da nota."
-	case library.WarnMissingTitle:
-		return "Sem título. Obrigatório: um cabeçalho \"# \" no início da nota."
-	case library.WarnInvalidFrontmatter:
-		return "Frontmatter inválido, ignorado: " + w.Detail
-	case library.WarnDuplicateID:
-		return "Id repetido. Obrigatório: cada nota precisa de um id único. Também usado em: " + w.Detail
-	case library.WarnUnreadable:
-		return "Não foi possível ler, ignorado no Scan: " + w.Detail
-	case library.WarnUnknownType:
-		return "Tipo \"" + w.Detail + "\" desconhecido, ignorado. Use concept, practice ou decision."
-	default:
-		return string(w.Code)
+// warningGroups groups the Library's Warnings by kind, marking which have a
+// fix waiting in Change Review.
+func (s *Server) warningGroups(ctx context.Context, lib *library.Library) []warningGroup {
+	var pending map[workspace.FixKey]bool
+	canFix := false
+	if ed := s.editor(); ed != nil {
+		canFix = true
+		var err error
+		if pending, err = ed.PendingWarningFixes(ctx); err != nil {
+			s.log.Error("read pending warning fixes", "err", err)
+		}
 	}
+	keepers := duplicateIDKeepers(lib)
+	byCode := map[library.WarningCode]*warningGroup{}
+	for _, code := range warningOrder {
+		byCode[code] = &warningGroup{Code: code, Title: s.t("fix.group." + string(code)), Fixable: canFix && workspace.Fixable(code)}
+	}
+	for _, w := range lib.Warnings() {
+		g, known := byCode[w.Code]
+		if !known {
+			continue
+		}
+		item := warningItem{Path: w.Path, Title: w.Title, Level: w.Severity, Message: s.warningMessage(w.Warning), Code: w.Code, Fixable: g.Fixable}
+		if _, isNote := lib.Note(w.Path); isNote {
+			item.Href = warningHref(w.Path)
+		}
+		item.Pending = pending[workspace.FixKey{Path: w.Path, Code: w.Code}]
+		item.Keeps = w.Code == library.WarnDuplicateID && keepers[w.Path]
+		if item.Fixable && !item.Pending && !item.Keeps {
+			g.Suggestable++
+		}
+		g.Items = append(g.Items, item)
+	}
+	var groups []warningGroup
+	for _, code := range warningOrder {
+		if g := byCode[code]; len(g.Items) > 0 {
+			groups = append(groups, *g)
+		}
+	}
+	return groups
 }
 
-func linkTypeLabel(t library.LinkType) string {
+// duplicateIDKeepers is the set of Notes that keep the id they share with
+// others: the ones their id's fix leaves alone.
+func duplicateIDKeepers(lib *library.Library) map[string]bool {
+	byID := map[string][]library.Note{}
+	for _, n := range lib.Notes("") {
+		if n.ID != "" {
+			byID[n.ID] = append(byID[n.ID], n)
+		}
+	}
+	keepers := map[string]bool{}
+	for _, group := range byID {
+		if len(group) < 2 {
+			continue
+		}
+		if k, ok := noteedit.DuplicateIDKeeper(group); ok {
+			keepers[k.Path] = true
+		}
+	}
+	return keepers
+}
+
+// warningKeys maps each contract Warning to its catalog message.
+var warningKeys = map[library.WarningCode]string{
+	library.WarnMissingID:          "warning.missing_id",
+	library.WarnMissingTopics:      "warning.missing_topics",
+	library.WarnMissingTitle:       "warning.missing_title",
+	library.WarnInvalidFrontmatter: "warning.invalid_frontmatter",
+	library.WarnDuplicateID:        "warning.duplicate_id",
+	library.WarnUnreadable:         "warning.unreadable",
+	library.WarnUnknownType:        "warning.unknown_type",
+}
+
+// warningMessage is the explanation of a contract Warning.
+func (s *Server) warningMessage(w library.Warning) string {
+	if key, ok := warningKeys[w.Code]; ok {
+		return s.t(key, "detail", w.Detail)
+	}
+	return string(w.Code)
+}
+
+func (s *Server) linkTypeLabel(t library.LinkType) string {
 	switch t {
-	case library.LinkDependsOn:
-		return "depende de"
-	case library.LinkContrasts:
-		return "contrasta com"
-	case library.LinkExpands:
-		return "expande"
-	case library.LinkExampleOf:
-		return "é exemplo de"
+	case library.LinkDependsOn, library.LinkContrasts, library.LinkExpands, library.LinkExampleOf:
+		return s.t("relation." + string(t) + ".verb")
 	default:
 		return string(t)
 	}

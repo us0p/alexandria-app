@@ -69,6 +69,10 @@ The stored, reusable Questions available for a Claim or a link between Notes. Ne
 The user's optional evaluation of a Question, offered after a session ends, scored separately on Correctness, Clarity and Relevance. A Question with no Feedback is treated as good.
 _Avoid_: Rating, score, review
 
+**Question Report**:
+The user's signal, during a Daily Review, that the Question in front of them is flawed (ambiguous, gives the answer away, irrelevant, or missing context). It skips the Question without touching its schedule and leads the app to rewrite it from the Report's reason.
+_Avoid_: Flag, bad question, complaint
+
 **Correctness**:
 Whether a Question and its expected answer agree with the source Note.
 
@@ -100,6 +104,10 @@ _Avoid_: Self-assessment, grading
 
 **Recheck**:
 A flag placed on a Question the user got wrong in a Challenge. It shows up in the next Daily Review without changing its schedule, so a hurried mistake is confirmed or dismissed rather than trusted.
+
+**Reread**:
+A passage of a Note the user should read again because they answered a Question about it wrong or partially, in a Daily Review or a Challenge. It stays on the Reread list until the user marks it as reread or later answers the same Claim correctly. A Question about a Link puts both Notes on the list.
+_Avoid_: To-do, bookmark, review item
 
 **Dispute**:
 The user's objection to a specific Correction. It overturns that Correction and counts as evidence against the Question's Correctness.
@@ -161,3 +169,45 @@ How well the user knows a Topic, on a scale of 1 to 5, set by the share of its C
 **Knowledge Level**:
 How well the user currently retains a Claim or Note, as measured by their answers. A higher level means Questions about application and contrast rather than definition, and closer distractors in Challenges.
 _Avoid_: Skill, XP
+
+### Language and cost
+
+**App Language**:
+The language the user picks (Portuguese or English) for the interface and for every Claim, Question and Correction the app writes. Notes keep whatever language the user wrote them in.
+_Avoid_: Locale, note language
+
+**Translation**:
+A Claim or Question rewritten in another App Language when the user switches. It is the same Claim or Question, not a new one: it keeps the original's schedule, answers and Feedback.
+_Avoid_: Copy, duplicate
+
+**AI Cost**:
+The estimated money spent on the LLM provider, counted across every device and priced at the rate in force when each call was made.
+_Avoid_: Bill, balance, credit
+
+## Portuguese UI names
+
+The interface in Portuguese uses these names. Code, docs and the English interface use the terms above.
+
+| Term | Portuguese |
+|---|---|
+| Library | Biblioteca |
+| Scan | Verificação |
+| Note / Note Type | Nota / Tipo de nota |
+| Note Edit / Change Review | Mudança / Mudanças pendentes |
+| Note History / Edit Conflict | Histórico / Conflito |
+| Topic / Link | Tópico / Link |
+| Contradiction | Contradição |
+| Knowledge Gap | Lacuna |
+| Claim / Mature Claim | Afirmação / Afirmação consolidada |
+| Question / Question Pool | Pergunta / Banco de perguntas |
+| Question Feedback / Question Report | Avaliação / Pergunta ruim |
+| Correctness / Clarity / Relevance | Exatidão / Clareza / Relevância |
+| Retired / Purge / Revalidation | Aposentada / Apagar de vez / Revalidação |
+| Daily Review / Correction | Revisão diária / Correção |
+| Recheck / Dispute / Reread | Reconferir / Contestação / Para reler |
+| Challenge / Timed / Mastery / Connection | Desafio / Desafio cronometrado / Desafio de domínio / Desafio de conexões |
+| Challenge Level / Combo / Personal Record | Nível / Combo / Recorde |
+| XP / Streak / Streak Freeze | XP / Sequência / Congelar sequência |
+| Coin / Daily Mission / Achievement / Shop | Moeda / Missão do dia / Conquista / Loja |
+| Topic Level / Knowledge Level | Nível do Tópico / Nível de conhecimento |
+| App Language / Translation / AI Cost | Idioma / Tradução / Consumo de IA |

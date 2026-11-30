@@ -381,6 +381,12 @@ type Celebration struct {
 	// Title and Detail say what happened, in Portuguese.
 	Title  string
 	Detail string
+	// Achievement names the Achievement celebrated, or is "" for a level-up;
+	// Topic and Level say which Topic reached which Level. The interface
+	// writes its own text from them, in the App Language.
+	Achievement economy.AchievementID
+	Topic       string
+	Level       int
 	// Coins are what it earned.
 	Coins int
 	// Impecavel celebrates with the Impecável gradient; LevelUp is a Topic
@@ -403,11 +409,11 @@ func (w *Workspace) Celebrations(ctx context.Context) ([]Celebration, error) {
 			if !ok {
 				continue
 			}
-			out = append(out, Celebration{Key: c.Key, Title: "Conquista: " + a.Title, Detail: a.Detail, Coins: a.Coins, Impecavel: a.ID == "impecavel"})
+			out = append(out, Celebration{Key: c.Key, Title: "Conquista: " + a.Title, Detail: a.Detail, Achievement: a.ID, Coins: a.Coins, Impecavel: a.ID == "impecavel"})
 		case projection.CelebrationTopicLevel:
 			out = append(out, Celebration{
 				Key: c.Key, Title: fmt.Sprintf("%s subiu para o nível %d", c.Ref, c.Level),
-				Detail: "Mais Claims deste Topic viraram Mature Claims.", LevelUp: true,
+				Detail: "Mais Claims deste Topic viraram Mature Claims.", Topic: c.Ref, Level: c.Level, LevelUp: true,
 			})
 		}
 	}

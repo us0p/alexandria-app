@@ -69,6 +69,10 @@
 }
 
 /* Chips: an accent used as a fill always carries carbon text (crimson carries white). */
+.c-chip[hidden] {
+  display: none;
+}
+
 .c-chip {
   display: inline-flex;
   align-items: center;
@@ -153,8 +157,7 @@
 
 /* Today dashboard */
 .c-today {
-  padding: var(--space-8) var(--space-6);
-  max-width: 720px;
+  padding: var(--space-6);
 }
 
 .c-today__lede {
@@ -364,8 +367,7 @@
 
 /* Settings form */
 .c-settings {
-  padding: var(--space-8) var(--space-6);
-  max-width: 720px;
+  padding: var(--space-6);
 }
 
 .c-settings__title { margin-bottom: var(--space-2); }

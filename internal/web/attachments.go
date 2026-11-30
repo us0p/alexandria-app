@@ -28,12 +28,12 @@ func (s *Server) handleFile(w http.ResponseWriter, r *http.Request) {
 	cur := s.current
 	s.mu.Unlock()
 	if cur == nil {
-		http.Error(w, "Nenhuma Library aberta.", http.StatusNotFound)
+		http.Error(w, s.t("files.no_library"), http.StatusNotFound)
 		return
 	}
 	p := r.PathValue("path")
 	if !fs.ValidPath(p) || p == "." {
-		http.Error(w, "Caminho inválido.", http.StatusBadRequest)
+		http.Error(w, s.t("files.bad_path"), http.StatusBadRequest)
 		return
 	}
 	if library.Hidden(p) {
@@ -42,7 +42,7 @@ func (s *Server) handleFile(w http.ResponseWriter, r *http.Request) {
 	}
 	contentType, ok := library.AttachmentType(p)
 	if !ok {
-		http.Error(w, "Tipo de arquivo não permitido.", http.StatusForbidden)
+		http.Error(w, s.t("files.forbidden"), http.StatusForbidden)
 		return
 	}
 	f, err := cur.fsys.Open(p)
@@ -87,5 +87,5 @@ func (s *Server) fileError(w http.ResponseWriter, r *http.Request, p string, err
 		return
 	}
 	s.log.Warn("serve library file", "path", p, "err", err)
-	http.Error(w, "Não foi possível ler o arquivo.", http.StatusNotFound)
+	http.Error(w, s.t("files.unreadable"), http.StatusNotFound)
 }

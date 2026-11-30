@@ -39,7 +39,7 @@ type Review struct{}
 func (Review) Name() string { return "review" }
 
 // Version implements cache.Projector.
-func (Review) Version() int { return 2 }
+func (Review) Version() int { return 4 }
 
 // Migrate implements cache.Projector.
 func (Review) Migrate(ctx context.Context, tx *sql.Tx) error {
@@ -63,7 +63,9 @@ func (Review) Migrate(ctx context.Context, tx *sql.Tx) error {
 		seq             INTEGER NOT NULL,
 		disputes        INTEGER NOT NULL DEFAULT 0,
 		removed_at_ns   INTEGER,
-		remove_reason   TEXT
+		remove_reason   TEXT,
+		reported_at_ns  INTEGER,
+		replaces        TEXT NOT NULL DEFAULT ''
 	);
 	CREATE INDEX questions_by_claim ON questions (claim_id);
 	CREATE TABLE question_feedback (
@@ -77,6 +79,19 @@ func (Review) Migrate(ctx context.Context, tx *sql.Tx) error {
 		at_ns       INTEGER NOT NULL
 	);
 	CREATE INDEX question_feedback_by_block ON question_feedback (block_id);
+	CREATE TABLE question_reports (
+		event_id    TEXT PRIMARY KEY,
+		question_id TEXT NOT NULL,
+		claim_id    TEXT NOT NULL,
+		block_id    TEXT NOT NULL,
+		position    INTEGER NOT NULL,
+		reason      TEXT NOT NULL,
+		comment     TEXT NOT NULL,
+		seq         INTEGER NOT NULL,
+		at_ns       INTEGER NOT NULL
+	);
+	CREATE INDEX question_reports_by_question ON question_reports (question_id, seq);
+	CREATE INDEX question_reports_by_block ON question_reports (block_id, position);
 	CREATE TABLE review_blocks (
 		id              TEXT PRIMARY KEY,
 		day             TEXT NOT NULL,
@@ -153,7 +168,25 @@ func (Review) Apply(ctx context.Context, tx *sql.Tx, e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
-		return applyGenerated(ctx, tx, e, q)
+		return applyGenerated(ctx, tx, e, q, "")
+	}
+	if r, ok, err := questions.ReportedKind.Decode(e); err != nil || ok {
+		if err != nil {
+			return err
+		}
+		return applyReported(ctx, tx, e, r)
+	}
+	if r, ok, err := questions.RewrittenKind.Decode(e); err != nil || ok {
+		if err != nil {
+			return err
+		}
+		return applyRewritten(ctx, tx, e, r)
+	}
+	if r, ok, err := questions.RetiredKind.Decode(e); err != nil || ok {
+		if err != nil {
+			return err
+		}
+		return retireQuestion(ctx, tx, e, r.QuestionID, r.Reason)
 	}
 	if f, ok, err := questions.FeedbackKind.Decode(e); err != nil || ok {
 		if err != nil {
@@ -183,7 +216,11 @@ func (Review) Apply(ctx context.Context, tx *sql.Tx, e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE review_blocks SET completed_at_ns = ?, xp = ? WHERE id = ? AND completed_at_ns IS NULL`,
+		// A block with no answer closes but awards no XP, whatever the
+		// event says.
+		_, err = tx.ExecContext(ctx, `UPDATE review_blocks SET completed_at_ns = ?,
+			xp = CASE WHEN EXISTS (SELECT 1 FROM review_answers a WHERE a.block_id = review_blocks.id) THEN ? ELSE 0 END
+			WHERE id = ? AND completed_at_ns IS NULL`,
 			e.At.UnixNano(), c.XP, c.BlockID)
 		return err
 	}
@@ -234,7 +271,7 @@ func (Review) Apply(ctx context.Context, tx *sql.Tx, e eventlog.Event) error {
 	return nil
 }
 
-func applyGenerated(ctx context.Context, tx *sql.Tx, e eventlog.Event, q questions.Question) error {
+func applyGenerated(ctx context.Context, tx *sql.Tx, e eventlog.Event, q questions.Question, replaces string) error {
 	if q.ID == "" || q.ClaimID == "" || !q.Format.Valid() {
 		return fmt.Errorf("%w: question without id, Claim or format", eventlog.ErrMalformedPayload)
 	}
@@ -251,11 +288,11 @@ func applyGenerated(ctx context.Context, tx *sql.Tx, e eventlog.Event, q questio
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO questions
-		(id, claim_id, format, tier, prompt, answer, options, correct, truth, prompt_version, model, input_tokens, output_tokens, total_tokens, generated_at_ns, seq)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COUNT(*) FROM questions))
+		(id, claim_id, format, tier, prompt, answer, options, correct, truth, prompt_version, model, input_tokens, output_tokens, total_tokens, generated_at_ns, replaces, seq)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COUNT(*) FROM questions))
 		ON CONFLICT (id) DO NOTHING`,
 		q.ID, claimID, q.Format, q.Tier, q.Prompt, q.Answer, string(options), q.Correct, truth, q.PromptVersion, q.Model,
-		q.Usage.Input, q.Usage.Output, q.Usage.Total, e.At.UnixNano())
+		q.Usage.Input, q.Usage.Output, q.Usage.Total, e.At.UnixNano(), replaces)
 	return err
 }
 

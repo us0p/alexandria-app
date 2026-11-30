@@ -76,3 +76,10 @@
   background: var(--ocean-mist);
   color: var(--carbon);
 }
+
+/* The language step: two large choices. */
+.c-welcome__languages { gap: var(--space-3); }
+.c-welcome__language {
+  min-width: 10rem;
+  padding: var(--space-4) var(--space-6);
+}

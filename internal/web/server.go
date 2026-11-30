@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/us0p/alexandria-app/internal/i18n"
 	"github.com/us0p/alexandria-app/internal/library"
 )
 
@@ -36,7 +37,7 @@ type Options struct {
 	// OnOpen, when set, is told the root of every Library the user opens,
 	// so it can be reopened on the next start.
 	OnOpen func(root string)
-	// Settings backs the "Configurações" screen; without it the screen
+	// Settings backs the Settings screen; without it the screen
 	// says it is unavailable.
 	Settings SettingsBackend
 	// Model downloads the similarity model from "Configurações"; without
@@ -46,12 +47,18 @@ type Options struct {
 	// finishes or skips it; OnOnboarded is then told, so it can remember.
 	FirstRun    bool
 	OnOnboarded func() error
+	// Prices feeds the AI Cost card of Settings and its retry button;
+	// without it the card reports the price source as unavailable.
+	Prices PriceFeeds
+	// Now is the clock of the AI Cost card; nil uses the system clock.
+	Now func() time.Time
 }
 
 // Server is the http.Handler behind the desktop window.
 type Server struct {
-	mux        *http.ServeMux
-	views      *template.Template
+	mux *http.ServeMux
+	// views holds the parsed templates of each interface language.
+	views      map[i18n.Lang]*template.Template
 	log        *slog.Logger
 	picker     FolderPicker
 	open       FolderOpener
@@ -63,6 +70,13 @@ type Server struct {
 	onboarded  func() error
 	// models caches the provider's model list between Settings renders.
 	models *modelCache
+	// prices and now feed the AI Cost card of Settings.
+	prices PriceFeeds
+	now    func() time.Time
+	// lang is the App Language the interface renders in; translating tracks
+	// the Claims being translated in the background.
+	lang        langHolder
+	translating translations
 
 	mu sync.Mutex
 	// firstRun: the opening screen is the first-run guide.
@@ -95,9 +109,13 @@ type pendingScan struct {
 
 // NewServer builds a Server with every route registered.
 func NewServer(log *slog.Logger, opts Options) (*Server, error) {
-	views, err := template.New("").Funcs(templateFuncs).ParseFS(templateFS, "templates/*.html")
-	if err != nil {
-		return nil, err
+	views := map[i18n.Lang]*template.Template{}
+	for _, lang := range i18n.Languages() {
+		t, err := template.New("").Funcs(funcsFor(lang)).ParseFS(templateFS, "templates/*.html")
+		if err != nil {
+			return nil, err
+		}
+		views[lang] = t
 	}
 	static, err := fs.Sub(staticFS, "static")
 	if err != nil {
@@ -113,7 +131,15 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 		opts.OnOpen = func(string) {}
 	}
 
+	if opts.Prices == nil {
+		opts.Prices = noPriceFeeds{}
+	}
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
 	s := &Server{
+		prices:     opts.Prices,
+		now:        opts.Now,
 		mux:        http.NewServeMux(),
 		views:      views,
 		log:        log,
@@ -129,9 +155,11 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 		theme:      ThemeDark,
 		models:     &modelCache{now: time.Now},
 	}
+	s.refreshLanguage(context.Background(), nil)
 	s.mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	s.mux.HandleFunc("GET /{$}", s.page(s.todayPage))
 	s.mux.HandleFunc("GET /notes", s.page(s.notesPage))
+	s.mux.HandleFunc("GET /tabs/note", s.handleNoteTab)
 	s.mux.HandleFunc("GET /gaps", s.page(s.gapsPage))
 	s.mux.HandleFunc("GET /warnings", s.page(s.warningsPage))
 	s.mux.HandleFunc("GET "+filesPrefix+"{path...}", s.handleFile)
@@ -145,14 +173,19 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 	s.mux.HandleFunc("GET /claims/progress", s.handleProgress)
 	s.mux.HandleFunc("GET /settings", s.page(s.settingsPage))
 	s.mux.HandleFunc("POST /settings", s.handleSaveSettings)
+	s.mux.HandleFunc("POST /settings/language", s.handleSettingsLanguage)
 	s.mux.HandleFunc("POST /settings/test", s.handleTestSettings)
 	s.mux.HandleFunc("POST /settings/models", s.handleModels)
+	s.mux.HandleFunc("GET /settings/usage", s.handleUsageCard)
+	s.mux.HandleFunc("POST /settings/usage/retry", s.handleUsageRetry)
 	s.registerReview()
+	s.registerRereads()
 	s.registerNoteEdits()
 	s.registerChallenges()
 	s.registerContinuity()
 	s.registerEconomy()
 	s.registerWelcome()
+	s.registerHow()
 	return s, nil
 }
 
@@ -203,7 +236,14 @@ type appView struct {
 	MatchBadge int
 	// Welcome is a step of the first-run guide.
 	Welcome *welcomeView
-	status  int
+	// How is the "Como funciona" page.
+	How *howView
+	// Nav is the side navigation of the Notes screens; Coins is the balance
+	// on the Loja tab (HasCoins: the Library has an economy).
+	Nav      *notesNav
+	Coins    int
+	HasCoins bool
+	status   int
 }
 
 // pageFunc builds the view of a screen from its query string.
@@ -238,6 +278,12 @@ func (s *Server) chrome(ctx context.Context, v *appView) {
 	if !v.Focus {
 		v.Badge = s.editBadge(ctx)
 		v.MatchBadge = s.matchBadge(ctx)
+		if v.Open {
+			v.Coins, v.HasCoins = s.coinBalance(ctx)
+		}
+		if v.inNotes() {
+			v.Nav = s.notesNavFor(ctx, *v)
+		}
 	}
 }
 
@@ -273,6 +319,8 @@ func (s *Server) pageFor(u *url.URL) appView {
 		return s.shopPage(u.Query())
 	case "/welcome":
 		return s.welcomePage(u.Query())
+	case howPath:
+		return s.howPage(u.Query())
 	default:
 		return s.todayPage(u.Query())
 	}
@@ -298,13 +346,25 @@ func (s *Server) handleToggleTheme(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, "app", v)
 }
 
+// t renders the catalog message key in the App Language.
+func (s *Server) t(key string, args ...any) string { return i18n.T(s.language(), key, args...) }
+
+// info and fail build the notice of a message key.
+func (s *Server) info(key string, args ...any) *notice {
+	return &notice{Level: "info", Text: s.t(key, args...)}
+}
+
+func (s *Server) fail(key string, args ...any) *notice {
+	return &notice{Level: "error", Text: s.t(key, args...)}
+}
+
 // render executes a view into a buffer first, so a template error becomes a
 // clean 500 instead of a half-written page.
 func (s *Server) render(w http.ResponseWriter, status int, name string, data any) {
 	var buf bytes.Buffer
-	if err := s.views.ExecuteTemplate(&buf, name, data); err != nil {
+	if err := s.views[s.language()].ExecuteTemplate(&buf, name, data); err != nil {
 		s.log.Error("render view", "view", name, "err", err)
-		http.Error(w, "Não foi possível montar esta tela.", http.StatusInternalServerError)
+		http.Error(w, s.t("error.render"), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

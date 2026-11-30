@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -21,6 +20,9 @@ import (
 // it; a Workspace without it shows those screens as unavailable.
 type NoteEditor interface {
 	ProposeMissingIDs(ctx context.Context) (int, error)
+	SuggestWarningFix(ctx context.Context, path string, code library.WarningCode) (noteedit.Edit, error)
+	SuggestWarningFixes(ctx context.Context, code library.WarningCode) (workspace.FixBatch, error)
+	PendingWarningFixes(ctx context.Context) (map[workspace.FixKey]bool, error)
 	FlagClaim(ctx context.Context, claimID, comment string) (noteedit.Edit, error)
 	PendingEdits(ctx context.Context) ([]projection.EditRow, error)
 	EditCounts(ctx context.Context) (pending, conflicts int, err error)
@@ -44,6 +46,8 @@ func (s *Server) registerNoteEdits() {
 	s.mux.HandleFunc("GET /history", s.page(s.historyPage))
 	s.mux.HandleFunc("POST /history/revert", s.handleRevert)
 	s.mux.HandleFunc("POST /claims/flag", s.handleFlagClaim)
+	s.mux.HandleFunc("POST /warnings/fix", s.handleWarningFix)
+	s.mux.HandleFunc("POST /warnings/fix-all", s.handleWarningFixAll)
 }
 
 // editor returns the open Library's NoteEditor, or nil.
@@ -154,11 +158,18 @@ type historyItem struct {
 	CanRevert bool
 }
 
-var kindLabels = map[noteedit.Kind]string{
-	noteedit.KindAddID:       "Adicionar id",
-	noteedit.KindUpdateLinks: "Atualizar Links",
-	noteedit.KindCorrection:  "Correção",
-	noteedit.KindRevert:      "Desfazer",
+// kindKeys name each Note Edit kind in the catalog.
+var kindKeys = map[noteedit.Kind]string{
+	noteedit.KindAddID:       "edits.kind_add_id",
+	noteedit.KindUpdateLinks: "edits.kind_update_links",
+	noteedit.KindCorrection:  "edits.kind_correction",
+	noteedit.KindRevert:      "edits.kind_revert",
+
+	noteedit.KindFixDuplicateID: "edits.kind_fix_duplicate_id",
+	noteedit.KindAddTitle:       "edits.kind_add_title",
+	noteedit.KindAddTopics:      "edits.kind_add_topics",
+	noteedit.KindFixType:        "edits.kind_fix_type",
+	noteedit.KindFixFrontmatter: "edits.kind_fix_frontmatter",
 }
 
 // legacyRevertPrefix began the reason of reverts recorded before the
@@ -173,9 +184,9 @@ func editReason(k noteedit.Kind, reason string) string {
 	return reason
 }
 
-func kindLabel(k noteedit.Kind) string {
-	if l, ok := kindLabels[k]; ok {
-		return l
+func (s *Server) kindLabel(k noteedit.Kind) string {
+	if key, ok := kindKeys[k]; ok {
+		return s.t(key)
 	}
 	return string(k)
 }
@@ -187,13 +198,13 @@ func (s *Server) editsBase(ctx context.Context, section string, n *notice) (Note
 	open := s.current != nil
 	s.mu.Unlock()
 	if !open {
-		return nil, s.today(infoNotice("Escolha a pasta da Library para revisar as mudanças nas notas.")), false
+		return nil, s.today(s.info("edits.pick_library")), false
 	}
 	rv := &editsView{Section: section, Notice: n}
 	v := appView{Open: true, Screen: "edits", Edits: rv}
 	ed := s.editor()
 	if ed == nil {
-		rv.Notice = infoNotice("As edições de notas não estão disponíveis neste modo.")
+		rv.Notice = s.info("edits.unavailable")
 		return nil, v, false
 	}
 	rv.Available = true
@@ -219,7 +230,7 @@ func (s *Server) changeReview(ctx context.Context, n *notice) appView {
 	rows, err := ed.PendingEdits(ctx)
 	if err != nil {
 		s.log.Error("read pending note edits", "err", err)
-		v.Edits.Notice = errorNotice("Não foi possível ler as edições pendentes.")
+		v.Edits.Notice = s.fail("edits.read_pending_error")
 		v.status = http.StatusInternalServerError
 		return v
 	}
@@ -233,7 +244,7 @@ func (s *Server) changeReview(ctx context.Context, n *notice) appView {
 		}
 		removed, added := r.Patch.Stats()
 		v.Edits.Files[i].Edits = append(v.Edits.Files[i].Edits, changeEdit{
-			ID: r.ID, Kind: kindLabel(r.Kind), Reason: editReason(r.Kind, r.Reason), Comment: r.Comment,
+			ID: r.ID, Kind: s.kindLabel(r.Kind), Reason: editReason(r.Kind, r.Reason), Comment: r.Comment,
 			Removed: removed, Added: added, Rows: noteedit.SideBySide(r.Patch),
 		})
 	}
@@ -252,11 +263,11 @@ func (s *Server) handleProposeIDs(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err != nil:
 		s.log.Error("propose missing ids", "err", err)
-		msg = errorNotice("Não foi possível propor os ids: %v", err)
+		msg = s.fail("edits.ids_error", "err", err)
 	case n == 0:
-		msg = infoNotice("Nenhum id novo para propor: toda nota tem id ou já tem uma proposta pendente.")
+		msg = s.info("edits.ids_none")
 	default:
-		msg = infoNotice("%d %s para revisar.", n, plural(n, "id proposto", "ids propostos"))
+		msg = s.info("edits.ids_proposed", "count", n)
 	}
 	s.show(w, r, s.changeReview(r.Context(), msg))
 }
@@ -270,7 +281,7 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		s.show(w, r, s.changeReview(r.Context(), errorNotice("Pedido inválido.")))
+		s.show(w, r, s.changeReview(r.Context(), s.fail("error.invalid_request")))
 		return
 	}
 	files := map[string]bool{}
@@ -280,7 +291,7 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 	rows, err := ed.PendingEdits(r.Context())
 	if err != nil {
 		s.log.Error("read pending note edits", "err", err)
-		s.show(w, r, s.changeReview(r.Context(), errorNotice("Não foi possível ler as edições pendentes.")))
+		s.show(w, r, s.changeReview(r.Context(), s.fail("edits.read_pending_error")))
 		return
 	}
 	checked := r.PostForm["edit"]
@@ -294,7 +305,7 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(ids) == 0 {
-		s.show(w, r, s.changeReview(r.Context(), infoNotice("Nenhuma edição selecionada: todas ficam para a próxima revisão.")))
+		s.show(w, r, s.changeReview(r.Context(), s.info("edits.none_selected")))
 		return
 	}
 	a, err := ed.ApproveEdits(r.Context(), ids)
@@ -302,19 +313,19 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 		s.log.Error("approve note edits", "err", err)
 	}
 	s.refreshAfterEdits(r.Context(), a.Written)
-	parts := []string{fmt.Sprintf("%d %s %s nas notas", a.Applied, plural(a.Applied, "edição", "edições"), plural(a.Applied, "escrita", "escritas"))}
+	parts := []string{s.t("edits.applied", "count", a.Applied)}
 	if a.Conflicts > 0 {
-		parts = append(parts, fmt.Sprintf("%d %s em conflito com mudanças suas", a.Conflicts, plural(a.Conflicts, "ficou", "ficaram")))
+		parts = append(parts, s.t("edits.in_conflict", "count", a.Conflicts))
 	}
 	if postponed > 0 {
-		parts = append(parts, fmt.Sprintf("%d %s para a próxima revisão", postponed, plural(postponed, "adiada", "adiadas")))
+		parts = append(parts, s.t("edits.postponed", "count", postponed))
 	}
 	if a.Missing > 0 {
-		parts = append(parts, fmt.Sprintf("%d sem arquivo (a nota sumiu)", a.Missing))
+		parts = append(parts, s.t("edits.missing_file", "count", a.Missing))
 	}
-	msg := infoNotice("%s.", strings.Join(parts, "; "))
+	msg := s.info("edits.approve_summary", "parts", strings.Join(parts, "; "))
 	if err != nil {
-		msg = errorNotice("%s. Algumas não puderam ser escritas: %v", strings.Join(parts, "; "), err)
+		msg = s.fail("edits.approve_error", "parts", strings.Join(parts, "; "), "err", err)
 	}
 	s.show(w, r, s.changeReview(r.Context(), msg))
 }
@@ -384,12 +395,12 @@ func (s *Server) conflicts(ctx context.Context, id string, n *notice) appView {
 	rows, err := ed.EditConflicts(ctx)
 	if err != nil {
 		s.log.Error("read edit conflicts", "err", err)
-		v.Edits.Notice = errorNotice("Não foi possível ler os conflitos.")
+		v.Edits.Notice = s.fail("edits.read_conflicts_error")
 		v.status = http.StatusInternalServerError
 		return v
 	}
 	for _, r := range rows {
-		v.Edits.ConflictList = append(v.Edits.ConflictList, conflictItem{ID: r.ID, Path: r.Path, Kind: kindLabel(r.Kind), Reason: editReason(r.Kind, r.Reason)})
+		v.Edits.ConflictList = append(v.Edits.ConflictList, conflictItem{ID: r.ID, Path: r.Path, Kind: s.kindLabel(r.Kind), Reason: editReason(r.Kind, r.Reason)})
 	}
 	if id == "" && len(rows) > 0 {
 		id = rows[0].ID
@@ -401,24 +412,24 @@ func (s *Server) conflicts(ctx context.Context, id string, n *notice) appView {
 	switch {
 	case errors.Is(err, workspace.ErrUnknownEdit), errors.Is(err, workspace.ErrNotConflict):
 		if v.Edits.Notice == nil {
-			v.Edits.Notice = infoNotice("Este conflito já foi resolvido.")
+			v.Edits.Notice = s.info("edits.conflict_resolved")
 		}
 		return v
 	case err != nil:
 		s.log.Error("merge edit conflict", "id", id, "err", err)
-		v.Edits.Notice = errorNotice("Não foi possível ler o arquivo do conflito: %v", err)
+		v.Edits.Notice = s.fail("edits.conflict_file_error", "err", err)
 		return v
 	}
-	v.Edits.Conflict = conflictOf(st)
+	v.Edits.Conflict = s.conflictOf(st)
 	return v
 }
 
 // foldAt is how long a clean run gets before its middle is folded away.
 const foldAt = 8
 
-func conflictOf(st workspace.ConflictState) *conflictView {
+func (s *Server) conflictOf(st workspace.ConflictState) *conflictView {
 	c := &conflictView{
-		ID: st.Edit.ID, Path: st.Edit.Path, Kind: kindLabel(st.Edit.Kind), Reason: editReason(st.Edit.Kind, st.Edit.Reason),
+		ID: st.Edit.ID, Path: st.Edit.Path, Kind: s.kindLabel(st.Edit.Kind), Reason: editReason(st.Edit.Kind, st.Edit.Reason),
 		FileHash: st.FileHash, Missing: st.Missing, Conflicts: st.Merge.Conflicts(),
 	}
 	i := 0
@@ -466,7 +477,7 @@ func (s *Server) handleResolve(w http.ResponseWriter, r *http.Request) {
 	for i := range n {
 		take := noteedit.Take(r.FormValue("take-" + strconv.Itoa(i)))
 		if take != noteedit.TakeUser && take != noteedit.TakeApp && take != noteedit.TakeManual {
-			s.show(w, r, s.conflicts(r.Context(), id, errorNotice("Escolha o que fazer com o trecho %d.", i+1)))
+			s.show(w, r, s.conflicts(r.Context(), id, s.fail("edits.choose_chunk", "number", i+1)))
 			return
 		}
 		res = append(res, noteedit.Resolution{Take: take, Text: r.FormValue("text-" + strconv.Itoa(i))})
@@ -474,19 +485,19 @@ func (s *Server) handleResolve(w http.ResponseWriter, r *http.Request) {
 	hash, err := ed.ResolveConflict(r.Context(), id, r.FormValue("hash"), res)
 	switch {
 	case errors.Is(err, workspace.ErrFileChanged):
-		s.show(w, r, s.conflicts(r.Context(), id, infoNotice("O arquivo mudou enquanto você resolvia. Confira os trechos de novo.")))
+		s.show(w, r, s.conflicts(r.Context(), id, s.info("edits.file_changed")))
 		return
 	case errors.Is(err, noteedit.ErrUnresolved):
-		s.show(w, r, s.conflicts(r.Context(), id, infoNotice("O arquivo mudou e agora tem outros trechos em conflito. Confira de novo.")))
+		s.show(w, r, s.conflicts(r.Context(), id, s.info("edits.file_changed_chunks")))
 		return
 	case err != nil:
 		s.log.Error("resolve edit conflict", "id", id, "err", err)
-		s.show(w, r, s.conflicts(r.Context(), id, errorNotice("Não foi possível salvar: %v", err)))
+		s.show(w, r, s.conflicts(r.Context(), id, s.fail("edits.save_error", "err", err)))
 		return
 	}
-	msg := infoNotice("Você manteve a sua versão; a nota ficou como estava.")
+	msg := s.info("edits.kept_yours")
 	if hash != "" {
-		msg = infoNotice("Conflito resolvido e nota salva.")
+		msg = s.info("edits.resolved_saved")
 		s.refreshAfterEdits(r.Context(), map[string]string{r.FormValue("path"): hash})
 	}
 	w.Header().Set("HX-Push-Url", "/edits/conflicts")
@@ -500,10 +511,10 @@ func (s *Server) handleDismiss(w http.ResponseWriter, r *http.Request) {
 		s.show(w, r, s.conflicts(r.Context(), id, nil))
 		return
 	}
-	msg := infoNotice("Edição descartada; a nota ficou como estava.")
+	msg := s.info("edits.dismissed")
 	if err := ed.DismissConflict(r.Context(), id); err != nil && !errors.Is(err, workspace.ErrNotConflict) {
 		s.log.Error("dismiss edit conflict", "id", id, "err", err)
-		msg = errorNotice("Não foi possível descartar: %v", err)
+		msg = s.fail("edits.dismiss_error", "err", err)
 	}
 	w.Header().Set("HX-Push-Url", "/edits/conflicts")
 	s.show(w, r, s.conflicts(r.Context(), "", msg))
@@ -523,7 +534,7 @@ func (s *Server) history(ctx context.Context, path string, n *notice) appView {
 	files, err := ed.HistoryFiles(ctx)
 	if err != nil {
 		s.log.Error("read note history", "err", err)
-		v.Edits.Notice = errorNotice("Não foi possível ler o histórico.")
+		v.Edits.Notice = s.fail("edits.read_history_error")
 		v.status = http.StatusInternalServerError
 		return v
 	}
@@ -538,14 +549,14 @@ func (s *Server) history(ctx context.Context, path string, n *notice) appView {
 	entries, err := ed.History(ctx, path)
 	if err != nil {
 		s.log.Error("read note history", "path", path, "err", err)
-		v.Edits.Notice = errorNotice("Não foi possível ler o histórico de %s.", path)
+		v.Edits.Notice = s.fail("edits.read_history_file_error", "path", path)
 		return v
 	}
 	for _, e := range entries {
 		removed, added := e.Patch.Stats()
 		e.Reason = editReason(e.Kind, e.Reason)
 		v.Edits.History = append(v.Edits.History, historyItem{
-			HistoryEntry: e, KindLabel: kindLabel(e.Kind), When: e.At.Local().Format("02/01/2006 15:04"),
+			HistoryEntry: e, KindLabel: s.kindLabel(e.Kind), When: e.At.Local().Format("02/01/2006 15:04"),
 			Rows: noteedit.SideBySide(e.Patch), Removed: removed, Added: added,
 			CanRevert: e.RevertedBy == "",
 		})
@@ -563,17 +574,17 @@ func (s *Server) handleRevert(w http.ResponseWriter, r *http.Request) {
 	rev, err := ed.RevertEdit(r.Context(), id)
 	switch {
 	case errors.Is(err, workspace.ErrAlreadyReverted):
-		s.show(w, r, s.history(r.Context(), path, infoNotice("Esta edição já foi desfeita.")))
+		s.show(w, r, s.history(r.Context(), path, s.info("edits.already_reverted")))
 	case err != nil:
 		s.log.Error("revert note edit", "id", id, "err", err)
-		s.show(w, r, s.history(r.Context(), path, errorNotice("Não foi possível desfazer: %v", err)))
+		s.show(w, r, s.history(r.Context(), path, s.fail("edits.revert_error", "err", err)))
 	case rev.Conflict:
 		w.Header().Set("HX-Push-Url", "/edits/conflicts?"+url.Values{"id": {rev.RevertID}}.Encode())
 		s.show(w, r, s.conflicts(r.Context(), rev.RevertID,
-			infoNotice("Você mudou as mesmas linhas depois desta edição. Escolha, trecho a trecho, o que fica.")))
+			s.info("edits.revert_conflict")))
 	default:
 		s.refreshAfterEdits(r.Context(), map[string]string{path: rev.Hash})
-		s.show(w, r, s.history(r.Context(), path, infoNotice("Edição desfeita na nota.")))
+		s.show(w, r, s.history(r.Context(), path, s.info("edits.reverted_note")))
 	}
 }
 
@@ -584,10 +595,10 @@ func (s *Server) handleFlagClaim(w http.ResponseWriter, r *http.Request) {
 	ed := s.editor()
 	var msg *notice
 	if ed == nil {
-		msg = infoNotice("As correções não estão disponíveis neste modo.")
+		msg = s.info("edits.flag_unavailable")
 	} else {
 		_, err := ed.FlagClaim(r.Context(), r.FormValue("claim"), r.FormValue("comment"))
-		msg = flagNotice(err)
+		msg = s.flagNotice(err)
 		if err != nil && msg.Level == "error" {
 			s.log.Warn("propose correction", "claim", r.FormValue("claim"), "err", err)
 		}
@@ -610,18 +621,18 @@ func (s *Server) oobBadge(ctx context.Context) *editBadge {
 	return b
 }
 
-func flagNotice(err error) *notice {
+func (s *Server) flagNotice(err error) *notice {
 	switch {
 	case err == nil:
-		return infoNotice("Correção proposta. Ela espera por você na Revisão de mudanças.")
+		return s.info("edits.flag_proposed")
 	case errors.Is(err, noteedit.ErrNoCorrection):
-		return infoNotice("O modelo não encontrou o que corrigir neste trecho. Explique no comentário o que está errado e tente de novo.")
+		return s.info("edits.flag_none")
 	case errors.Is(err, noteedit.ErrNoteChanged):
-		return infoNotice("A nota mudou desde que esta Claim foi extraída. Aplique o Scan e espere a nova extração.")
+		return s.info("edits.flag_note_changed")
 	case errors.Is(err, workspace.ErrUnknownClaim), errors.Is(err, workspace.ErrClaimRetired):
-		return infoNotice("Esta Claim não está mais ativa.")
+		return s.info("edits.flag_inactive")
 	default:
-		return errorNotice("%s", describeLLMError(err))
+		return &notice{Level: "error", Text: s.describeLLMError(err)}
 	}
 }
 

@@ -1,5 +1,5 @@
 {{define "layout"}}<!doctype html>
-<html lang="pt-BR">
+<html lang="{{lang}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,6 +8,10 @@
   <script src="/static/vendor/htmx.min.js" defer></script>
   <script src="/static/js/countdown.js" defer></script>
   <script src="/static/js/countup.js" defer></script>
+  <script src="/static/js/shell.js" defer></script>
+  <script src="/static/js/tabs.js" defer></script>
+  <script src="/static/js/help.js" defer></script>
+  <script src="/static/js/shortcuts.js" defer></script>
 </head>
 <body>
 {{template "app" .}}
@@ -17,36 +21,121 @@
 {{define "app"}}<div id="app" class="o-app{{if .Focus}} o-app--focus{{end}}" data-theme="{{.Theme}}"
      hx-boost="true" hx-target="#app" hx-swap="outerHTML">
   {{if .Review}}{{template "review" .Review}}{{else if .Challenge}}{{template "challenge" .Challenge}}{{else}}
-  <header class="c-topbar">
+  {{$tab := .Tab}}
+  <header class="c-topbar" data-collapsible>
     <span class="c-topbar__brand">Alexandria</span>
-    <nav class="c-topbar__nav" aria-label="Principal">
-      <a class="c-topbar__link{{if eq .Screen "today"}} is-active{{end}}" href="/"{{if eq .Screen "today"}} aria-current="page"{{end}}>Hoje</a>
+    <button class="c-topbar__menu c-button c-button--ghost" type="button" data-toggle aria-expanded="false" aria-controls="main-nav"><span aria-hidden="true">☰</span> {{t "nav.menu"}}</button>
+    <nav id="main-nav" class="c-topbar__nav" aria-label="{{t "nav.main"}}">
+      <a class="c-topbar__link{{if eq $tab "today"}} is-active{{end}}" href="/"{{if eq $tab "today"}} aria-current="page"{{end}}>{{t "nav.today"}}</a>
       {{- if .Open}}
-      {{- $browsing := and (ne .Screen "today") (ne .Screen "settings") (ne .Screen "edits") (ne .Screen "challenges") (ne .Screen "continuity") (ne .Screen "progress") (ne .Screen "welcome")}}
-      <a class="c-topbar__link{{if $browsing}} is-active{{end}}" href="/notes"{{if $browsing}} aria-current="page"{{end}}>Notas</a>
-      <a class="c-topbar__link{{if eq .Screen "challenges"}} is-active{{end}}" href="/challenges"{{if eq .Screen "challenges"}} aria-current="page"{{end}}>Desafios</a>
-      <a class="c-topbar__link{{if eq .Screen "progress"}} is-active{{end}}" href="/progress"{{if eq .Screen "progress"}} aria-current="page"{{end}}>Progresso</a>
-      {{- with .Badge}}
-      <a class="c-topbar__link{{if eq $.Screen "edits"}} is-active{{end}}" href="/edits"{{if eq $.Screen "edits"}} aria-current="page"{{end}}>Revisão {{template "editBadge" .}}</a>
+      <a class="c-topbar__link{{if eq $tab "notes"}} is-active{{end}}" href="/notes"{{if eq $tab "notes"}} aria-current="page"{{end}}>{{t "nav.notes"}}{{if .NotesDot}} <span class="c-topbar__dot" role="img" aria-label="{{t "nav.notes_pending"}}" title="{{t "nav.notes_pending"}}"></span>{{end}}</a>
+      <a class="c-topbar__link{{if eq $tab "challenges"}} is-active{{end}}" href="/challenges"{{if eq $tab "challenges"}} aria-current="page"{{end}}>{{t "nav.challenges"}}</a>
+      <a class="c-topbar__link{{if eq $tab "progress"}} is-active{{end}}" href="/progress"{{if eq $tab "progress"}} aria-current="page"{{end}}>{{t "nav.progress"}}</a>
+      <a class="c-topbar__link{{if eq $tab "shop"}} is-active{{end}}" href="/shop"{{if eq $tab "shop"}} aria-current="page"{{end}}>{{t "nav.shop"}}{{if .HasCoins}} <span class="c-chip c-chip--coins c-chip--small"><span aria-hidden="true">●</span> {{.Coins}}<span class="u-visually-hidden"> {{t "term.coins"}}</span></span>{{end}}</a>
       {{- end}}
-      <a class="c-topbar__link{{if eq .Screen "continuity"}} is-active{{end}}" href="/continuity"{{if eq .Screen "continuity"}} aria-current="page"{{end}}>Continuidade{{if .MatchBadge}} <span class="c-chip c-chip--info c-chip--small" title="Claims reconhecidas esperando confirmação">{{.MatchBadge}}</span>{{end}}</a>
-      {{- end}}
-      <a class="c-topbar__link{{if eq .Screen "settings"}} is-active{{end}}" href="/settings"{{if eq .Screen "settings"}} aria-current="page"{{end}}>Configurações</a>
+      <a class="c-topbar__link{{if eq $tab "settings"}} is-active{{end}}" href="/settings"{{if eq $tab "settings"}} aria-current="page"{{end}}>{{t "nav.settings"}}</a>
     </nav>
-    <button class="c-button c-button--ghost" type="button"
-            hx-post="/theme" hx-target="#app" hx-swap="outerHTML">{{.Theme.Label}}</button>
+    <button class="c-button c-button--ghost c-topbar__theme" type="button"
+            hx-post="/theme" hx-target="#app" hx-swap="outerHTML"><span class="c-topbar__theme-icon" aria-hidden="true">{{if eq .Theme "dark"}}☀{{else}}☾{{end}}</span><span class="c-topbar__theme-label">{{if eq .Theme "dark"}}{{t "theme.to_light"}}{{else}}{{t "theme.to_dark"}}{{end}}</span></button>
+    <a class="c-button c-button--ghost c-topbar__help" href="{{howHref}}" aria-label="{{t "how.open"}}" title="{{t "how.open"}}"{{if .How}} aria-current="page"{{end}}><span aria-hidden="true">?</span></a>
   </header>
-  {{if .Today}}{{template "today" .Today}}{{end}}
-  {{if .Browse}}{{template "browser" .Browse}}{{end}}
-  {{if .Settings}}{{template "settings" .Settings}}{{end}}
-  {{if .Edits}}{{template "edits" .Edits}}{{end}}
-  {{if .Challenges}}{{template "challenges" .Challenges}}{{end}}
-  {{if .Continuity}}{{template "continuity" .Continuity}}{{end}}
-  {{if or .Achievements .Shop}}{{template "progress" .}}{{end}}
-  {{if .Welcome}}{{template "welcome" .Welcome}}{{end}}
+  {{if and .Open $tab}}
+  <div class="c-tabhost" data-tabs-scope="main" data-close-label="{{t "tabs.close"}}">
+    {{template "tabBar" (t (printf "nav.%s" $tab))}}
+    <div class="c-tabpanels">
+      <div id="tabpanel-pinned" class="c-tabpanel c-tabpanel--pinned is-active" role="tabpanel" aria-labelledby="tab-pinned" data-tab-key="pinned">
+  {{if .Nav}}{{template "notesFrame" .}}
+  {{else if .Browse}}<div class="o-notes"><div class="o-panes o-panes--list">{{template "browser" .Browse}}</div></div>
+  {{else if .Edits}}<div class="o-notes"><div class="o-panes">{{template "edits" .Edits}}</div></div>
+  {{else if .Continuity}}<div class="o-notes"><div class="o-panes">{{template "continuity" .Continuity}}</div></div>
+  {{else}}
+  <div class="o-view">
+    {{if .Today}}{{template "today" .Today}}{{end}}
+    {{if .Settings}}{{template "settings" .Settings}}{{end}}
+    {{if .Challenges}}{{template "challenges" .Challenges}}{{end}}
+    {{if .Achievements}}{{template "achievements" .Achievements}}{{end}}
+    {{if .Shop}}{{template "shop" .Shop}}{{end}}
+    {{if .Welcome}}{{template "welcome" .Welcome}}{{end}}
+  </div>
+  {{end}}
+      </div>
+    </div>
+  </div>
+  {{else}}
+  {{if .Nav}}{{template "notesFrame" .}}
+  {{else if .Browse}}<div class="o-notes"><div class="o-panes o-panes--list">{{template "browser" .Browse}}</div></div>
+  {{else if .Edits}}<div class="o-notes"><div class="o-panes">{{template "edits" .Edits}}</div></div>
+  {{else if .Continuity}}<div class="o-notes"><div class="o-panes">{{template "continuity" .Continuity}}</div></div>
+  {{else}}
+  <div class="o-view">
+    {{if .Today}}{{template "today" .Today}}{{end}}
+    {{if .Settings}}{{template "settings" .Settings}}{{end}}
+    {{if .Challenges}}{{template "challenges" .Challenges}}{{end}}
+    {{if .Achievements}}{{template "achievements" .Achievements}}{{end}}
+    {{if .Shop}}{{template "shop" .Shop}}{{end}}
+    {{if .Welcome}}{{template "welcome" .Welcome}}{{end}}
+    {{if .How}}{{template "how" .How}}{{end}}
+  </div>
+  {{end}}
+  {{end}}
   {{end}}
 </div>{{end}}
 
+{{/* tabBar is the tab strip: the pinned tab is server-rendered; tabs.js adds
+the Note tabs after it. */}}
+{{define "tabBar"}}<div class="c-apptabs">
+      <div class="c-apptabs__list" role="tablist" aria-label="{{t "tabs.label"}}">
+        <div class="c-apptabs__item c-apptabs__item--pinned" role="presentation">
+          <button id="tab-pinned" class="c-apptabs__tab" type="button" role="tab" aria-selected="true" aria-controls="tabpanel-pinned" tabindex="0" data-tab-key="pinned">{{.}}</button>
+        </div>
+      </div>
+    </div>{{end}}
+
+{{define "noteTab"}}{{with .Reader}}<article class="c-reader c-reader--tab">{{template "reader" .}}</article>{{else}}<div class="c-reader c-reader--tab">{{template "notice" .Notice}}<p class="c-reader__empty">{{t "browser.pick_note"}}</p></div>{{end}}{{end}}
+
+{{define "notesFrame"}}<div class="o-notes" data-collapsible>
+  <div class="c-drawerbar">
+    <button class="c-button c-button--ghost" type="button" data-toggle aria-expanded="false" aria-controls="notes-nav"><span aria-hidden="true">☰</span> {{t "term.library"}}</button>
+  </div>
+  <div class="o-panes{{if .Browse}} o-panes--list{{if .Nav.Detail}} has-detail{{end}}{{end}}">
+    <nav id="notes-nav" class="o-panes__nav c-sidenav" aria-label="{{t "nav.notes_nav"}}">
+      {{template "notesNav" .Nav}}
+    </nav>
+    {{if .Browse}}{{template "browser" .Browse}}{{end}}
+    {{if .Edits}}{{template "edits" .Edits}}{{end}}
+    {{if .Continuity}}{{template "continuity" .Continuity}}{{end}}
+  </div>
+</div>{{end}}
+
+{{define "notesNav"}}{{$a := .Active}}
+<div class="c-sidenav__head"><h2 class="c-sidenav__heading">{{t "term.library"}}</h2>{{template "help" "library"}}</div>
+<ul class="c-sidenav__list">
+  <li><a class="c-sidenav__link{{if and (eq $a "notes") (not .Topic)}} is-active{{end}}" href="/notes"{{if and (eq $a "notes") (not .Topic)}} aria-current="page"{{end}}>{{t "term.notes"}} <span class="c-count">{{.Notes}}</span></a></li>
+  <li><a class="c-sidenav__link{{if eq $a "gaps"}} is-active{{end}}" href="/gaps"{{if eq $a "gaps"}} aria-current="page"{{end}}>{{t "term.gaps"}} <span class="c-chip c-chip--gap c-chip--small">{{.Gaps}}</span></a>{{template "help" "gap"}}</li>
+  <li><a class="c-sidenav__link{{if eq $a "warnings"}} is-active{{end}}" href="/warnings"{{if eq $a "warnings"}} aria-current="page"{{end}}>{{t "term.warnings"}} <span class="c-count">{{.Warnings}}</span></a>{{template "help" "warnings"}}</li>
+</ul>
+<div class="c-sidenav__head"><h2 class="c-sidenav__heading">{{t "nav.group_edits"}}</h2>{{template "help" "change_review"}}</div>
+<ul class="c-sidenav__list">
+  <li><a class="c-sidenav__link{{if eq $a "review"}} is-active{{end}}" href="/edits"{{if eq $a "review"}} aria-current="page"{{end}}>{{t "term.change_review"}} {{if .Badge}}{{template "editBadge" .Badge}}{{else}}<span class="c-count">0</span>{{end}}</a></li>
+  <li><a class="c-sidenav__link{{if eq $a "conflicts"}} is-active{{end}}" href="/edits/conflicts"{{if eq $a "conflicts"}} aria-current="page"{{end}}>{{t "term.conflicts"}} {{if .Conflicts}}<span class="c-chip c-chip--conflict c-chip--small">{{.Conflicts}}</span>{{else}}<span class="c-count">0</span>{{end}}</a>{{template "help" "conflict"}}</li>
+  <li><a class="c-sidenav__link{{if eq $a "history"}} is-active{{end}}" href="/history"{{if eq $a "history"}} aria-current="page"{{end}}>{{t "term.history"}}</a>{{template "help" "history"}}</li>
+</ul>
+<div class="c-sidenav__head"><h2 class="c-sidenav__heading">{{t "term.claims"}}</h2>{{template "help" "claim"}}</div>
+<ul class="c-sidenav__list">
+  <li><a class="c-sidenav__link{{if eq $a "matches"}} is-active{{end}}" href="/continuity"{{if eq $a "matches"}} aria-current="page"{{end}}>{{t "continuity.matches"}} {{if .Matches}}<span class="c-chip c-chip--info c-chip--small">{{.Matches}}</span>{{else}}<span class="c-count">0</span>{{end}}</a>{{template "help" "matches"}}</li>
+  <li><a class="c-sidenav__link{{if eq $a "retired"}} is-active{{end}}" href="/retired"{{if eq $a "retired"}} aria-current="page"{{end}}>{{t "continuity.retired"}} <span class="c-count">{{.Retired}}</span></a>{{template "help" "retired"}}</li>
+</ul>
+<div class="c-sidenav__head"><h2 class="c-sidenav__heading">{{t "term.topics"}}</h2>{{template "help" "topic"}}</div>
+<ul class="c-sidenav__list">
+  {{$topic := .Topic}}{{$levels := .TopicLevels}}
+  {{range .Topics}}
+  <li><a class="c-sidenav__link{{if and (eq $a "notes") (eq $topic .Name)}} is-active{{end}}" href="{{topicHref .Name}}">{{.Name}} {{with index $levels .Name}}<span class="c-chip c-chip--small c-chip--level c-sidenav__level" title="{{t "browser.topic_level" "level" .}}">{{t "browser.level_short" "level" .}}</span> {{end}}<span class="c-count">{{.Count}}</span></a></li>
+  {{else}}
+  <li class="c-sidenav__empty">{{t "browser.no_topics"}}</li>
+  {{end}}
+</ul>
+{{end}}
+
 {{define "notice"}}{{if .}}<p class="c-notice c-notice--{{.Level}}" role="{{if eq .Level "error"}}alert{{else}}status{{end}}">
-  <span class="c-notice__label">{{if eq .Level "error"}}Erro{{else}}Info{{end}}</span> {{.Text}}
+  <span class="c-notice__label">{{if eq .Level "error"}}{{t "notice.error"}}{{else}}{{t "notice.info"}}{{end}}</span> {{.Text}}
 </p>{{end}}{{end}}

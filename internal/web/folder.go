@@ -23,7 +23,7 @@ func (f FolderPickerFunc) PickFolder(ctx context.Context) (string, error) { retu
 // FolderOpener gives read access to the folder at path.
 type FolderOpener func(path string) (fs.FS, error)
 
-var errNotAFolder = errors.New("não é uma pasta")
+var errNotAFolder = errors.New("not a folder")
 
 // OpenDir is the FolderOpener for the real disk. Every file is opened through
 // an os.Root, so neither ".." nor a symlink can reach outside the folder.

@@ -319,6 +319,8 @@ func (q *queue) inferStep(ctx context.Context) bool {
 			q.pause(err)
 			return false
 		}
+		inf.LLM = q.w.recordingLLM(inf.LLM)
+		inf.Language = q.w.appLang(ctx)
 		x, err := inf.Infer(ctx, in)
 		switch {
 		case err == nil:

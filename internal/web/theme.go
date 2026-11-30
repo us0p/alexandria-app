@@ -18,11 +18,3 @@ func (t Theme) Toggle() Theme {
 	}
 	return ThemeDark
 }
-
-// Label is the user-facing name of the theme the toggle switches to.
-func (t Theme) Label() string {
-	if t.Toggle() == ThemeLight {
-		return "Tema claro"
-	}
-	return "Tema escuro"
-}

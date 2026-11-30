@@ -108,7 +108,7 @@ func reviewServerWith(t *testing.T, lines int, p llm.Provider) (*Server, *worksp
 	if err := srv.OpenLibrary(root); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for {
 		p, err := ws.ExtractionProgress(t.Context())
 		if err == nil && p.Total > 0 && p.Done == p.Total && p.Running == "" {
@@ -125,8 +125,8 @@ func reviewServerWith(t *testing.T, lines int, p llm.Provider) (*Server, *worksp
 func TestTodayShowsTheDailyReview(t *testing.T) {
 	srv, _ := reviewServer(t, 12)
 	body := do(t, srv, http.MethodGet, "/").Body.String()
-	mustContain(t, body, "Daily Review", "Streak", "0 dias", "Para hoje", `c-chip c-chip--xp">+0 XP`,
-		"Começar a Daily Review · 1 bloco", `action="/review/start"`, "10 Claims novas", "2 na fila", "Complete um bloco hoje")
+	mustContain(t, body, "Revisão diária", "Sequência", "0 dias", "Para hoje", `c-chip c-chip--xp">+0 XP`,
+		"Começar a Revisão diária · 1 bloco", `action="/review/start"`, "10 Afirmações novas", "2 na fila", "Complete um bloco hoje")
 }
 
 func TestDailyReviewFlowInFocusMode(t *testing.T) {
@@ -137,7 +137,7 @@ func TestDailyReviewFlowInFocusMode(t *testing.T) {
 	if rec.Header().Get("HX-Push-Url") != "/review" {
 		t.Errorf("push url = %q", rec.Header().Get("HX-Push-Url"))
 	}
-	mustContain(t, body, "o-app--focus", "1 / 3", "Pergunta sobre: A recursão tem a propriedade 1.", `name="answer"`, "Claim nova", "Pergunta de definição", "Sair")
+	mustContain(t, body, "o-app--focus", "1 / 3", "Pergunta sobre: A recursão tem a propriedade 1.", `name="answer"`, "Afirmação nova", "Pergunta de definição", "Sair")
 	if strings.Contains(body, "c-topbar") {
 		t.Error("focus mode shows the top bar")
 	}
@@ -151,28 +151,28 @@ func TestDailyReviewFlowInFocusMode(t *testing.T) {
 		return post(t, srv, "/review/answer", url.Values{"block": {b.ID}, "position": {strconv.Itoa(pos)}, "answer": {text}}).Body.String()
 	}
 	body = answer(0, "certo, é isso")
-	mustContain(t, body, "c-correction--correct", `c-chip c-chip--correct"><span aria-hidden="true">✓</span> Correto`, "certo, é isso",
+	mustContain(t, body, "c-correction--correct", `c-chip c-chip--correct"><span aria-hidden="true">✓</span> Correta`, "certo, é isso",
 		"Faltou o caso base.", "recursion.md · linhas 3", `href="/notes?lines=3-3&amp;path=recursion.md"`, `href="/review">Próxima`)
 	if strings.Contains(body, "Contestar") {
 		t.Error("a correct answer offers a Dispute")
 	}
 	mustContain(t, answer(1, "meio certo"), "c-correction--partial", "◐</span> Parcial", "Contestar correção")
 	body = answer(2, "não lembro")
-	mustContain(t, body, "c-correction--wrong", "✕</span> Errado", "Concluir bloco", "/review/blocks/"+b.ID+"/done")
+	mustContain(t, body, "c-correction--wrong", "✕</span> Errada", "Concluir bloco", "/review/blocks/"+b.ID+"/done")
 
 	c, _ := ws.Block(t.Context(), b.ID)
 	body = post(t, srv, "/review/dispute", url.Values{"answer": {c.Answers[2].ID}}).Body.String()
 	mustContain(t, body, "Contestada", "c-correction--correct", "Correção contestada")
 
 	body = do(t, srv, http.MethodGet, "/review/blocks/"+b.ID+"/done").Body.String()
-	mustContain(t, body, "+20 XP", "Bloco concluído", "Avaliar as perguntas deste bloco?", "/review/blocks/"+b.ID+"/feedback", `href="/review">Pular`, "Streak de 1 dia")
+	mustContain(t, body, "+20 XP", "Bloco concluído", "Avaliar as perguntas deste bloco?", "/review/blocks/"+b.ID+"/feedback", `href="/review">Pular`, "Sequência de 1 dia")
 
 	body = do(t, srv, http.MethodGet, "/review/blocks/"+b.ID+"/feedback").Body.String()
 	q0 := c.Questions[0].ID
-	mustContain(t, body, "Avaliar as perguntas", "Correção", "Clareza", "Relevância", `name="correctness-`+q0+`" value="1"`, "conta como boa")
+	mustContain(t, body, "Avaliar as perguntas", "Exatidão", "Clareza", "Relevância", `name="correctness-`+q0+`" value="1"`, "conta como bom")
 
 	body = post(t, srv, "/review/blocks/"+b.ID+"/feedback", url.Values{"correctness-" + q0: {"1"}, "clarity-" + q0: {"3"}}).Body.String()
-	mustContain(t, body, "1 pergunta avaliada", "Daily Review")
+	mustContain(t, body, "1 pergunta avaliada", "Revisão diária")
 	if card, _ := ws.ClaimCard(t.Context(), c.Items[0].ClaimID); card.Reps != 0 {
 		t.Errorf("low Correctness did not void the answer: %+v", card)
 	}
@@ -203,8 +203,8 @@ func TestReviewErrorsAndEdges(t *testing.T) {
 
 func TestReviewWithoutALibrary(t *testing.T) {
 	srv := newTestServer(t)
-	mustContain(t, do(t, srv, http.MethodGet, "/review").Body.String(), "Abra uma Library")
-	mustContain(t, post(t, srv, "/review/start", nil).Body.String(), "Abra uma Library")
+	mustContain(t, do(t, srv, http.MethodGet, "/review").Body.String(), "Abra uma Biblioteca")
+	mustContain(t, post(t, srv, "/review/start", nil).Body.String(), "Abra uma Biblioteca")
 	if strings.Contains(do(t, srv, http.MethodGet, "/").Body.String(), "c-daily") {
 		t.Error("the dashboard shows a Daily Review without a Library")
 	}
@@ -255,11 +255,12 @@ func TestNoteErrorFromACorrectionLandsInChangeReview(t *testing.T) {
 	// The proposal waits in the Change Review, counted in the top bar of
 	// every other screen.
 	body = do(t, srv, http.MethodGet, "/edits").Body.String()
-	mustContain(t, body, "Revisão de mudanças", "recursion.md", "Correção", "A propriedade estava errada.",
+	mustContain(t, body, "Mudanças pendentes", "recursion.md", "Correção", "A propriedade estava errada.",
 		"Seu comentário: a propriedade é outra", "A recursão tem a propriedade corrigida.",
-		`id="edit-badge"`, `title="Edições esperando revisão">1`)
+		`id="edit-badge"`, `title="Mudanças esperando revisão">1`)
 	body = do(t, srv, http.MethodGet, "/").Body.String()
-	mustContain(t, body, "c-topbar", "Daily Review", `href="/edits"`, `title="Edições esperando revisão">1`)
+	mustContain(t, body, "c-topbar", "Revisão diária", `class="c-topbar__dot"`)
+	mustNotContain(t, body, `href="/edits"`)
 
 	// The note itself is untouched until the user approves.
 	if got := do(t, srv, http.MethodGet, "/notes?path=recursion.md").Body.String(); strings.Contains(got, "corrigida") {

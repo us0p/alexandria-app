@@ -1,6 +1,9 @@
 /* Objects: layout patterns with no cosmetics. Prefixed o-. */
+/* The app is the window: it never scrolls as a whole. Panes scroll inside it. */
 .o-app {
-  min-height: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   background: var(--surface-0);
@@ -21,34 +24,80 @@
   align-items: center;
 }
 
-/* Three panes: navigation and Topics, list, detail. */
+/* A page body: fills the space under the top bar and scrolls on its own. */
+.o-view {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* The Notes screens: a drawer bar (medium widths only) over the panes. */
+.o-notes {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Panes: navigation and detail, plus a list column when the screen has one.
+   Each pane scrolls on its own. */
 .o-panes {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(12rem, 16rem) minmax(16rem, 22rem) 1fr;
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   min-height: 0;
+}
+
+.o-panes--list {
+  grid-template-columns: minmax(12rem, 16rem) minmax(14rem, 22rem) minmax(0, 1fr);
 }
 
 .o-panes__nav,
 .o-panes__list,
 .o-panes__detail {
   min-height: 0;
+  min-width: 0;
   overflow-y: auto;
 }
 
-@media (max-width: 800px) {
-  .o-panes {
-    grid-template-columns: 1fr;
+/* Medium: the navigation becomes a drawer opened by the drawer bar. */
+@media (max-width: 979px) {
+  .o-panes,
+  .o-panes--list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .o-panes--list {
+    grid-template-columns: minmax(13rem, 18rem) minmax(0, 1fr);
+  }
+
+  .o-panes__nav {
+    display: none;
+    position: absolute;
+    z-index: 5;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: min(18rem, 85%);
+    border-right: 1px solid var(--border);
+    box-shadow: 4px 0 16px rgb(0 0 0 / 0.3);
+  }
+
+  .o-notes.is-open .o-panes__nav {
+    display: block;
   }
 }
 
-/* Two panes: navigation and a wide detail, for side-by-side views. */
-.o-panes--wide {
-  grid-template-columns: minmax(12rem, 16rem) 1fr;
-}
+/* Narrow: one pane. A list page shows the list; a page with a Note open
+   shows the reader. */
+@media (max-width: 639px) {
+  .o-panes--list {
+    grid-template-columns: minmax(0, 1fr);
+  }
 
-@media (max-width: 800px) {
-  .o-panes--wide {
-    grid-template-columns: 1fr;
+  .o-panes--list.has-detail .o-panes__list,
+  .o-panes--list:not(.has-detail) .o-panes__detail {
+    display: none;
   }
 }

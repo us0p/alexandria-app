@@ -23,6 +23,7 @@ Every piece of code you write ships with unit tests in the same change, and the 
 ## Language and decisions
 
 - `CONTEXT.md` is the domain glossary. Name types, functions and UI copy with its terms (Note, Claim, Question, Scan, Note Edit, Change Review…).
+- Every user-visible string lives in the catalog in `internal/i18n` (`{{t "key" ...}}` in templates, `s.t`, `s.info` and `s.fail` in `internal/web`), never in a template or in Go code. Domain terms use the Portuguese names in `CONTEXT.md`. Tests in `internal/web/catalog_test.go` fail on a missing key or on text spelled out in a template.
 - `docs/adr/` records architectural decisions. Read the related ADR before changing what it covers. Write a new ADR when a decision is hard to reverse, surprising, and a real trade-off.
 - `docs/design-system.md` holds the colour roles, tokens and typography. The CSS settings layer is generated from it, never invented.
 - `docs/plan.md` is the implementation plan and milestone order.

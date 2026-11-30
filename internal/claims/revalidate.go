@@ -194,6 +194,7 @@ func (r Revalidator) Revalidate(ctx context.Context, n library.Note, cs []Claim)
 	}
 	resp, err := r.LLM.Generate(ctx, llm.Request{
 		System:      RevalidationPrompt,
+		Purpose:     llm.PurposeRevalidation,
 		User:        userContent(n, content) + "\n<claims>\n" + list.String() + "</claims>",
 		Schema:      RevalidationSchema,
 		SchemaName:  "revalidation",
@@ -206,7 +207,7 @@ func (r Revalidator) Revalidate(ctx context.Context, n library.Note, cs []Claim)
 	out := Revalidation{Usage: resp.Usage}
 	var a revalidationAnswer
 	if err := json.Unmarshal([]byte(stripFence(resp.Text)), &a); err != nil {
-		return out, &llm.Error{Kind: llm.KindInvalidResponse, Message: fmt.Sprintf("a resposta não segue o formato pedido: %v", err)}
+		return out, &llm.Error{Kind: llm.KindInvalidResponse, Message: fmt.Sprintf("a resposta não segue o formato pedido: %v", err), Code: llm.CodeBadFormat, Args: []any{"err", err}}
 	}
 	kept := map[int]Kept{}
 	for _, res := range a.Results {

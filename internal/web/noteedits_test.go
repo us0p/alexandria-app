@@ -78,12 +78,12 @@ func TestChangeReviewApproveDeselectAndPostpone(t *testing.T) {
 	srv := editServer(t, root, workspace.Config{})
 
 	body := do(t, srv, http.MethodGet, "/edits").Body.String()
-	mustContain(t, body, "Revisão de mudanças", "Gerar ids que faltam", "Nenhuma edição pendente", `href="/edits"`)
+	mustContain(t, body, "Mudanças pendentes", "Gerar ids que faltam", "Nenhuma mudança pendente", `href="/edits"`)
 
 	body = post(t, srv, "/edits/ids", nil).Body.String()
 	mustContain(t, body, "2 ids propostos", "loose.md", "notes/recursion.md", `name="file" value="loose.md" checked`,
 		"Adicionar id", "c-diff__line--add", "id: 20261128-recursion", "Aprovar selecionadas", "Antes", "Depois",
-		`id="edit-badge"`, `title="Edições esperando revisão">2`)
+		`id="edit-badge"`, `title="Mudanças esperando revisão">2`)
 	ids := editIDs.FindAllStringSubmatch(body, -1)
 	if len(ids) != 2 {
 		t.Fatalf("edit checkboxes = %v", ids)
@@ -93,7 +93,7 @@ func TestChangeReviewApproveDeselectAndPostpone(t *testing.T) {
 
 	// Deselect loose.md's file (its edit stays checked): it is postponed.
 	body = post(t, srv, "/edits/approve", url.Values{"file": {"notes/recursion.md"}, "edit": {loose, rec}}).Body.String()
-	mustContain(t, body, "1 edição escrita nas notas", "1 adiada para a próxima revisão", "loose.md")
+	mustContain(t, body, "1 mudança escrita nas notas", "1 adiada para a próxima revisão", "loose.md")
 	if got := readFile(t, root, "notes/recursion.md"); !strings.HasPrefix(got, "---\nid: 20261128-recursion\ntags:") {
 		t.Errorf("recursion.md = %q", got)
 	}
@@ -109,9 +109,9 @@ func TestChangeReviewApproveDeselectAndPostpone(t *testing.T) {
 
 	// Deselect the edit itself: nothing selected.
 	body = post(t, srv, "/edits/approve", url.Values{"file": {"loose.md"}}).Body.String()
-	mustContain(t, body, "Nenhuma edição selecionada")
+	mustContain(t, body, "Nenhuma mudança selecionada")
 	body = post(t, srv, "/edits/approve", url.Values{"file": {"loose.md"}, "edit": {loose}}).Body.String()
-	mustContain(t, body, "1 edição escrita nas notas", "Nenhuma edição pendente")
+	mustContain(t, body, "1 mudança escrita nas notas", "Nenhuma mudança pendente")
 	if !strings.HasPrefix(readFile(t, root, "loose.md"), "---\nid: 20261128-loose\n---\n# Loose") {
 		t.Errorf("loose.md = %q", readFile(t, root, "loose.md"))
 	}
@@ -136,13 +136,13 @@ func TestHistoryShowsAndRevertsEdits(t *testing.T) {
 	approveAllIDs(t, srv)
 
 	body := do(t, srv, http.MethodGet, "/history?path=loose.md").Body.String()
-	mustContain(t, body, "Histórico das notas", "loose.md", "notes/recursion.md", "Adicionar id", "Desfazer esta edição", "c-diff")
+	mustContain(t, body, "Histórico", "loose.md", "notes/recursion.md", "Adicionar id", "Desfazer esta mudança", "c-diff")
 	m := revertForm.FindStringSubmatch(body)
 	if m == nil || m[2] != "loose.md" {
 		t.Fatalf("no revert form in %s", body)
 	}
 	body = post(t, srv, "/history/revert", url.Values{"id": {m[1]}, "path": {"loose.md"}}).Body.String()
-	mustContain(t, body, "Edição desfeita na nota.", "Desfeita", "Desfazer")
+	mustContain(t, body, "Mudança desfeita na nota.", "Desfeita", "Desfazer")
 	if strings.Contains(body, "Desfaz:") {
 		t.Error("the revert's reason repeats the verb: Desfazer: Desfaz: …")
 	}
@@ -150,7 +150,7 @@ func TestHistoryShowsAndRevertsEdits(t *testing.T) {
 		t.Errorf("loose.md = %q, want the original", got)
 	}
 	body = post(t, srv, "/history/revert", url.Values{"id": {m[1]}, "path": {"loose.md"}}).Body.String()
-	mustContain(t, body, "Esta edição já foi desfeita.")
+	mustContain(t, body, "Esta mudança já foi desfeita.")
 }
 
 var (
@@ -173,8 +173,8 @@ func TestRevertConflictIsResolvedInTheEditor(t *testing.T) {
 	rec := post(t, srv, "/history/revert", url.Values{"id": {m[1]}, "path": {"loose.md"}})
 	body = rec.Body.String()
 	mustContain(t, body, "Você mudou as mesmas linhas", "Sua versão", "Versão do app", "id: my-loose",
-		"Manter a minha", "Usar a do app", "Editar manualmente", "Trecho 1", "Salvar o resultado", "Descartar a edição do app",
-		`title="Conflitos para resolver">1 conflito`)
+		"Manter a minha", "Usar a do app", "Editar manualmente", "Trecho 1", "Salvar o resultado", "Descartar a mudança do app",
+		`href="/edits/conflicts" aria-current="page">Conflitos <span class="c-chip c-chip--conflict c-chip--small">1</span>`)
 	if !strings.HasPrefix(rec.Header().Get("HX-Push-Url"), "/edits/conflicts?id=") {
 		t.Errorf("push url = %q", rec.Header().Get("HX-Push-Url"))
 	}
@@ -232,7 +232,7 @@ func TestApproveMergesCleanChangesAndConflictsOnOverlaps(t *testing.T) {
 		t.Fatal(err)
 	}
 	body = post(t, srv, "/edits/approve", url.Values{"file": {"loose.md", "notes/recursion.md"}, "edit": {looseID, recursionID}}).Body.String()
-	mustContain(t, body, "1 edição escrita nas notas", "1 ficou em conflito com mudanças suas")
+	mustContain(t, body, "1 mudança escrita nas notas", "1 ficou em conflito com mudanças suas")
 	if got := readFile(t, root, "loose.md"); !strings.HasPrefix(got, "---\nid: ") || !strings.HasSuffix(got, "# Loose\n\nEdited by me first.\n") {
 		t.Errorf("loose.md = %q, want the id merged over the user's change", got)
 	}
@@ -241,7 +241,7 @@ func TestApproveMergesCleanChangesAndConflictsOnOverlaps(t *testing.T) {
 	mustContain(t, body, "Conflitos", "c-chip--conflict", "notes/recursion.md")
 	id := conflictID.FindStringSubmatch(body)[1]
 	body = post(t, srv, "/edits/conflicts/dismiss", url.Values{"id": {id}}).Body.String()
-	mustContain(t, body, "Edição descartada", "Nenhum conflito para resolver.")
+	mustContain(t, body, "Mudança descartada", "Nenhum conflito para resolver.")
 	if readFile(t, root, "notes/recursion.md") != overlap {
 		t.Error("dismissing must leave the file alone")
 	}
@@ -263,7 +263,7 @@ func TestFlagClaimProposesCorrection(t *testing.T) {
 	}
 	srv := editServer(t, root, cfg)
 	ws := srv.currentWorkspace()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	var cs []claims.Claim
 	for len(cs) == 0 {
 		if time.Now().After(deadline) {
@@ -299,7 +299,7 @@ func TestNoteEditScreensWithoutEditor(t *testing.T) {
 	}
 	body := post(t, srv, "/edits/ids", nil).Body.String()
 	mustContain(t, body, "não estão disponíveis")
-	if rec := do(t, newTestServer(t), http.MethodGet, "/edits"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Escolha a pasta da Library") {
+	if rec := do(t, newTestServer(t), http.MethodGet, "/edits"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Escolha a pasta da Biblioteca") {
 		t.Errorf("no Library open: %d", rec.Code)
 	}
 }

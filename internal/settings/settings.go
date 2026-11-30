@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/us0p/alexandria-app/internal/applang"
 	"github.com/us0p/alexandria-app/internal/llm"
 )
 
@@ -61,6 +62,12 @@ type Settings struct {
 	// Onboarded records that the first-run guide was finished or skipped,
 	// so it is not shown again.
 	Onboarded bool `json:"onboarded,omitempty"`
+	// AppLanguage is this machine's App Language: the one chosen before a
+	// Library is open (setup) and the one a Library without its own choice
+	// falls back to. Once a Library records a choice (app.language_set in
+	// its log), that one wins on every device, so this field is only the
+	// default. Empty means applang.Default (pt-BR) for existing installs.
+	AppLanguage applang.Language `json:"appLanguage,omitempty"`
 }
 
 // FirstRun reports whether the first-run guide should open: it was never
@@ -75,6 +82,7 @@ func Defaults() Settings {
 		DailyTokenBudget: llm.DefaultDailyBudget,
 		NewClaimsPerDay:  DefaultNewClaimsPerDay,
 		NewLinksPerDay:   DefaultNewLinksPerDay,
+		AppLanguage:      applang.Default,
 	}
 }
 
@@ -96,6 +104,7 @@ func (s Settings) normalize() Settings {
 	if s.NewLinksPerDay <= 0 {
 		s.NewLinksPerDay = d.NewLinksPerDay
 	}
+	s.AppLanguage = s.AppLanguage.OrDefault()
 	s.APIKey = strings.TrimSpace(s.APIKey)
 	s.BaseURL = strings.TrimSpace(s.BaseURL)
 	return s

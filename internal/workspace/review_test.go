@@ -66,6 +66,8 @@ type fakeLLM struct {
 	inferences int
 	// lastCorr is the user content of the last Correction.
 	lastCorr string
+	// rewrite answers the rewrite of reported Questions (Question Report).
+	rewrite llm.Provider
 }
 
 func (f *fakeLLM) lastCorrection() string {
@@ -123,6 +125,11 @@ func (f *fakeLLM) Generate(_ context.Context, req llm.Request) (llm.Response, er
 		}
 		data, _ := json.Marshal(map[string]any{"questions": items})
 		return llm.Response{Text: string(data), Model: "gen", Usage: llm.Usage{Total: 100}}, nil
+	case questions.RewritePrompt:
+		if f.rewrite == nil {
+			return llm.Response{}, errors.New("no rewrite provider")
+		}
+		return f.rewrite.Generate(context.Background(), req)
 	case noteedit.CorrectionPrompt:
 		if f.fail != nil {
 			return llm.Response{}, f.fail
