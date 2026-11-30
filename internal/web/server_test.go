@@ -127,3 +127,32 @@ func TestRenderUnknownViewIsAClean500(t *testing.T) {
 		t.Error("a failed render must not leak a partial page")
 	}
 }
+
+func TestCacheControl(t *testing.T) {
+	tests := []struct {
+		name   string
+		method string
+		path   string
+		hx     bool
+		want   string
+	}{
+		{name: "full page", method: http.MethodGet, path: "/", want: "no-store"},
+		{name: "settings page", method: http.MethodGet, path: "/settings", want: "no-store"},
+		{name: "htmx fragment", method: http.MethodGet, path: "/notes", hx: true, want: "no-store"},
+		{name: "post", method: http.MethodPost, path: "/theme", hx: true, want: "no-store"},
+		{name: "static asset stays cacheable", method: http.MethodGet, path: "/static/css/main.css", want: ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, http.NoBody)
+			if tc.hx {
+				req.Header.Set("HX-Request", "true")
+			}
+			rec := httptest.NewRecorder()
+			newTestServer(t).ServeHTTP(rec, req)
+			if got := rec.Header().Get("Cache-Control"); got != tc.want {
+				t.Errorf("Cache-Control = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
