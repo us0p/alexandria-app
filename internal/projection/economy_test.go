@@ -69,9 +69,8 @@ func (h *reviewHarness) block(day string, claimIDs ...string) string {
 	}
 	id := put(h, review.BlockStartedKind, b)
 	for i, it := range b.Items {
-		if len(claimIDs) > 0 {
-			put(h, review.AnsweredKind, review.Answered{BlockID: id, Position: i, ClaimID: it.ClaimID, QuestionID: it.QuestionID, Kind: it.Kind, Verdict: review.Correct})
-		}
+		// A block counts only with at least one real answer.
+		put(h, review.AnsweredKind, review.Answered{BlockID: id, Position: i, ClaimID: it.ClaimID, QuestionID: it.QuestionID, Kind: it.Kind, Verdict: review.Correct})
 	}
 	put(h, review.BlockCompletedKind, review.BlockCompleted{BlockID: id, Day: day, XP: progress.XPPerBlock})
 	return id
@@ -708,7 +707,7 @@ func TestTwoDevicesMeetingMissionsOfflineArePaidOnceAndAtMost40(t *testing.T) {
 	day := "2026-11-01"
 	block := func(d *device, at int) []eventlog.Event {
 		s := event(d, at, review.BlockStartedKind, review.BlockStarted{Day: day, Items: []review.BlockItem{{ClaimID: "c", QuestionID: "q", Kind: review.KindDue}}})
-		return []eventlog.Event{s, event(d, at+1, review.BlockCompletedKind, review.BlockCompleted{BlockID: s.ID, Day: day, XP: 20})}
+		return []eventlog.Event{s, answered(d, at, s.ID), event(d, at+1, review.BlockCompletedKind, review.BlockCompleted{BlockID: s.ID, Day: day, XP: 20})}
 	}
 	// Different eligibility: A drew two blocks, B drew a Gap.
 	var fromA, fromB []eventlog.Event
@@ -783,13 +782,13 @@ func TestTwoDevicesStreakAchievementIsPaidOnce(t *testing.T) {
 	day := review.Day("2026-11-01")
 	for i := range 6 {
 		s := event(a, i*86400+3600, review.BlockStartedKind, review.BlockStarted{Day: string(day), Items: []review.BlockItem{{ClaimID: "c", QuestionID: "q", Kind: review.KindDue}}})
-		shared = append(shared, s, event(a, i*86400+3601, review.BlockCompletedKind, review.BlockCompleted{BlockID: s.ID, Day: string(day), XP: 20}))
+		shared = append(shared, s, answered(a, i*86400+3600, s.ID), event(a, i*86400+3601, review.BlockCompletedKind, review.BlockCompleted{BlockID: s.ID, Day: string(day), XP: 20}))
 		day = day.Next()
 	}
 	// On day 7 both devices complete a block offline.
 	own := func(d *device, at int) []eventlog.Event {
 		s := event(d, 6*86400+at, review.BlockStartedKind, review.BlockStarted{Day: string(day), Items: []review.BlockItem{{ClaimID: "c", QuestionID: "q", Kind: review.KindDue}}})
-		return []eventlog.Event{s, event(d, 6*86400+at+1, review.BlockCompletedKind, review.BlockCompleted{BlockID: s.ID, Day: string(day), XP: 20})}
+		return []eventlog.Event{s, answered(d, 6*86400+at, s.ID), event(d, 6*86400+at+1, review.BlockCompletedKind, review.BlockCompleted{BlockID: s.ID, Day: string(day), XP: 20})}
 	}
 	merged := mergeChecks(t, append(slices.Clone(shared), own(a, 100)...), own(b, 50))
 	l, _ := projection.StreakFreezes(t.Context(), merged.DB())
@@ -819,4 +818,9 @@ func TestAMissedDayWithNothingDueKeepsTheFreeze(t *testing.T) {
 		t.Errorf("ledger = %+v", l)
 	}
 	h.checkEconomyRebuild("days with nothing due")
+}
+
+// answered is the answer to the only item of block, so the block counts.
+func answered(d *device, at int, block string) eventlog.Event {
+	return event(d, at, review.AnsweredKind, review.Answered{BlockID: block, Position: 0, ClaimID: "c", QuestionID: "q", Kind: review.KindDue, Verdict: review.Correct})
 }

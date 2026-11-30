@@ -272,6 +272,13 @@ type Block struct {
 	Rated int
 }
 
+// countedBlock is the SQL predicate of a block that counts as completed for
+// the Streak, the Streak Freezes, the Daily Missions and the Achievements:
+// it is closed and at least one position was really answered. A block whose
+// every Question was reported closes, so the user can move on, but earns
+// nothing.
+const countedBlock = `completed_at_ns IS NOT NULL AND EXISTS (SELECT 1 FROM review_answers a WHERE a.block_id = review_blocks.id)`
+
 // Answered counts the answered items.
 func (b Block) Answered() int {
 	n := 0
@@ -391,7 +398,7 @@ type DayTotals struct {
 // TotalsOn returns the totals of day d.
 func TotalsOn(ctx context.Context, q Querier, d review.Day) (DayTotals, error) {
 	var t DayTotals
-	err := q.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(xp), 0) FROM review_blocks WHERE day = ? AND completed_at_ns IS NOT NULL`, string(d)).
+	err := q.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(xp), 0) FROM review_blocks WHERE day = ? AND `+countedBlock, string(d)).
 		Scan(&t.BlocksCompleted, &t.XP)
 	if err != nil {
 		return t, fmt.Errorf("read day totals: %w", err)
@@ -414,7 +421,7 @@ func TotalXP(ctx context.Context, q Querier) (int, error) {
 // CompletedDays returns the days with at least one completed block, and the
 // first day any block was started ("" when none).
 func CompletedDays(ctx context.Context, q Querier) (map[review.Day]bool, review.Day, error) {
-	rows, err := q.QueryContext(ctx, `SELECT DISTINCT day FROM review_blocks WHERE completed_at_ns IS NOT NULL`)
+	rows, err := q.QueryContext(ctx, `SELECT DISTINCT day FROM review_blocks WHERE `+countedBlock)
 	if err != nil {
 		return nil, "", fmt.Errorf("read completed days: %w", err)
 	}
