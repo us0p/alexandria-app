@@ -89,6 +89,7 @@ func (c Corrector) Correct(ctx context.Context, in CorrectionInput) (Correction,
 	}
 	resp, err := c.LLM.Generate(ctx, llm.Request{
 		System:      CorrectionPrompt,
+		Purpose:     llm.PurposeCorrection,
 		User:        correctionContent(in),
 		Schema:      CorrectionSchema,
 		SchemaName:  "correction",

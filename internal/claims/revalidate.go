@@ -194,6 +194,7 @@ func (r Revalidator) Revalidate(ctx context.Context, n library.Note, cs []Claim)
 	}
 	resp, err := r.LLM.Generate(ctx, llm.Request{
 		System:      RevalidationPrompt,
+		Purpose:     llm.PurposeRevalidation,
 		User:        userContent(n, content) + "\n<claims>\n" + list.String() + "</claims>",
 		Schema:      RevalidationSchema,
 		SchemaName:  "revalidation",

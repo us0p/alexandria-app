@@ -75,7 +75,7 @@ func (g *Gemini) Generate(ctx context.Context, req Request) (Response, error) {
 	if err != nil {
 		return Response{}, geminiError(err)
 	}
-	out := Response{Text: resp.Text(), Model: g.model}
+	out := Response{Text: resp.Text(), Model: g.model, Provider: "gemini"}
 	if resp.ModelVersion != "" {
 		out.Model = resp.ModelVersion
 	}

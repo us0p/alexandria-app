@@ -247,6 +247,7 @@ func (q *queue) step(ctx context.Context) bool {
 		q.pause(err)
 		return false
 	}
+	x.LLM = q.w.recordingLLM(x.LLM)
 	q.mu.Lock()
 	q.running = n.Path
 	q.mu.Unlock()
