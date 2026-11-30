@@ -33,7 +33,7 @@
       <a class="c-topbar__link{{if eq $tab "settings"}} is-active{{end}}" href="/settings"{{if eq $tab "settings"}} aria-current="page"{{end}}>{{t "nav.settings"}}</a>
     </nav>
     <button class="c-button c-button--ghost c-topbar__theme" type="button"
-            hx-post="/theme" hx-target="#app" hx-swap="outerHTML">{{if eq .Theme "dark"}}{{t "theme.to_light"}}{{else}}{{t "theme.to_dark"}}{{end}}</button>
+            hx-post="/theme" hx-target="#app" hx-swap="outerHTML"><span class="c-topbar__theme-icon" aria-hidden="true">{{if eq .Theme "dark"}}☀{{else}}☾{{end}}</span><span class="c-topbar__theme-label">{{if eq .Theme "dark"}}{{t "theme.to_light"}}{{else}}{{t "theme.to_dark"}}{{end}}</span></button>
   </header>
   {{if .Nav}}{{template "notesFrame" .}}
   {{else if .Browse}}<div class="o-notes"><div class="o-panes o-panes--list">{{template "browser" .Browse}}</div></div>
