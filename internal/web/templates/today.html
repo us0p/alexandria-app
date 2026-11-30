@@ -1,5 +1,6 @@
-{{define "today"}}<main class="o-stack c-today">
-  <h1 class="c-today__title">{{t "nav.today"}}</h1>
+{{define "today"}}<main class="c-page c-today">
+  <h1 class="u-visually-hidden">{{t "nav.today"}}</h1>
+  <div class="c-today__top o-stack">
   {{template "notice" .Notice}}
   {{template "celebrations" .Economy}}
 
@@ -28,13 +29,18 @@
     </div>
   </section>
   {{end}}
+  </div>
 
-  {{template "dailyReview" .Review}}
+  <div class="c-today__grid">
+  {{with .Review}}<div class="c-today__cell c-today__cell--review">{{template "dailyReview" .}}</div>{{end}}
 
-  {{template "dailyMissions" .Economy}}
+  {{with .Economy}}<div class="c-today__cell c-today__cell--missions">{{template "dailyMissions" .}}</div>{{end}}
 
-  {{template "claimsProgress" .Progress}}
+  {{template "rereadSlot" .}}
 
+  {{with .Progress}}<div class="c-today__cell c-today__cell--extraction">{{template "claimsProgress" .}}</div>{{end}}
+
+  <div class="c-today__cell c-today__cell--library o-stack">
   {{with .Library}}
   <section class="c-library o-stack" aria-labelledby="library-title">
     <h2 id="library-title" class="c-library__title">{{t "term.library"}}</h2>
@@ -60,4 +66,16 @@
     {{if .Library}}{{t "today.pick_other"}}{{else}}{{t "today.pick"}}{{end}}
   </button>
   {{end}}
+  </div>
+  </div>
 </main>{{end}}
+
+{{/* rereadSlot is the "Para reler" column; the Reread list fills rereadList. */}}
+{{define "rereadSlot"}}<aside class="c-reread" aria-labelledby="reread-title">
+  <div class="c-reread__panel">
+    <h2 id="reread-title" class="c-reread__title">{{t "today.reread"}}</h2>
+    <div class="c-reread__list">{{template "rereadList" .}}</div>
+  </div>
+</aside>{{end}}
+
+{{define "rereadList"}}<p class="c-reread__empty">{{t "today.reread_empty"}}</p>{{end}}

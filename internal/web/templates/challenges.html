@@ -1,4 +1,4 @@
-{{define "challenges"}}<main class="o-stack c-challenges">
+{{define "challenges"}}<main class="c-page c-challenges">
   <h1 class="c-challenges__title">{{t "nav.challenges"}}</h1>
   {{template "notice" .Notice}}
   {{if .Unavailable}}
@@ -11,6 +11,7 @@
     <a class="c-notice__link" href="/challenges/runs/{{.ID}}">{{t "challenges.continue"}}</a>
   </p>
   {{end}}
+  <div class="c-challenges__grid">
   {{range .Topics}}{{$topic := .Topic}}
   <section class="c-challenge-topic o-stack" aria-labelledby="topic-{{.Topic}}">
     <header class="c-challenge-topic__head">
@@ -60,6 +61,7 @@
   {{else}}
   <p class="c-challenges__lede">{{t "challenges.no_topics"}}</p>
   {{end}}
+  </div>
   {{with .Empty}}<p class="c-challenges__empty">{{t "challenges.no_claims_yet"}} {{range $i, $t := .}}{{if $i}}, {{end}}{{$t}}{{end}}.</p>{{end}}
   {{end}}
 </main>{{end}}

@@ -153,8 +153,7 @@
 
 /* Today dashboard */
 .c-today {
-  padding: var(--space-8) var(--space-6);
-  max-width: 720px;
+  padding: var(--space-6);
 }
 
 .c-today__lede {
@@ -364,8 +363,7 @@
 
 /* Settings form */
 .c-settings {
-  padding: var(--space-8) var(--space-6);
-  max-width: 720px;
+  padding: var(--space-6);
 }
 
 .c-settings__title { margin-bottom: var(--space-2); }

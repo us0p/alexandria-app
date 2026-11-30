@@ -1,19 +1,11 @@
-{{define "continuity"}}<div class="o-panes o-panes--wide">
-  <nav class="o-panes__nav c-sidenav" aria-label="{{t "continuity.nav"}}">
-    <ul class="c-sidenav__list">
-      <li><a class="c-sidenav__link{{if eq .Section "matches"}} is-active{{end}}" href="/continuity"{{if eq .Section "matches"}} aria-current="page"{{end}}>{{t "continuity.matches"}} {{if .Pending}}<span class="c-chip c-chip--info c-chip--small">{{.Pending}}</span>{{else}}<span class="c-count">0</span>{{end}}</a></li>
-      <li><a class="c-sidenav__link{{if eq .Section "retired"}} is-active{{end}}" href="/retired"{{if eq .Section "retired"}} aria-current="page"{{end}}>{{t "continuity.retired"}}</a></li>
-    </ul>
-  </nav>
-  <section class="o-panes__detail c-review o-stack" aria-label="{{t "continuity.section"}}">
+{{define "continuity"}}  <section class="o-panes__detail c-review o-stack" aria-label="{{t "continuity.section"}}">
     {{template "notice" .Notice}}
     {{if .Available}}
     {{with .ModelNotice}}<p class="c-notice c-notice--info" role="status"><span class="c-notice__label">{{t "notice.info"}}</span> {{.Text}} <a class="c-notice__link" href="/settings">{{t "continuity.go_settings"}}</a></p>{{end}}
     {{if eq .Section "matches"}}{{template "matches" .}}{{end}}
     {{if eq .Section "retired"}}{{template "retired" .}}{{end}}
     {{end}}
-  </section>
-</div>{{end}}
+  </section>{{end}}
 
 {{define "matches"}}
 <header class="c-review__header">

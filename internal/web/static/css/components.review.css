@@ -29,12 +29,9 @@
 }
 
 /* Focus mode: one Question at a time and nothing around it. */
-.o-app--focus {
-  min-height: 100vh;
-}
-
 .c-focus {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -76,6 +73,9 @@
 }
 
 .c-focus__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   width: 100%;
   max-width: 44rem;
   margin: 0 auto;

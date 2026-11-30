@@ -195,7 +195,7 @@ func (s *Server) shopPage(url.Values) appView {
 
 func (s *Server) shop(ctx context.Context, n *notice, bought bool) appView {
 	v := &shopView{Notice: n, Bought: bought}
-	out := appView{Open: s.libraryOpen(), Screen: "progress", Shop: v}
+	out := appView{Open: s.libraryOpen(), Screen: "shop", Shop: v}
 	ew := s.economyWorkspace()
 	if ew == nil {
 		v.Unavailable = true

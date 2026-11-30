@@ -209,7 +209,12 @@ type appView struct {
 	MatchBadge int
 	// Welcome is a step of the first-run guide.
 	Welcome *welcomeView
-	status  int
+	// Nav is the side navigation of the Notes screens; Coins is the balance
+	// on the Loja tab (HasCoins: the Library has an economy).
+	Nav      *notesNav
+	Coins    int
+	HasCoins bool
+	status   int
 }
 
 // pageFunc builds the view of a screen from its query string.
@@ -244,6 +249,12 @@ func (s *Server) chrome(ctx context.Context, v *appView) {
 	if !v.Focus {
 		v.Badge = s.editBadge(ctx)
 		v.MatchBadge = s.matchBadge(ctx)
+		if v.Open {
+			v.Coins, v.HasCoins = s.coinBalance(ctx)
+		}
+		if v.inNotes() {
+			v.Nav = s.notesNavFor(ctx, *v)
+		}
 	}
 }
 

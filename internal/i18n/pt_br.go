@@ -13,6 +13,7 @@ func ptBR() Catalog {
 		ptBRReview(),
 		ptBRChallenges(),
 		ptBREconomy(),
+		ptBRLayout(),
 	)
 }
 

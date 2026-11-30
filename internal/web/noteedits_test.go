@@ -174,7 +174,7 @@ func TestRevertConflictIsResolvedInTheEditor(t *testing.T) {
 	body = rec.Body.String()
 	mustContain(t, body, "Você mudou as mesmas linhas", "Sua versão", "Versão do app", "id: my-loose",
 		"Manter a minha", "Usar a do app", "Editar manualmente", "Trecho 1", "Salvar o resultado", "Descartar a mudança do app",
-		`title="Conflitos para resolver">1 conflito`)
+		`href="/edits/conflicts" aria-current="page">Conflitos <span class="c-chip c-chip--conflict c-chip--small">1</span>`)
 	if !strings.HasPrefix(rec.Header().Get("HX-Push-Url"), "/edits/conflicts?id=") {
 		t.Errorf("push url = %q", rec.Header().Get("HX-Push-Url"))
 	}

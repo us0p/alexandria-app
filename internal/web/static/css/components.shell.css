@@ -1,0 +1,327 @@
+/* Components: the app shell. Top bar menu, Notes drawer bar, page grids.
+   Breakpoints: 980px (medium), 760px (top bar collapses), 640px (narrow). */
+
+/* Top bar: stays put; the nav collapses into a menu below 760px. */
+.c-topbar {
+  position: relative;
+  flex: none;
+  padding: var(--space-2) var(--space-4);
+}
+
+.c-topbar__nav {
+  flex-wrap: nowrap;
+  min-width: 0;
+  margin-left: var(--space-4);
+  gap: var(--space-4);
+}
+
+.c-topbar__link {
+  position: relative;
+  white-space: nowrap;
+}
+
+.c-topbar__menu {
+  display: none;
+  margin-left: auto;
+}
+
+.c-topbar__dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: var(--space-1);
+  vertical-align: super;
+  border-radius: 50%;
+  background: var(--maya-blue);
+}
+
+@media (max-width: 759px) {
+  .c-topbar__menu {
+    display: inline-block;
+  }
+
+  .c-topbar__nav {
+    display: none;
+    position: absolute;
+    z-index: 10;
+    top: 100%;
+    inset-inline: 0;
+    margin: 0;
+    flex-direction: column;
+    gap: 0;
+    padding: var(--space-2) var(--space-4);
+    background: var(--surface-1);
+    border-bottom: 1px solid var(--border);
+    box-shadow: 0 8px 16px rgb(0 0 0 / 0.3);
+  }
+
+  .c-topbar.is-open .c-topbar__nav {
+    display: flex;
+  }
+
+  .c-topbar__link {
+    padding: var(--space-2) 0;
+  }
+}
+
+/* Drawer bar: opens the Notes navigation at medium widths. */
+.c-drawerbar {
+  display: none;
+  flex: none;
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border);
+}
+
+@media (max-width: 979px) {
+  .c-drawerbar {
+    display: block;
+  }
+}
+
+/* "‹ Lista": back to the list, at the narrowest width only. */
+.c-backlink {
+  display: none;
+  margin-bottom: var(--space-3);
+}
+
+@media (max-width: 639px) {
+  .c-backlink {
+    display: inline-block;
+  }
+
+  .c-reader {
+    padding: var(--space-4);
+  }
+}
+
+/* Long-form text keeps lines near 70 characters, centred in the pane. */
+.c-prose {
+  margin-inline: auto;
+}
+
+.c-reader__header,
+.c-reader .c-tabs {
+  max-width: 72ch;
+  margin-inline: auto;
+}
+
+.c-reader__title {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+/* Page bodies scroll inside .o-view. */
+.c-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.c-welcome {
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+}
+
+/* Hoje: cards on the left, the Reread column on the right. */
+.c-today__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(16rem, 20rem);
+  grid-template-rows: auto auto auto;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.c-today__cell {
+  min-width: 0;
+}
+
+.c-today__cell--review {
+  grid-column: 1 / span 2;
+  order: -2;
+}
+
+.c-today__cell--extraction {
+  grid-column: 1 / span 2;
+  order: -1;
+}
+
+.c-reread {
+  grid-column: 3;
+  grid-row: 1 / -1;
+  position: relative;
+  align-self: stretch;
+  min-height: 16rem;
+}
+
+/* The panel fills the column without adding to its height, so the column is
+   as tall as the cards and scrolls on its own. */
+.c-reread__panel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+}
+
+.c-reread__title {
+  margin: 0;
+  padding: var(--space-4) var(--space-4) var(--space-2);
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.c-reread__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.c-reread__empty {
+  color: var(--text-muted);
+}
+
+@media (max-width: 979px) {
+  .c-today__grid {
+    grid-template-columns: minmax(0, 1fr) minmax(14rem, 17rem);
+  }
+
+  .c-today__cell--review,
+  .c-today__cell--extraction {
+    grid-column: 1;
+  }
+
+  .c-reread {
+    grid-column: 2;
+  }
+}
+
+/* Narrow: one column, in the order of the markup: Revisão diária, Missões
+   do dia, Para reler, then the rest. */
+@media (max-width: 639px) {
+  .c-today {
+    padding: var(--space-4);
+  }
+
+  .c-today__grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .c-today__cell--review,
+  .c-today__cell--extraction {
+    order: 0;
+  }
+
+  .c-reread {
+    grid-column: 1;
+    grid-row: auto;
+    min-height: 0;
+    height: 20rem;
+  }
+}
+
+/* Desafios: Topic cards in an auto-fill grid. */
+.c-challenges__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+/* Progresso: achievements grid. */
+.c-achievement-list {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-3);
+}
+
+.c-achievement {
+  min-width: 0;
+}
+
+/* Loja: the balance card and an items grid. */
+.c-shop__layout {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.c-shop__balance {
+  flex-direction: column;
+  padding: var(--space-4);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+}
+
+.c-shop__items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-4);
+}
+
+@media (max-width: 639px) {
+  .c-shop__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Configurações: a grid of cards; the forms keep their fields. */
+.c-settings__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+/* The form's groups are cards of the grid itself. */
+.c-settings__form {
+  display: contents;
+}
+
+.c-settings__usage {
+  grid-column: 1 / -1;
+  order: 0;
+  min-width: 0;
+}
+
+.c-settings__usage:empty {
+  display: none;
+}
+
+.c-settings__card--provider { order: 1; }
+.c-settings__card--limits { order: 2; }
+.c-settings__similarity { order: 3; min-width: 0; }
+.c-settings__actions { order: 4; grid-column: 1 / -1; }
+.c-settings__test { order: 5; grid-column: 1 / -1; }
+
+@media (max-width: 759px) {
+  .c-settings__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 639px) {
+  .c-settings,
+  .c-challenges,
+  .c-achievements,
+  .c-shop,
+  .c-welcome {
+    padding: var(--space-4);
+  }
+
+  .c-form__group,
+  .c-challenge-topic,
+  .c-scan,
+  .c-library,
+  .c-daily,
+  .c-progress {
+    padding: var(--space-4);
+  }
+}

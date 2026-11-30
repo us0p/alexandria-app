@@ -30,7 +30,7 @@ func TestNotesListAndTopics(t *testing.T) {
 				"Linked List", "Recursion", "Go maps", "loose.md", `c-chip--topic c-chip--small">computer_theory`,
 				"Escolha uma nota para ler.",
 			},
-			notWant: []string{"hidden"},
+			notWant: []string{" hidden"},
 		},
 		{
 			name:    "filtered by Topic",
