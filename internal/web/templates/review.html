@@ -53,6 +53,7 @@
     {{if .Link}}<span class="c-chip c-chip--small c-chip--type">{{t "review.link_between"}}</span>{{end}}
     {{with tierLabel .Tier}}<span class="c-question__tier">{{t "review.question_of" "tier" .}}</span>{{end}}
   </p>
+  {{with .Origin}}<p class="c-question__origin">{{.}}</p>{{end}}
   <h1 class="c-question__prompt">{{.Prompt}}</h1>
   <form class="o-stack" method="post" action="/review/answer" hx-disabled-elt="find button">
     <input type="hidden" name="block" value="{{$.BlockID}}">
@@ -65,6 +66,23 @@
       <span class="htmx-indicator c-focus__busy">{{t "review.correcting"}}</span>
     </div>
   </form>
+  <details class="c-question__report">
+    <summary>{{t "review.bad_question_open"}}</summary>
+    <form class="o-stack c-question__report-form" method="post" action="/review/report">
+      <input type="hidden" name="block" value="{{$.BlockID}}">
+      <input type="hidden" name="position" value="{{.Pos}}">
+      <p class="c-question__report-title">{{t "review.report_title"}}</p>
+      <div class="o-cluster">
+        {{range .Reasons}}<button class="c-button c-button--ghost" type="submit" name="reason" value="{{.Value}}">{{.Label}}</button>
+        {{end}}
+      </div>
+      <label class="c-field">
+        <span class="c-field__label">{{t "review.report_comment"}}</span>
+        <textarea class="c-field__input" name="comment" rows="2"></textarea>
+      </label>
+      <p class="c-field__hint">{{t "review.report_hint"}}</p>
+    </form>
+  </details>
 </article>{{end}}{{end}}
 
 {{define "reviewCorrection"}}<article class="c-correction c-correction--{{.Verdict}} o-stack" aria-live="polite">
@@ -115,14 +133,19 @@
 </article>{{end}}
 
 {{define "reviewDone"}}<section class="c-done o-stack">
+  {{if .NoneAnswered}}<h1>{{t "review.none_answered"}}</h1>
+  <p class="c-focus__lede">{{t "review.none_answered_hint"}}</p>{{else}}
   <p><span class="c-chip c-chip--xp">+{{.XP}} XP</span></p>
-  <h1>{{t "review.block_done"}}</h1>
+  <h1>{{t "review.block_done"}}</h1>{{end}}
   {{with .Today}}<p class="c-focus__lede">{{t "review.streak_of" "days" (t "review.days" "count" .Streak.Days)}} · {{t "review.xp_today_n" "xp" .XPToday}}{{if .Due}} · {{t "review.remaining" "count" .Due}}{{end}}</p>{{end}}
+  {{if .NoneAnswered}}<div class="o-cluster">
+    <a class="c-button c-button--primary" href="/review">{{t "review.continue_block"}}</a>
+  </div>{{else}}
   <p class="c-done__ask">{{t "review.rate_ask"}}</p>
   <div class="o-cluster">
     <a class="c-button c-button--primary" href="/review/blocks/{{.BlockID}}/feedback">{{t "review.rate"}}</a>
     <a class="c-button c-button--ghost" href="/review">{{t "review.skip"}}</a>
-  </div>
+  </div>{{end}}
 </section>{{end}}
 
 {{define "reviewFeedback"}}<form class="c-feedback o-stack" method="post" action="/review/blocks/{{.BlockID}}/feedback">

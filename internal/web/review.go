@@ -27,6 +27,7 @@ type ReviewWorkspace interface {
 	Block(ctx context.Context, id string) (workspace.ReviewBlock, error)
 	Answer(ctx context.Context, blockID string, pos int, text string) (workspace.Correction, error)
 	Dispute(ctx context.Context, answerID string) (workspace.Correction, error)
+	ReportQuestion(ctx context.Context, blockID string, pos int, reason questions.ReportReason, comment string) (workspace.ReviewBlock, error)
 	RateQuestions(ctx context.Context, blockID string, ratings []questions.Feedback) (int, error)
 }
 
@@ -41,6 +42,7 @@ func (s *Server) registerReview() {
 	s.mux.HandleFunc("GET /review", s.handleReview)
 	s.mux.HandleFunc("POST /review/start", s.handleStartBlock)
 	s.mux.HandleFunc("POST /review/answer", s.handleAnswer)
+	s.mux.HandleFunc("POST /review/report", s.handleReport)
 	s.mux.HandleFunc("POST /review/dispute", s.handleDispute)
 	s.mux.HandleFunc("POST /review/note-error", s.handleNoteError)
 	s.mux.HandleFunc("GET /review/blocks/{id}/done", s.handleBlockDone)
@@ -91,8 +93,11 @@ type reviewView struct {
 	Draft      string
 	Correction *correctionView
 	XP         int
-	Feedback   []feedbackItem
-	Today      *workspace.ReviewToday
+	// NoneAnswered is true on the done screen of a block whose every
+	// Question was reported: it earned nothing and does not count.
+	NoneAnswered bool
+	Feedback     []feedbackItem
+	Today        *workspace.ReviewToday
 }
 
 type questionView struct {
@@ -103,6 +108,17 @@ type questionView struct {
 	Tier    questions.Tier
 	// Link is true for a Question about how two Notes relate (M8).
 	Link bool
+	// Origin says where the Question comes from, in plain text: it never
+	// links to the Note, so it orients without giving the answer away.
+	Origin string
+	// Reasons are the quick reasons of "Pergunta ruim…".
+	Reasons []reportReason
+}
+
+// reportReason is one quick reason of a Question Report.
+type reportReason struct {
+	Value string
+	Label string
 }
 
 type correctionView struct {
@@ -212,7 +228,7 @@ func (s *Server) handleReview(w http.ResponseWriter, r *http.Request) {
 		s.showReview(w, r, s.summary(r.Context(), rw, nil))
 		return
 	}
-	s.showReview(w, r, questionScreen(b, b.Next(), "", nil))
+	s.showReview(w, r, s.questionScreen(b, b.Next(), "", nil))
 }
 
 // summary is the session screen between blocks.
@@ -230,12 +246,57 @@ func (s *Server) summary(ctx context.Context, rw ReviewWorkspace, n *notice) *re
 	return v
 }
 
-func questionScreen(b workspace.ReviewBlock, pos int, draft string, n *notice) *reviewView {
+func (s *Server) questionScreen(b workspace.ReviewBlock, pos int, draft string, n *notice) *reviewView {
 	it, q := b.Items[pos], b.Questions[pos]
 	return &reviewView{
 		Screen: "question", Notice: n, BlockID: b.ID, Position: pos + 1, Total: len(b.Items), Draft: draft,
-		Question: &questionView{Pos: pos, Prompt: q.Prompt, Kind: it.Kind, Recheck: it.Recheck, Tier: q.Tier, Link: pos < len(b.Links) && b.Links[pos] != nil},
+		Question: &questionView{
+			Pos: pos, Prompt: q.Prompt, Kind: it.Kind, Recheck: it.Recheck, Tier: q.Tier, Link: pos < len(b.Links) && b.Links[pos] != nil,
+			Origin: s.originOf(b, pos), Reasons: s.reportReasons(),
+		},
 	}
+}
+
+// reportReasons are the quick reasons offered by "Pergunta ruim…", each
+// one a Question Report reason.
+func (s *Server) reportReasons() []reportReason {
+	return []reportReason{
+		{string(questions.ReasonAmbiguous), s.t("review.report_ambiguous")},
+		{string(questions.ReasonGivesAnswerAway), s.t("review.report_gives_away")},
+		{string(questions.ReasonIrrelevant), s.t("review.report_irrelevant")},
+		{string(questions.ReasonMissingContext), s.t("review.report_missing_context")},
+	}
+}
+
+// originOf says where the Question at pos comes from: "Note › section ·
+// Topic" for a Claim (the Note alone when it has no section heading), both
+// Note titles for a Link. It is plain text on purpose.
+func (s *Server) originOf(b workspace.ReviewBlock, pos int) string {
+	var where, topic string
+	if pos < len(b.Links) && b.Links[pos] != nil {
+		l := b.Links[pos]
+		where = s.t("review.origin_link", "source", l.SourceTitle, "target", l.TargetTitle)
+		if len(l.Topics) > 0 {
+			topic = l.Topics[0]
+		}
+	} else {
+		if pos >= len(b.Origins) || pos >= len(b.Claims) {
+			return ""
+		}
+		o := b.Origins[pos]
+		if o.Title == "" {
+			return ""
+		}
+		where, topic = o.Title, o.Topic
+		if sec := strings.TrimSpace(b.Claims[pos].Section); sec != "" {
+			where += " › " + sec
+		}
+	}
+	out := s.t("review.origin", "where", where)
+	if topic != "" {
+		out += " · " + topic
+	}
+	return out
 }
 
 func (s *Server) handleStartBlock(w http.ResponseWriter, r *http.Request) {
@@ -255,7 +316,7 @@ func (s *Server) handleStartBlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("HX-Push-Url", "/review")
-	s.showReview(w, r, questionScreen(b, max(b.Next(), 0), "", nil))
+	s.showReview(w, r, s.questionScreen(b, max(b.Next(), 0), "", nil))
 }
 
 func (s *Server) handleAnswer(w http.ResponseWriter, r *http.Request) {
@@ -282,7 +343,7 @@ func (s *Server) handleAnswer(w http.ResponseWriter, r *http.Request) {
 			s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.correct_error", "reason", s.describeLLMError(err))))
 			return
 		}
-		s.showReview(w, r, questionScreen(b, pos, text, s.fail("review.correct_error_kept", "reason", s.describeLLMError(err))))
+		s.showReview(w, r, s.questionScreen(b, pos, text, s.fail("review.correct_error_kept", "reason", s.describeLLMError(err))))
 		return
 	}
 	s.showReview(w, r, s.correctionScreen(c))
@@ -383,9 +444,71 @@ func (s *Server) handleBlockDone(w http.ResponseWriter, r *http.Request) {
 		s.handleReview(w, r)
 		return
 	}
-	v := s.summary(r.Context(), rw, nil)
+	s.showReview(w, r, s.doneScreen(r.Context(), rw, b, nil))
+}
+
+// doneScreen closes a block. A block with no answered Question (all of them
+// were reported) earned nothing and says so instead of "+0 XP".
+func (s *Server) doneScreen(ctx context.Context, rw ReviewWorkspace, b workspace.ReviewBlock, n *notice) *reviewView {
+	v := s.summary(ctx, rw, n)
 	v.Screen, v.BlockID, v.XP, v.Total = "done", b.ID, b.XP, len(b.Items)
-	s.showReview(w, r, v)
+	v.NoneAnswered = b.Answered() == 0
+	return v
+}
+
+// handleReport records a Question Report ("Pergunta ruim…") and moves on to
+// the next Question, or to the end of the block.
+func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
+	rw := s.reviewWorkspace()
+	if rw == nil {
+		s.reviewUnavailable(w, r)
+		return
+	}
+	blockID := r.PostFormValue("block")
+	pos, err := strconv.Atoi(r.PostFormValue("position"))
+	if err != nil {
+		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.bad_question")))
+		return
+	}
+	reason := questions.ReportReason(r.PostFormValue("reason"))
+	b, err := rw.ReportQuestion(r.Context(), blockID, pos, reason, strings.TrimSpace(r.PostFormValue("comment")))
+	var n *notice
+	switch {
+	case err == nil, errors.Is(err, workspace.ErrReported):
+		n = s.info("review.reported")
+	case errors.Is(err, workspace.ErrUnknownBlock):
+		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.not_in_block")))
+		return
+	case errors.Is(err, workspace.ErrInvalidReport):
+		n = s.fail("review.report_invalid")
+	case errors.Is(err, workspace.ErrAlreadyAnswered):
+		n = s.fail("review.report_answered")
+	default:
+		s.log.Error("report question", "block", blockID, "position", pos, "err", err)
+		n = s.fail("review.report_error")
+	}
+	if b.ID == "" {
+		// The block did not come back with the error.
+		var berr error
+		if b, berr = rw.Block(r.Context(), blockID); berr != nil {
+			s.showReview(w, r, s.summary(r.Context(), rw, n))
+			return
+		}
+	}
+	if b.Completed {
+		w.Header().Set("HX-Push-Url", "/review/blocks/"+url.PathEscape(b.ID)+"/done")
+		s.showReview(w, r, s.doneScreen(r.Context(), rw, b, nil))
+		return
+	}
+	next := b.Next()
+	if errors.Is(err, workspace.ErrInvalidReport) && pos >= 0 && pos < len(b.Items) && b.Answers[pos] == nil && !b.IsSkipped(pos) {
+		next = pos // stay on the Question being reported
+	}
+	if next < 0 {
+		s.showReview(w, r, s.summary(r.Context(), rw, n))
+		return
+	}
+	s.showReview(w, r, s.questionScreen(b, next, "", n))
 }
 
 func (s *Server) handleFeedbackForm(w http.ResponseWriter, r *http.Request) {
