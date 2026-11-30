@@ -1,0 +1,122 @@
+/* Configurações: the "Consumo de IA" card (AI Cost). */
+.c-usage {
+  padding: var(--space-6);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  min-width: 0;
+}
+
+.c-usage__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.c-usage__scope {
+  margin-inline-start: auto;
+  color: var(--text-muted);
+  font-weight: 400;
+  font-size: 13px;
+}
+
+.c-usage__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-6);
+}
+
+.c-usage__stat,
+.c-usage__breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.c-usage__label {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.c-usage__value {
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.c-usage__detail,
+.c-usage__note,
+.c-usage__line {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.c-usage__row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: 13px;
+}
+
+.c-usage__meter {
+  height: 6px;
+  background: var(--surface-3);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+
+.c-usage__meter > i {
+  display: block;
+  height: 100%;
+  background: var(--ocean-mist);
+}
+
+/* Daily cost bars: one per day of the month so far, today highlighted. */
+.c-usage__chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 64px;
+  border-bottom: 1px solid var(--border);
+}
+
+.c-usage__bar {
+  flex: 1 1 0;
+  min-width: 2px;
+  background: var(--maya-blue);
+  border-radius: 2px 2px 0 0;
+}
+
+.c-usage__bar--today { background: var(--orange); }
+
+.c-usage__source,
+.c-usage__offline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+
+.c-usage__offline {
+  padding: var(--space-3);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-s);
+}
+
+@media (max-width: 759px) {
+  .c-usage__stats {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+}
+
+@media (max-width: 639px) {
+  .c-usage {
+    padding: var(--space-4);
+  }
+}

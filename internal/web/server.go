@@ -47,6 +47,11 @@ type Options struct {
 	// finishes or skips it; OnOnboarded is then told, so it can remember.
 	FirstRun    bool
 	OnOnboarded func() error
+	// Prices feeds the AI Cost card of Settings and its retry button;
+	// without it the card reports the price source as unavailable.
+	Prices PriceFeeds
+	// Now is the clock of the AI Cost card; nil uses the system clock.
+	Now func() time.Time
 }
 
 // Server is the http.Handler behind the desktop window.
@@ -65,6 +70,9 @@ type Server struct {
 	onboarded  func() error
 	// models caches the provider's model list between Settings renders.
 	models *modelCache
+	// prices and now feed the AI Cost card of Settings.
+	prices PriceFeeds
+	now    func() time.Time
 
 	mu sync.Mutex
 	// firstRun: the opening screen is the first-run guide.
@@ -119,7 +127,15 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 		opts.OnOpen = func(string) {}
 	}
 
+	if opts.Prices == nil {
+		opts.Prices = noPriceFeeds{}
+	}
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
 	s := &Server{
+		prices:     opts.Prices,
+		now:        opts.Now,
 		mux:        http.NewServeMux(),
 		views:      views,
 		log:        log,
@@ -153,6 +169,8 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 	s.mux.HandleFunc("POST /settings", s.handleSaveSettings)
 	s.mux.HandleFunc("POST /settings/test", s.handleTestSettings)
 	s.mux.HandleFunc("POST /settings/models", s.handleModels)
+	s.mux.HandleFunc("GET /settings/usage", s.handleUsageCard)
+	s.mux.HandleFunc("POST /settings/usage/retry", s.handleUsageRetry)
 	s.registerReview()
 	s.registerRereads()
 	s.registerNoteEdits()

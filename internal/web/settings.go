@@ -54,6 +54,8 @@ type settingsView struct {
 	// Models is the model field already filled from the cache; nil makes the
 	// page load the list after it renders.
 	Models *modelsView
+	// Usage is the AI Cost card; nil when no Library is open.
+	Usage *usageView
 }
 
 func (s *Server) settingsPage(q url.Values) appView {
@@ -76,6 +78,7 @@ func (s *Server) settingsScreen(n *notice, provider string) appView {
 			v.Notice = s.fail("settings.read_error")
 		}
 	}
+	saved := st
 	if p := settings.ProviderKind(provider); p.Valid() && p != st.Provider {
 		// Previewing another provider: its own defaults, nothing saved yet.
 		st.Provider, st.Model = p, ""
@@ -84,6 +87,7 @@ func (s *Server) settingsScreen(n *notice, provider string) appView {
 		}
 	}
 	s.fillSettingsView(&v, st)
+	v.Usage = s.usageCard(context.Background(), saved, v.SpentToday, false)
 	if st.Provider == settings.ProviderGemini {
 		if models, ok := s.models.get(s.modelKey(st)); ok {
 			mv := s.withCurrentModel(modelsView{Model: st.Model, Models: models})

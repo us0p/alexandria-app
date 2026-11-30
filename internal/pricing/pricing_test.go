@@ -331,6 +331,20 @@ func TestRateAtWeekendFallback(t *testing.T) {
 	}
 }
 
+func TestRateOnReportsTheBulletinDay(t *testing.T) {
+	f := newFeeds(t)
+	f.set(catalogJSON("1", "1"), ptaxJSON, false)
+	s := newService(t, f, t.TempDir(), &clock{t: day(9)})
+	s.Refresh()
+	r, ok := s.RateOn(day(8))
+	if !ok || r.BRLPerUSD != 5.50 || r.Day != "2025-06-06" || !r.FetchedAt.Equal(day(9)) {
+		t.Errorf("RateOn(sunday) = %+v, %v", r, ok)
+	}
+	if _, ok := s.RateOn(day(4)); ok {
+		t.Error("a day before every bulletin has no rate")
+	}
+}
+
 func TestOfflineKeepsTheCacheAndReportsFailure(t *testing.T) {
 	f := newFeeds(t)
 	dir := t.TempDir()
