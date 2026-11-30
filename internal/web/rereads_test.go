@@ -143,7 +143,7 @@ func TestTodayShowsTheRereadColumn(t *testing.T) {
 	body := do(t, srv, http.MethodGet, "/").Body.String()
 	mustContain(t, body, "Para reler", `id="reread-count"`, ">2</span>", "Trechos das notas ligados às perguntas que você errou.",
 		">Hoje</h3>", "Errada", "×2", "Revisão diária", "Parcial", "Desafio go nv 3",
-		`href="/notes?path=notes%2Frecursion.md&amp;passage=3-4"`, `data-reread-id="a1"`, `data-note-path="notes/recursion.md"`,
+		`href="/notes?path=notes%2Frecursion.md&amp;passage=3-4"`, `data-open-tab data-reread-id="a1"`, `data-note-path="notes/recursion.md"`,
 		"§ Caso base · linhas 3–4", `href="/notes?path=loose.md"`, `data-reread-id="a2"`)
 	mustNotContain(t, body, "Nada para reler por enquanto.")
 }
@@ -182,6 +182,17 @@ func TestReaderShowsTheRereadBannerAndHighlightsThePassage(t *testing.T) {
 	mustNotContain(t, do(t, srv, http.MethodGet, "/notes?path=loose.md").Body.String(), "c-rereadbar")
 }
 
+func TestNoteTabHighlightsThePassageAndShowsTheBanner(t *testing.T) {
+	srv, _ := rereadServer(t, []projection.RereadDay{{Day: todayDay(nil), Items: []projection.RereadItem{
+		rereadItem("r1", "notes/recursion.md", "Recursion", "Recursion", 3, 3, 2, review.Partial, reread.Source{Kind: reread.SourceReview}),
+	}}})
+	body := htmx(t, srv, http.MethodGet, "/tabs/note?path=notes%2Frecursion.md&passage=3-3").Body.String()
+	mustContain(t, body, "c-reader--tab", "c-rereadbar", "✓ Já reli", `hx-post="/rereads/r1/done"`,
+		`hx-target="closest .c-rereadbar__item"`, `id="passage"`, "c-prose__passage")
+	mustNotContain(t, body, `id="reread-list"`, `id="reread-count"`, "<html")
+	mustNotContain(t, htmx(t, srv, http.MethodGet, "/tabs/note?path=notes%2Frecursion.md").Body.String(), `id="passage"`)
+}
+
 func TestMarkRereadRemovesTheBannerAndUpdatesTheColumn(t *testing.T) {
 	srv, ws := rereadServer(t, []projection.RereadDay{{Day: todayDay(nil), Items: []projection.RereadItem{
 		rereadItem("r1", "notes/recursion.md", "Recursion", "", 3, 3, 1, review.Wrong, reread.Source{Kind: reread.SourceReview}),
@@ -194,6 +205,15 @@ func TestMarkRereadRemovesTheBannerAndUpdatesTheColumn(t *testing.T) {
 	}
 	mustContain(t, body, `id="reread-count"`, `hx-swap-oob="true"`, ">1</span>", `id="reread-list"`, `data-reread-id="r2"`)
 	mustNotContain(t, body, `data-reread-id="r1"`, "c-notice")
+	// The ids the out-of-band swap targets exist once, and nothing else is swapped in place.
+	for _, id := range []string{`id="reread-count"`, `id="reread-list"`} {
+		if c := strings.Count(body, id); c != 1 {
+			t.Errorf("%s appears %d times in the fragment, want 1", id, c)
+		}
+	}
+	if c := strings.Count(do(t, srv, http.MethodGet, "/").Body.String(), `id="reread-list"`); c != 1 {
+		t.Errorf("Hoje has %d #reread-list, want 1", c)
+	}
 	// The banner is gone from the reader, and the count on Hoje follows.
 	mustNotContain(t, do(t, srv, http.MethodGet, "/notes?path=notes%2Frecursion.md").Body.String(), "c-rereadbar")
 	mustContain(t, do(t, srv, http.MethodGet, "/").Body.String(), ">1</span>")

@@ -120,7 +120,7 @@
         <span class="c-rereadbar__answer">{{if .Response}}{{t "reread.answered" "response" .Response}}{{else}}{{t "reread.no_response"}}{{end}}</span>
       </li>{{end}}
     </ul>
-    <button class="c-button c-button--ghost" type="button" hx-post="/rereads/{{.ID}}/done" hx-target="#reread-note-{{.ID}}" hx-swap="outerHTML">{{t "reread.done"}}</button>
+    <button class="c-button c-button--ghost" type="button" hx-post="/rereads/{{.ID}}/done" hx-target="closest .c-rereadbar__item" hx-swap="outerHTML">{{t "reread.done"}}</button>
   </div>{{end}}
 </section>{{end}}
 {{with .Excerpt}}<aside class="c-excerpt" aria-label="{{t "browser.excerpt"}}"><p class="c-excerpt__label">{{t "browser.excerpt_lines" "lines" .Lines}}</p><p class="c-excerpt__text">{{.Text}}</p></aside>{{end}}

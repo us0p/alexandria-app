@@ -92,7 +92,7 @@
       <span class="c-chip c-chip--small c-chip--{{.Verdict}}"><span aria-hidden="true">{{verdictIcon .Verdict}}</span> {{verdictLabel .Verdict}}{{with .Times}} {{.}}{{end}}</span>
       <span class="c-reread__source">{{.Source}}</span>
     </div>
-    <a class="c-reread__note" href="{{.Href}}" data-reread-id="{{.ID}}" data-note-path="{{.NotePath}}">{{.Title}}</a>
+    <a class="c-reread__note" href="{{.Href}}" data-open-tab data-reread-id="{{.ID}}" data-note-path="{{.NotePath}}">{{.Title}}</a>
     {{with .Where}}<span class="c-reread__where">{{.}}</span>{{end}}
   </li>{{end}}
 </ul>
