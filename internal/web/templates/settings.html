@@ -38,9 +38,9 @@
       {{end}}
 
       {{if eq .Provider "gemini"}}
-      <div class="c-field" hx-post="/settings/models" hx-trigger="load" hx-include="closest form" hx-target="find .c-field__control" hx-swap="outerHTML">
+      <div class="c-field"{{if not .Models}} hx-post="/settings/models" hx-trigger="load" hx-include="closest form" hx-target="find .c-field__control" hx-swap="outerHTML"{{end}}>
         <span class="c-field__label">Modelo</span>
-        {{template "modelField" (modelOnly .Model)}}
+        {{if .Models}}{{template "modelField" .Models}}{{else}}{{template "modelField" (modelOnly .Model)}}{{end}}
       </div>
       {{else}}
       <label class="c-field">
