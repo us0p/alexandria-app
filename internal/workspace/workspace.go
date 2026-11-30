@@ -67,6 +67,7 @@ type Workspace struct {
 	queue    *queue      // nil when extraction is off
 	cont     *continuity // nil when continuity is off
 	rv       *reviewer
+	rw       *rewriter
 	ch       *challenger
 	clock    eventlog.Clock
 	edits    NoteEditConfig
@@ -104,7 +105,7 @@ func Open(ctx context.Context, root string, cfg Config) (*Workspace, error) {
 	}
 	w := &Workspace{
 		root: root, log: log, cache: c, snapPath: filepath.Join(filepath.Dir(c.Path()), snapshotFile),
-		clock: cfg.Clock, edits: cfg.NoteEdits, rv: newReviewer(cfg), ch: newChallenger(cfg.Challenges),
+		clock: cfg.Clock, edits: cfg.NoteEdits, rv: newReviewer(cfg), rw: newRewriter(cfg.Review.Log), ch: newChallenger(cfg.Challenges),
 	}
 	if err := w.loadApplied(ctx); err != nil {
 		_ = w.Close()
@@ -130,6 +131,8 @@ func Open(ctx context.Context, root string, cfg Config) (*Workspace, error) {
 		}
 		w.cont.start()
 	}
+	// Reports left unrewritten by a failure or a closed app are retried.
+	w.kickRewrites()
 	if cfg.Extraction.NewExtractor != nil {
 		w.queue = newQueue(w, cfg.Extraction)
 		w.queue.start()
@@ -162,6 +165,7 @@ func (w *Workspace) Root() string { return w.root }
 
 // Close stops extraction, releases the Library lock and closes the cache.
 func (w *Workspace) Close() error {
+	w.rw.stop()
 	if w.queue != nil {
 		w.queue.stop()
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"sync"
 	"time"
@@ -37,6 +38,9 @@ type ReviewConfig struct {
 	// Freezer protects missed days in the Streak; nil uses the Streak
 	// Freezes the log says were consumed (projection.Economy).
 	Freezer progress.Freezer
+	// Log reports the failures of the background rewrite of reported
+	// Questions; nil discards them.
+	Log *slog.Logger
 }
 
 // DefaultNewClaimsPerDay is the intake when the settings give none.
@@ -209,7 +213,7 @@ func (w *Workspace) ReviewToday(ctx context.Context) (ReviewToday, error) {
 			planned[it.ClaimID] = true
 		}
 		for i, it := range open.Items {
-			if open.Answers[i] == nil && planned[it.ClaimID] {
+			if open.Answers[i] == nil && !open.IsSkipped(i) && planned[it.ClaimID] {
 				inOpen++
 			}
 		}
@@ -440,6 +444,9 @@ func (w *Workspace) Answer(ctx context.Context, blockID string, pos int, text st
 	if a := rb.Answers[pos]; a != nil {
 		return w.Correction(ctx, a.ID)
 	}
+	if rb.IsSkipped(pos) {
+		return Correction{}, ErrReported
+	}
 	if w.rv.cfg.NewCorrector == nil {
 		return Correction{}, ErrReviewOff
 	}
@@ -469,7 +476,7 @@ func (w *Workspace) Answer(ctx context.Context, blockID string, pos int, text st
 	if err != nil {
 		return Correction{}, err
 	}
-	if rb.Answered()+1 == len(rb.Items) {
+	if rb.Resolved()+1 == len(rb.Items) {
 		if _, err := record(ctx, w, review.BlockCompletedKind, review.BlockCompleted{BlockID: blockID, Day: string(rb.Day), XP: progress.XPPerBlock}); err != nil {
 			return Correction{}, err
 		}
@@ -704,7 +711,7 @@ func preferred(pool []questions.Stored, r QuestionRequest) (questions.Question, 
 		return questions.Question{}, false
 	}
 	for _, s := range pool {
-		if s.ID == r.Prefer && !s.Removed && s.Format == r.Format {
+		if s.ID == r.Prefer && !s.Excluded() && s.Format == r.Format {
 			return s.Question, true
 		}
 	}
@@ -729,7 +736,7 @@ func (w *Workspace) ClaimCard(ctx context.Context, claimID string) (review.Card,
 func removed(pool []questions.Stored, id string) bool {
 	for _, s := range pool {
 		if s.ID == id {
-			return s.Removed
+			return s.Excluded()
 		}
 	}
 	return false
@@ -742,7 +749,7 @@ func avoid(pool []questions.Stored, f questions.Format) []string {
 	for _, s := range pool {
 		switch {
 		case s.Format != f:
-		case s.Removed:
+		case s.Excluded():
 			removed = append(removed, s.Prompt)
 		default:
 			kept = append(kept, s.Prompt)

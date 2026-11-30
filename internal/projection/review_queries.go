@@ -21,7 +21,7 @@ const activeClaim = `c.retired_at_ns IS NULL AND c.superseded_by IS NULL`
 
 const questionColumns = `q.id, q.claim_id, q.format, q.tier, q.prompt, q.answer, q.options, q.correct, q.truth, q.prompt_version, q.model,
 	q.input_tokens, q.output_tokens, q.total_tokens, q.seq, q.disputes, q.removed_at_ns IS NOT NULL,
-	(SELECT COUNT(*) FROM review_answers a WHERE a.question_id = q.id)`
+	(SELECT COUNT(*) FROM review_answers a WHERE a.question_id = q.id), q.reported_at_ns IS NOT NULL AND q.removed_at_ns IS NULL, q.replaces`
 
 func scanQuestion(rows interface{ Scan(dest ...any) error }) (questions.Stored, error) {
 	var (
@@ -30,7 +30,7 @@ func scanQuestion(rows interface{ Scan(dest ...any) error }) (questions.Stored, 
 		truth   sql.NullBool
 	)
 	err := rows.Scan(&s.ID, &s.ClaimID, &s.Format, &s.Tier, &s.Prompt, &s.Answer, &options, &s.Correct, &truth, &s.PromptVersion, &s.Model,
-		&s.Usage.Input, &s.Usage.Output, &s.Usage.Total, &s.Seq, &s.Disputes, &s.Removed, &s.Uses)
+		&s.Usage.Input, &s.Usage.Output, &s.Usage.Total, &s.Seq, &s.Disputes, &s.Removed, &s.Uses, &s.Reported, &s.Replaces)
 	if err != nil {
 		return s, err
 	}
@@ -259,10 +259,13 @@ func AnswerByID(ctx context.Context, q Querier, id string) (AnswerRecord, bool, 
 
 // Block is a block of the Daily Review with its answers so far.
 type Block struct {
-	ID        string
-	Day       review.Day
-	Items     []review.BlockItem
-	Answers   []*AnswerRecord // aligned with Items; nil when unanswered
+	ID      string
+	Day     review.Day
+	Items   []review.BlockItem
+	Answers []*AnswerRecord // aligned with Items; nil when unanswered
+	// Skipped is aligned with Items: true for a Question the user
+	// reported (a Question Report) instead of answering it.
+	Skipped   []bool
 	Completed bool
 	XP        int
 	// Rated counts the Question Feedback given after the block.
@@ -280,10 +283,25 @@ func (b Block) Answered() int {
 	return n
 }
 
-// Next returns the position of the first unanswered item, or -1.
+// Resolved counts the items answered or skipped by a Question Report.
+func (b Block) Resolved() int {
+	n := 0
+	for i, a := range b.Answers {
+		if a != nil || b.IsSkipped(i) {
+			n++
+		}
+	}
+	return n
+}
+
+// IsSkipped reports whether the item at pos was skipped by a Report.
+func (b Block) IsSkipped(pos int) bool { return pos >= 0 && pos < len(b.Skipped) && b.Skipped[pos] }
+
+// Next returns the position of the first item neither answered nor skipped,
+// or -1.
 func (b Block) Next() int {
 	for i, a := range b.Answers {
-		if a == nil {
+		if a == nil && !b.IsSkipped(i) {
 			return i
 		}
 	}
@@ -307,6 +325,9 @@ func BlockByID(ctx context.Context, q Querier, id string) (Block, bool, error) {
 	}
 	b.Day, b.Completed = review.Day(day), completed.Valid
 	if err := blockItems(ctx, q, &b); err != nil {
+		return b, false, err
+	}
+	if err := skippedPositions(ctx, q, &b); err != nil {
 		return b, false, err
 	}
 	return b, true, nil

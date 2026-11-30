@@ -1,0 +1,244 @@
+package workspace
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+
+	"github.com/us0p/alexandria-app/internal/links"
+	"github.com/us0p/alexandria-app/internal/progress"
+	"github.com/us0p/alexandria-app/internal/projection"
+	"github.com/us0p/alexandria-app/internal/questions"
+	"github.com/us0p/alexandria-app/internal/review"
+)
+
+// ErrInvalidReport is returned by ReportQuestion for an unknown reason.
+var ErrInvalidReport = errors.New("workspace: unknown Question Report reason")
+
+// ErrAlreadyAnswered is returned by ReportQuestion for a Question that was
+// answered already: a Report is made before answering, in place of it.
+var ErrAlreadyAnswered = errors.New("workspace: the Question was already answered")
+
+// ErrReported is returned by Answer for a Question the user reported: it is
+// skipped, not answered.
+var ErrReported = errors.New("workspace: the Question was reported and skipped")
+
+// ReportQuestion records a Question Report on the Question at position pos
+// of a block: the user flags it as flawed instead of answering it.
+//
+// The Question is skipped. No answer is recorded, so the Claim's FSRS
+// schedule is untouched and the Claim stays due: the plan still lists it,
+// and the next block asks it again with another Question (the reported one
+// is excluded from the Claim's pool at once). The block advances to the next
+// position, a skipped position counting as resolved; when the last position
+// is resolved the block completes, earning XP only if at least one Question
+// was answered. The Report counts as Question Feedback evidence (Clarity for
+// ambiguous, gives_answer_away and missing_context; Relevance for
+// irrelevant), and starts the rewrite of the Question in the background.
+//
+// Reporting a position already reported returns the block unchanged;
+// reporting one already answered fails with ErrAlreadyAnswered.
+func (w *Workspace) ReportQuestion(ctx context.Context, blockID string, pos int, reason questions.ReportReason, comment string) (ReviewBlock, error) {
+	if !reason.Valid() {
+		return ReviewBlock{}, fmt.Errorf("reason %q: %w", reason, ErrInvalidReport)
+	}
+	rb, err := w.reportQuestion(ctx, blockID, pos, reason, comment)
+	if err != nil {
+		return rb, err
+	}
+	w.kickRewrites()
+	return rb, nil
+}
+
+func (w *Workspace) reportQuestion(ctx context.Context, blockID string, pos int, reason questions.ReportReason, comment string) (ReviewBlock, error) {
+	w.rv.mu.Lock()
+	defer w.rv.mu.Unlock()
+	rb, err := w.Block(ctx, blockID)
+	if err != nil {
+		return rb, err
+	}
+	if pos < 0 || pos >= len(rb.Items) {
+		return rb, fmt.Errorf("block %s position %d: %w", blockID, pos, ErrUnknownBlock)
+	}
+	if rb.Answers[pos] != nil {
+		return rb, ErrAlreadyAnswered
+	}
+	if rb.IsSkipped(pos) {
+		return rb, nil
+	}
+	item := rb.Items[pos]
+	if _, err := record(ctx, w, questions.ReportedKind, questions.Reported{
+		BlockID: blockID, Position: pos, ClaimID: item.ClaimID, QuestionID: item.QuestionID, Reason: reason, Comment: comment,
+	}); err != nil {
+		return rb, err
+	}
+	if rb.Resolved()+1 == len(rb.Items) {
+		xp := 0
+		if rb.Answered() > 0 {
+			xp = progress.XPPerBlock
+		}
+		if _, err := record(ctx, w, review.BlockCompletedKind, review.BlockCompleted{BlockID: blockID, Day: string(rb.Day), XP: xp}); err != nil {
+			return rb, err
+		}
+		if rb.Day == w.rv.today() && rb.Answered() > 0 {
+			if err := w.noteReviewCleared(ctx, rb.Day); err != nil {
+				return rb, err
+			}
+		}
+	}
+	return w.Block(ctx, blockID)
+}
+
+// rewriter runs the rewrite of reported Questions in the background: one
+// run at a time, started by a Report, by opening the Workspace (so the
+// rewrites that failed, or were cut short by closing the app, are retried)
+// and by RetryRewrites.
+type rewriter struct {
+	// runMu serializes runs, so two Reports on one Question can never be
+	// rewritten twice.
+	runMu sync.Mutex
+
+	mu      sync.Mutex
+	running bool
+	again   bool
+	closed  bool
+	cancel  context.CancelFunc
+	ctx     context.Context
+	wg      sync.WaitGroup
+	log     *slog.Logger
+}
+
+func newRewriter(log *slog.Logger) *rewriter {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	return &rewriter{ctx: ctx, cancel: cancel, log: log}
+}
+
+func (r *rewriter) kick(w *Workspace) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return
+	}
+	if r.running {
+		r.again = true
+		return
+	}
+	r.running = true
+	r.wg.Add(1)
+	go func() {
+		defer r.wg.Done()
+		for {
+			if _, err := w.RewriteReports(r.ctx); err != nil && r.ctx.Err() == nil {
+				r.log.Warn("rewrite reported questions", "err", err)
+			}
+			r.mu.Lock()
+			if !r.again || r.closed {
+				r.running, r.again = false, false
+				r.mu.Unlock()
+				return
+			}
+			r.again = false
+			r.mu.Unlock()
+		}
+	}()
+}
+
+func (r *rewriter) stop() {
+	r.mu.Lock()
+	r.closed = true
+	r.mu.Unlock()
+	r.cancel()
+	r.wg.Wait()
+}
+
+func (w *Workspace) kickRewrites() {
+	if w.rw != nil && w.rv.cfg.NewGenerator != nil {
+		w.rw.kick(w)
+	}
+}
+
+// RetryRewrites starts another run of the rewrite job in the background,
+// for example after the settings changed or a failure was fixed.
+func (w *Workspace) RetryRewrites() { w.kickRewrites() }
+
+// RewriteReports rewrites every reported Question still waiting for it and
+// returns how many it replaced or retired. For each one it asks the LLM for
+// a new version from the same Claim, given the old Question and the reasons
+// and comments of its Reports. Only when the new Question exists is the old
+// one Retired (reason RemovedReplaced), in a single event that also adds the
+// new one to the pool, linked to the old.
+//
+// A Question the LLM cannot rewrite (derived formats, Link items) is Retired
+// at once with RemovedReported. When a rewrite fails, the old Question stays
+// excluded from sessions but not Retired, and the next run tries again; the
+// run goes on with the others and returns the failures joined. A failure
+// that affects every call (no key, Budget, network) ends the run.
+func (w *Workspace) RewriteReports(ctx context.Context) (int, error) {
+	if w.rw == nil {
+		return 0, nil
+	}
+	w.rw.runMu.Lock()
+	defer w.rw.runMu.Unlock()
+	pending, err := projection.PendingRewrites(ctx, w.cache.DB())
+	if err != nil {
+		return 0, err
+	}
+	var (
+		done   int
+		errs   []error
+		makeG  = w.rv.cfg.NewGenerator
+		claims = func(id string) (projection.ClaimRow, bool, error) { return projection.ClaimByID(ctx, w.cache.DB(), id) }
+	)
+	for _, p := range pending {
+		old := p.Question
+		if links.IsItemID(old.ClaimID) || !questions.Rewritable(old.Question) {
+			if _, err := record(ctx, w, questions.RetiredKind, questions.Retired{QuestionID: old.ID, Reason: questions.RemovedReported}); err != nil {
+				return done, errors.Join(append(errs, err)...)
+			}
+			done++
+			continue
+		}
+		row, ok, err := claims(old.ClaimID)
+		if err != nil {
+			return done, errors.Join(append(errs, err)...)
+		}
+		if !ok || row.Inactive {
+			// The Claim is gone (or Retired): its Questions go with it.
+			continue
+		}
+		if makeG == nil {
+			return done, ErrReviewOff
+		}
+		g, err := makeG(ctx)
+		if err != nil {
+			return done, errors.Join(append(errs, err)...)
+		}
+		nq, err := g.Rewrite(ctx, row.Claim, old.Question, p.Reports)
+		if err != nil {
+			if ctx.Err() != nil || pausesQueue(err) {
+				return done, errors.Join(append(errs, err)...)
+			}
+			errs = append(errs, fmt.Errorf("rewrite question %s: %w", old.ID, err))
+			continue
+		}
+		pool, err := projection.QuestionPool(ctx, w.cache.DB(), old.ClaimID)
+		if err != nil {
+			return done, errors.Join(append(errs, err)...)
+		}
+		if inPool(pool, nq.ID) {
+			// The model wrote a Question the pool has (or had) already.
+			errs = append(errs, fmt.Errorf("rewrite question %s: the new Question is already in the pool", old.ID))
+			continue
+		}
+		if _, err := record(ctx, w, questions.RewrittenKind, questions.Rewritten{OldID: old.ID, New: nq}); err != nil {
+			return done, errors.Join(append(errs, err)...)
+		}
+		done++
+	}
+	return done, errors.Join(errs...)
+}
