@@ -42,6 +42,9 @@ type Request struct {
 	Temperature float64
 	// MaxTokens caps the output tokens; 0 leaves the provider default.
 	MaxTokens int
+	// Purpose says why the call is made (one of the Purpose constants); it
+	// is recorded with the usage and never sent to the provider.
+	Purpose string
 }
 
 // Response is the model's answer.
@@ -52,6 +55,8 @@ type Response struct {
 	Usage Usage
 	// Model is the model that answered.
 	Model string
+	// Provider names the provider that answered ("gemini", "openai").
+	Provider string
 }
 
 // Usage counts the tokens of one call.

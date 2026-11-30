@@ -136,6 +136,7 @@ func (g Generator) Generate(ctx context.Context, needs []Need) (Result, error) {
 	}
 	resp, err := g.LLM.Generate(ctx, llm.Request{
 		System:      SystemPrompt,
+		Purpose:     llm.PurposeQuestionGeneration,
 		User:        user,
 		Schema:      Schema,
 		SchemaName:  "questions",

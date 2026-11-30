@@ -25,6 +25,7 @@ import (
 	"github.com/us0p/alexandria-app/internal/eventlog"
 	"github.com/us0p/alexandria-app/internal/library"
 	"github.com/us0p/alexandria-app/internal/projection"
+	"github.com/us0p/alexandria-app/internal/usage"
 )
 
 // ErrLibraryInUse is returned by Open when the Library is already open in
@@ -56,6 +57,9 @@ type Config struct {
 	// Continuity sets up Claim matching and Contradictions (M7); its zero
 	// value leaves them off.
 	Continuity ContinuityConfig
+	// Prices stamps each LLM call with the price of its model; nil records
+	// calls without a price.
+	Prices usage.PriceSource
 }
 
 // Workspace is an open Library.
@@ -70,6 +74,7 @@ type Workspace struct {
 	ch       *challenger
 	clock    eventlog.Clock
 	edits    NoteEditConfig
+	prices   usage.PriceSource
 
 	// writeMu serializes appending events and projecting them.
 	writeMu sync.Mutex
@@ -104,7 +109,7 @@ func Open(ctx context.Context, root string, cfg Config) (*Workspace, error) {
 	}
 	w := &Workspace{
 		root: root, log: log, cache: c, snapPath: filepath.Join(filepath.Dir(c.Path()), snapshotFile),
-		clock: cfg.Clock, edits: cfg.NoteEdits, rv: newReviewer(cfg), ch: newChallenger(cfg.Challenges),
+		clock: cfg.Clock, edits: cfg.NoteEdits, prices: cfg.Prices, rv: newReviewer(cfg), ch: newChallenger(cfg.Challenges),
 	}
 	if err := w.loadApplied(ctx); err != nil {
 		_ = w.Close()
@@ -139,7 +144,7 @@ func Open(ctx context.Context, root string, cfg Config) (*Workspace, error) {
 
 // Projectors are the cache tables of a workspace.
 func Projectors() []cache.Projector {
-	return []cache.Projector{projection.Notes{}, projection.Claims{}, projection.Review{}, projection.NoteEdits{}, projection.Challenges{}, projection.Coins{}, projection.Links{}, projection.Economy{}}
+	return []cache.Projector{projection.Notes{}, projection.Claims{}, projection.Review{}, projection.NoteEdits{}, projection.Challenges{}, projection.Coins{}, projection.Links{}, projection.Usage{}, projection.Economy{}}
 }
 
 // ProjectorsIn are the Projectors with the day boundary of loc (nil is
@@ -152,6 +157,9 @@ func ProjectorsIn(loc *time.Location) []cache.Projector {
 	for i, p := range ps {
 		if _, ok := p.(projection.Economy); ok {
 			ps[i] = projection.Economy{Location: loc}
+		}
+		if _, ok := p.(projection.Usage); ok {
+			ps[i] = projection.Usage{Location: loc}
 		}
 	}
 	return ps

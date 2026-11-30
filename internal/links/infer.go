@@ -84,6 +84,7 @@ func (in Inferrer) Infer(ctx context.Context, x InferInput) (Inferred, error) {
 	out := Inferred{ItemID: x.ItemID, SourceHash: x.SourceHash, TargetHash: x.TargetHash, PromptVersion: InferPromptVersion, Model: in.Model}
 	resp, err := in.LLM.Generate(ctx, llm.Request{
 		System:      InferPrompt,
+		Purpose:     llm.PurposeLinkInference,
 		User:        inferContent(x),
 		Schema:      InferSchema,
 		SchemaName:  "relation",

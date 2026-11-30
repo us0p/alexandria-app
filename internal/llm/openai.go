@@ -111,7 +111,7 @@ func (o *OpenAI) Generate(ctx context.Context, req Request) (Response, error) {
 	if err := o.do(ctx, http.MethodPost, "/chat/completions", body, &out); err != nil {
 		return Response{}, err
 	}
-	resp := Response{Model: out.Model, Usage: Usage{
+	resp := Response{Model: out.Model, Provider: "openai", Usage: Usage{
 		Input:  out.Usage.PromptTokens,
 		Output: out.Usage.CompletionTokens,
 		Total:  out.Usage.TotalTokens,

@@ -447,6 +447,7 @@ func (w *Workspace) Answer(ctx context.Context, blockID string, pos int, text st
 	if err != nil {
 		return Correction{}, err
 	}
+	corrector.LLM = w.recordingLLM(corrector.LLM)
 	item, q, c := rb.Items[pos], rb.Questions[pos], rb.Claims[pos]
 	in := review.CorrectionInput{Claim: c.Text, Source: c.Quote, Question: q.Prompt, Expected: q.Answer, Answer: text}
 	if l := rb.Links[pos]; l != nil {
@@ -678,6 +679,7 @@ func (w *Workspace) questionsFor(ctx context.Context, reqs []QuestionRequest) ([
 	if err != nil {
 		return nil, err
 	}
+	g.LLM = w.recordingLLM(g.LLM)
 	for start := 0; start < len(needs); start += questions.MaxBatch {
 		end := min(start+questions.MaxBatch, len(needs))
 		res, err := g.Generate(ctx, needs[start:end])

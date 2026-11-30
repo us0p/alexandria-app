@@ -113,7 +113,8 @@ func (j Judge) Judge(ctx context.Context, a, b Claim, titleA, titleB string, sim
 	title := func(s string) string { return strings.ReplaceAll(esc(s), `"`, "'") }
 	user := fmt.Sprintf("<a note=\"%s\">%s</a>\n<b note=\"%s\">%s</b>", title(titleA), esc(a.Text), title(titleB), esc(b.Text))
 	resp, err := j.LLM.Generate(ctx, llm.Request{
-		System: ContradictionPrompt, User: user, Schema: ContradictionSchema, SchemaName: "contradiction",
+		System:  ContradictionPrompt,
+		Purpose: llm.PurposeContradiction, User: user, Schema: ContradictionSchema, SchemaName: "contradiction",
 		Temperature: 0, MaxTokens: 512,
 	})
 	out := ContradictionJudged{

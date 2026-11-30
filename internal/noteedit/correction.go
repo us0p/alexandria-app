@@ -101,6 +101,7 @@ func (c Corrector) ProposeCorrection(ctx context.Context, claim claims.Claim, sr
 
 	resp, err := c.LLM.Generate(ctx, llm.Request{
 		System:      CorrectionPrompt,
+		Purpose:     llm.PurposeNoteCorrection,
 		User:        correctionInput(n, lines, offset, first, last, claim, userComment),
 		Schema:      CorrectionSchema,
 		SchemaName:  "correction",

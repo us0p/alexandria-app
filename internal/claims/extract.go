@@ -105,6 +105,7 @@ func (x Extractor) ExtractNew(ctx context.Context, n library.Note, known []strin
 	}
 	resp, err := x.LLM.Generate(ctx, llm.Request{
 		System:      SystemPrompt,
+		Purpose:     llm.PurposeClaimExtraction,
 		User:        userContent(n, content) + knownContent(known),
 		Schema:      Schema,
 		SchemaName:  "claims",
