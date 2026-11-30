@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/us0p/alexandria-app/internal/applang"
 	"github.com/us0p/alexandria-app/internal/llm"
 	"github.com/us0p/alexandria-app/internal/settings"
 )
@@ -29,7 +30,7 @@ func TestLoadWithoutFileGivesDefaults(t *testing.T) {
 func TestSaveWritesMode0600AndRoundTrips(t *testing.T) {
 	dir := t.TempDir()
 	s := &settings.Store{ConfigDir: dir}
-	want := settings.Settings{Provider: settings.ProviderOpenAI, Model: "llama3", APIKey: " sk-secret ", BaseURL: "http://localhost:11434/v1", DailyTokenBudget: 5000, NewClaimsPerDay: 3, NewLinksPerDay: 2}
+	want := settings.Settings{Provider: settings.ProviderOpenAI, Model: "llama3", APIKey: " sk-secret ", BaseURL: "http://localhost:11434/v1", DailyTokenBudget: 5000, NewClaimsPerDay: 3, NewLinksPerDay: 2, AppLanguage: applang.EN}
 	if err := s.Save(want); err != nil {
 		t.Fatal(err)
 	}

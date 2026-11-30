@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/us0p/alexandria-app/internal/applang"
 	"github.com/us0p/alexandria-app/internal/cache"
 	"github.com/us0p/alexandria-app/internal/eventlog"
 	"github.com/us0p/alexandria-app/internal/library"
@@ -60,6 +61,9 @@ type Config struct {
 	// Prices stamps each LLM call with the price of its model; nil records
 	// calls without a price.
 	Prices usage.PriceSource
+	// AppLanguage returns this machine's App Language, used while the
+	// Library has not recorded its own choice; nil means applang.Default.
+	AppLanguage func() applang.Language
 }
 
 // Workspace is an open Library.
@@ -76,6 +80,10 @@ type Workspace struct {
 	clock    eventlog.Clock
 	edits    NoteEditConfig
 	prices   usage.PriceSource
+	// defaultLang is Config.AppLanguage.
+	defaultLang func() applang.Language
+	// trMu serializes Translations (see ensureTranslated).
+	trMu sync.Mutex
 
 	// writeMu serializes appending events and projecting them.
 	writeMu sync.Mutex
@@ -110,7 +118,7 @@ func Open(ctx context.Context, root string, cfg Config) (*Workspace, error) {
 	}
 	w := &Workspace{
 		root: root, log: log, cache: c, snapPath: filepath.Join(filepath.Dir(c.Path()), snapshotFile),
-		clock: cfg.Clock, edits: cfg.NoteEdits, prices: cfg.Prices, rv: newReviewer(cfg), rw: newRewriter(cfg.Review.Log), ch: newChallenger(cfg.Challenges),
+		clock: cfg.Clock, edits: cfg.NoteEdits, prices: cfg.Prices, rv: newReviewer(cfg), rw: newRewriter(cfg.Review.Log), ch: newChallenger(cfg.Challenges), defaultLang: cfg.AppLanguage,
 	}
 	if err := w.loadApplied(ctx); err != nil {
 		_ = w.Close()
@@ -147,7 +155,7 @@ func Open(ctx context.Context, root string, cfg Config) (*Workspace, error) {
 
 // Projectors are the cache tables of a workspace.
 func Projectors() []cache.Projector {
-	return []cache.Projector{projection.Notes{}, projection.Claims{}, projection.Review{}, projection.NoteEdits{}, projection.Challenges{}, projection.Coins{}, projection.Links{}, projection.Usage{}, projection.Rereads{}, projection.Economy{}}
+	return []cache.Projector{projection.Notes{}, projection.Claims{}, projection.Review{}, projection.NoteEdits{}, projection.Challenges{}, projection.Coins{}, projection.Links{}, projection.Usage{}, projection.Rereads{}, projection.Translations{}, projection.Economy{}}
 }
 
 // ProjectorsIn are the Projectors with the day boundary of loc (nil is

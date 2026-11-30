@@ -219,6 +219,7 @@ func (w *Workspace) RewriteReports(ctx context.Context) (int, error) {
 			return done, errors.Join(append(errs, err)...)
 		}
 		g.LLM = w.recordingLLM(g.LLM)
+		g.Language = w.appLang(ctx)
 		nq, err := g.Rewrite(ctx, row.Claim, old.Question, p.Reports)
 		if err != nil {
 			if ctx.Err() != nil || pausesQueue(err) {

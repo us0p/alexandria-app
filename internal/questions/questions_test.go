@@ -281,7 +281,7 @@ func TestDistractorsGetCloserAsTheTierRises(t *testing.T) {
 			t.Errorf("system prompt lacks %q", w)
 		}
 	}
-	if questions.PromptVersion != 2 {
+	if questions.PromptVersion != 3 {
 		t.Errorf("PromptVersion = %d", questions.PromptVersion)
 	}
 

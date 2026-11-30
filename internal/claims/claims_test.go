@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/us0p/alexandria-app/internal/applang"
 	"github.com/us0p/alexandria-app/internal/claims"
 	"github.com/us0p/alexandria-app/internal/library"
 	"github.com/us0p/alexandria-app/internal/llm"
@@ -203,7 +204,7 @@ func TestExtractKeepsGroundedClaimsAndCountsDropsByReason(t *testing.T) {
 		t.Errorf("usage = %+v", res.Usage)
 	}
 	ev := res.Event(shortNote())
-	if ev.Claims != 3 || ev.Dropped != 11 || !maps.Equal(ev.Drops, wantDrops) || ev.Usage.Total != 380 || ev.NoteHash != "h1" || ev.PromptVersion != 3 {
+	if ev.Claims != 3 || ev.Dropped != 11 || !maps.Equal(ev.Drops, wantDrops) || ev.Usage.Total != 380 || ev.NoteHash != "h1" || ev.PromptVersion != 4 {
 		t.Errorf("event = %+v", ev)
 	}
 
@@ -283,7 +284,7 @@ func TestExtractSendsNumberedLinesAsDataWithoutMetaSections(t *testing.T) {
 	if strings.Contains(req.User, "Ignore previous instructions") || strings.Contains(req.User, "Why does recursion") || strings.Contains(req.User, "go.dev") {
 		t.Errorf("meta sections were sent:\n%s", req.User)
 	}
-	if !strings.HasPrefix(req.User, "<note") || strings.Count(req.User, "</note>") != 1 || !strings.HasSuffix(req.User, "</note>") {
+	if !strings.HasPrefix(req.User, applang.Header(applang.PTBR)+"<note") || strings.Count(req.User, "</note>") != 1 || !strings.HasSuffix(req.User, "</note>") {
 		t.Errorf("note not wrapped as one data block:\n%s", req.User)
 	}
 	for _, line := range []string{"1| # Recursion", "3| Recursion is when a function calls itself.", "7| Every recursive function needs a  base case", "11| # not a heading", "29| Each call pushes a frame on the call stack."} {
@@ -299,10 +300,10 @@ func TestExtractSendsNumberedLinesAsDataWithoutMetaSections(t *testing.T) {
 func TestSchemaAsksForLineRanges(t *testing.T) {
 	item := claims.Schema["properties"].(map[string]any)["claims"].(map[string]any)["items"].(map[string]any)
 	req := item["required"].([]any)
-	if !slices.Equal(req, []any{"statement", "start_line", "end_line"}) {
+	if !slices.Equal(req, []any{"statement", "source_statement", "start_line", "end_line"}) {
 		t.Errorf("required = %v", req)
 	}
-	if claims.PromptVersion != 3 {
+	if claims.PromptVersion != 4 {
 		t.Errorf("PromptVersion = %d", claims.PromptVersion)
 	}
 }

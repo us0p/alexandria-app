@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/us0p/alexandria-app/internal/applang"
 	"github.com/us0p/alexandria-app/internal/library"
 	"github.com/us0p/alexandria-app/internal/llm"
 )
@@ -17,6 +18,9 @@ type Extractor struct {
 	// Model names the model in the recorded Claims when the provider does
 	// not report one.
 	Model string
+	// Language is the App Language the statements are written in; unknown
+	// means applang.Default.
+	Language applang.Language
 }
 
 // Why a statement from the model did not become a Claim.
@@ -79,8 +83,11 @@ const maxOutputTokens = 4096
 type answer struct {
 	Claims []struct {
 		Statement string `json:"statement"`
-		StartLine int    `json:"start_line"`
-		EndLine   int    `json:"end_line"`
+		// SourceStatement is the statement in the note's language, for
+		// the grounding check only; it is never stored.
+		SourceStatement string `json:"source_statement"`
+		StartLine       int    `json:"start_line"`
+		EndLine         int    `json:"end_line"`
 	} `json:"claims"`
 }
 
@@ -106,7 +113,7 @@ func (x Extractor) ExtractNew(ctx context.Context, n library.Note, known []strin
 	resp, err := x.LLM.Generate(ctx, llm.Request{
 		System:      SystemPrompt,
 		Purpose:     llm.PurposeClaimExtraction,
-		User:        userContent(n, content) + knownContent(known),
+		User:        applang.Header(x.Language) + userContent(n, content) + knownContent(known),
 		Schema:      Schema,
 		SchemaName:  "claims",
 		Temperature: 0,
@@ -143,7 +150,7 @@ func (x Extractor) ExtractNew(ctx context.Context, n library.Note, known []strin
 			continue
 		}
 		p, reason := b.passage(c.StartLine, c.EndLine)
-		if reason == "" && !Supported(text, p.quote, p.context) {
+		if reason == "" && !Supported(groundingText(text, c.SourceStatement), p.quote, p.context) {
 			reason = DropUnsupported
 		}
 		if reason != "" {
@@ -156,7 +163,7 @@ func (x Extractor) ExtractNew(ctx context.Context, n library.Note, known []strin
 			NotePath: n.Path, NoteID: n.ID, NoteHash: n.Hash,
 			Text: text, Quote: p.quote, Section: p.section,
 			StartLine: p.start, EndLine: p.end,
-			PromptVersion: PromptVersion, Model: res.Model,
+			PromptVersion: PromptVersion, Model: res.Model, Language: x.Language.OrDefault(),
 		})
 	}
 	return res, nil
@@ -332,4 +339,15 @@ func userContent(n library.Note, content string) string {
 	content = strings.ReplaceAll(content, "</note>", "<\\/note>")
 	title := strings.ReplaceAll(n.DisplayTitle(), `"`, "'")
 	return fmt.Sprintf("<note title=\"%s\">\n%s\n</note>", title, content)
+}
+
+// groundingText is the wording the grounding check compares with the note:
+// the model's rendering of the statement in the note's own language when it
+// gave one, since a statement in the App Language shares no words with a
+// note in another.
+func groundingText(statement, source string) string {
+	if s := strings.TrimSpace(source); s != "" {
+		return s
+	}
+	return statement
 }

@@ -400,6 +400,7 @@ func (c *continuity) contradictions(ctx context.Context, live []projection.Claim
 		return false, nil
 	}
 	judge.LLM = c.w.recordingLLM(judge.LLM)
+	judge.Language = c.w.appLang(ctx)
 	worked := false
 	for _, p := range pairs[:min(left, len(pairs))] {
 		j, err := judge.Judge(ctx, p.A.Claim, p.B.Claim, c.title(p.A.NotePath), c.title(p.B.NotePath), p.Similarity)

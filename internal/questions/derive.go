@@ -47,7 +47,7 @@ func Cloze(c claims.Claim, tier Tier) (q Question, ok bool) {
 	}
 	re := regexp.MustCompile(`(?i)(^|[^\p{L}\p{N}])` + regexp.QuoteMeta(best) + `($|[^\p{L}\p{N}])`)
 	prompt := re.ReplaceAllString(c.Text, "${1}"+Blank+"${2}")
-	return withID(Question{ClaimID: c.ID, Format: FormatCloze, Tier: tier, Prompt: prompt, Answer: best}), true
+	return withID(Question{ClaimID: c.ID, Format: FormatCloze, Tier: tier, Prompt: prompt, Answer: best, Language: c.Language}), true
 }
 
 func hasLetter(w string) bool {
@@ -63,5 +63,5 @@ func hasLetter(w string) bool {
 // the Claim itself, which is true.
 func TrueStatement(c claims.Claim, tier Tier) Question {
 	truth := true
-	return withID(Question{ClaimID: c.ID, Format: FormatTrueFalse, Tier: tier, Prompt: c.Text, Answer: c.Text, Truth: &truth})
+	return withID(Question{ClaimID: c.ID, Format: FormatTrueFalse, Tier: tier, Prompt: c.Text, Answer: c.Text, Truth: &truth, Language: c.Language})
 }

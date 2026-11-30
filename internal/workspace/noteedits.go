@@ -228,7 +228,7 @@ func (w *Workspace) proposeCorrection(ctx context.Context, c claims.Claim, comme
 	if err != nil {
 		return noteedit.Edit{}, err
 	}
-	e, _, err := noteedit.Corrector{LLM: w.recordingLLM(p)}.ProposeCorrection(ctx, c, src, comment, w.now().Now())
+	e, _, err := noteedit.Corrector{LLM: w.recordingLLM(p), Language: w.appLang(ctx)}.ProposeCorrection(ctx, c, src, comment, w.now().Now())
 	if err != nil {
 		return noteedit.Edit{}, err
 	}
