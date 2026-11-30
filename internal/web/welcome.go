@@ -5,18 +5,22 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/us0p/alexandria-app/internal/i18n"
 )
 
 // The steps of the first-run guide ("Boas-vindas"), in order. Every step
 // can be skipped and redone later: the Library from "Hoje", the rest from
 // "Configurações".
 const (
-	stepLibrary = "library"
-	stepLLM     = "llm"
-	stepModel   = "model"
+	stepLanguage = "language"
+	stepLibrary  = "library"
+	stepLLM      = "llm"
+	stepModel    = "model"
 )
 
 var welcomeSteps = []struct{ ID, LabelKey string }{
+	{stepLanguage, "welcome.step_language"},
 	{stepLibrary, "welcome.step_library"},
 	{stepLLM, "welcome.step_llm"},
 	{stepModel, "welcome.step_model"},
@@ -27,6 +31,8 @@ type welcomeView struct {
 	Notice *notice
 	Step   string
 	Steps  []welcomeStep
+	// Language step: the App Language in force.
+	Language i18n.Lang
 	// Next is the step after this one, or "" on the last.
 	Next string
 	// Library step.
@@ -51,11 +57,12 @@ func validStep(step string) string {
 			return step
 		}
 	}
-	return stepLibrary
+	return stepLanguage
 }
 
 func (s *Server) registerWelcome() {
 	s.mux.HandleFunc("GET /welcome", s.page(s.welcomePage))
+	s.mux.HandleFunc("POST /welcome/language", s.handleWelcomeLanguage)
 	s.mux.HandleFunc("POST /welcome/library", s.handleWelcomeLibrary)
 	s.mux.HandleFunc("POST /welcome/llm", s.handleWelcomeLLM)
 	s.mux.HandleFunc("POST /welcome/done", s.handleWelcomeDone)
@@ -75,7 +82,7 @@ func (s *Server) welcomePage(q url.Values) appView {
 // welcome builds step of the guide. provider previews another LLM provider
 // on the LLM step, as the select of "Configurações" does.
 func (s *Server) welcome(step string, n *notice, provider string) appView {
-	v := welcomeView{Notice: n, Step: step}
+	v := welcomeView{Notice: n, Step: step, Language: s.language()}
 	current := 0
 	for i, st := range welcomeSteps {
 		if st.ID == step {

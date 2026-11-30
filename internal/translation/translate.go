@@ -149,7 +149,7 @@ func (t Translator) Translate(ctx context.Context, lang applang.Language, src So
 		} `json:"items"`
 	}
 	if err := json.Unmarshal([]byte(stripFence(resp.Text)), &a); err != nil {
-		return res, &llm.Error{Kind: llm.KindInvalidResponse, Message: fmt.Sprintf("a tradução não segue o formato pedido: %v", err)}
+		return res, &llm.Error{Kind: llm.KindInvalidResponse, Message: fmt.Sprintf("a tradução não segue o formato pedido: %v", err), Code: llm.CodeBadFormat, Args: []any{"err", err}}
 	}
 	// The call's usage is shared by its items; each records its share.
 	share := llm.Usage{Input: resp.Usage.Input / n, Output: resp.Usage.Output / n, Total: resp.Usage.Total / n}

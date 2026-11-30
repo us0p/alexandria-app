@@ -15,7 +15,7 @@ import (
 )
 
 // ErrTranslationOff is returned when no LLM is set up for Translations.
-var ErrTranslationOff = &llm.Error{Kind: llm.KindNotConfigured, Message: "as traduções estão desligadas"}
+var ErrTranslationOff = &llm.Error{Kind: llm.KindNotConfigured, Message: "as traduções estão desligadas", Code: llm.CodeTranslationOff}
 
 // AppLanguage returns the App Language (ADR 0007). The Library's own choice
 // (the last app.language_set in its log, the same on every device) wins; a

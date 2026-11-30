@@ -14,27 +14,27 @@ import (
 func TestFirstRunOpensTheGuideInsteadOfToday(t *testing.T) {
 	srv := newServerWith(t, Options{FirstRun: true, Picker: picker("", nil)})
 	body := do(t, srv, http.MethodGet, "/").Body.String()
-	mustContain(t, body, "Boas-vindas ao Alexandria", "1. Escolha a pasta da Biblioteca", `aria-current="step"`,
-		"Escolher pasta", `href="/welcome?step=llm"`, "Pular configuração")
+	mustContain(t, body, "Boas-vindas ao Alexandria", "1. Escolha o idioma", `aria-current="step"`,
+		`href="/welcome?step=library"`, "Pular configuração")
 	mustNotContain(t, body, "Caminho da pasta")
 
 	plain := newServerWith(t, Options{})
 	mustNotContain(t, do(t, plain, http.MethodGet, "/").Body.String(), "Boas-vindas")
-	mustContain(t, do(t, plain, http.MethodGet, "/welcome").Body.String(), "Boas-vindas", "1. Escolha a pasta da Biblioteca")
+	mustContain(t, do(t, plain, http.MethodGet, "/welcome").Body.String(), "Boas-vindas", "1. Escolha o idioma")
 }
 
 func TestWelcomeStepsAndUnknownStep(t *testing.T) {
 	srv := newServerWith(t, Options{Settings: &fakeSettings{st: settings.Defaults()}, Model: &fakeModel{status: ModelStatus{Bytes: 127 << 20, BundledRuntime: true}}})
 	body := do(t, srv, http.MethodGet, "/welcome?step=llm").Body.String()
-	mustContain(t, body, "2. Configure o provedor de IA", "Testar conexão", `hx-post="/settings/test"`,
+	mustContain(t, body, "3. Configure o provedor de IA", "Testar conexão", `hx-post="/settings/test"`,
 		`name="dailyTokenBudget" value="200000"`, "Salvar e continuar", `href="/welcome?step=model"`)
 
 	body = do(t, srv, http.MethodGet, "/welcome?step=model").Body.String()
-	mustContain(t, body, "3. Baixe o modelo de similaridade", "Download de cerca de <strong>127 MB</strong>",
+	mustContain(t, body, "4. Baixe o modelo de similaridade", "Download de cerca de <strong>127 MB</strong>",
 		"Baixar modelo de similaridade", "Concluir")
 	mustNotContain(t, body, `>Pular</a>`)
 
-	mustContain(t, do(t, srv, http.MethodGet, "/welcome?step=nope").Body.String(), "1. Escolha a pasta da Biblioteca")
+	mustContain(t, do(t, srv, http.MethodGet, "/welcome?step=nope").Body.String(), "1. Escolha o idioma")
 	mustContain(t, do(t, srv, http.MethodGet, "/welcome?step=llm&provider=openai").Body.String(), "URL base", "llama3.2")
 }
 
@@ -54,7 +54,7 @@ func TestWelcomeOpensTheLibraryAndAppliesTheFirstScan(t *testing.T) {
 
 func TestWelcomeLibraryByTypedPath(t *testing.T) {
 	srv := newServerWith(t, Options{FirstRun: true, Opener: fakeOpener{"/lib": fixtureLibrary()}.open})
-	body := do(t, srv, http.MethodGet, "/welcome").Body.String()
+	body := do(t, srv, http.MethodGet, "/welcome?step=library").Body.String()
 	mustContain(t, body, "Caminho da pasta", "Abrir pasta")
 
 	mustContain(t, post(t, srv, "/welcome/library", url.Values{"path": {"  /lib "}}).Body.String(), "Biblioteca aberta.", "/lib")
@@ -76,7 +76,7 @@ func TestWelcomeLibraryErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			body := post(t, newServerWith(t, tt.opts), "/welcome/library", tt.form).Body.String()
-			mustContain(t, body, tt.want, "1. Escolha a pasta da Biblioteca")
+			mustContain(t, body, tt.want, "2. Escolha a pasta da Biblioteca")
 			mustNotContain(t, body, "Biblioteca aberta.")
 		})
 	}
@@ -89,7 +89,7 @@ func TestWelcomeSavesTheProviderAndKeepsTheLimits(t *testing.T) {
 	srv := newServerWith(t, Options{Settings: fs, Model: &fakeModel{}})
 	form := url.Values{"provider": {"gemini"}, "model": {"gemini-x"}, "apiKey": {secretKey}, "dailyTokenBudget": {"777"}, "newClaimsPerDay": {"4"}, "newLinksPerDay": {"3"}}
 	body := postForm(t, srv, "/welcome/llm", form).Body.String()
-	mustContain(t, body, "Provedor de IA salvo.", "3. Baixe o modelo de similaridade")
+	mustContain(t, body, "Provedor de IA salvo.", "4. Baixe o modelo de similaridade")
 	if strings.Contains(body, secretKey) {
 		t.Fatal("the guide renders the key")
 	}
@@ -100,10 +100,10 @@ func TestWelcomeSavesTheProviderAndKeepsTheLimits(t *testing.T) {
 
 	bad := url.Values{"provider": {"openai"}, "model": {""}, "dailyTokenBudget": {"777"}, "newClaimsPerDay": {"4"}}
 	body = postForm(t, srv, "/welcome/llm", bad).Body.String()
-	mustContain(t, body, "Não foi possível salvar: informe o modelo.", "2. Configure o provedor de IA")
+	mustContain(t, body, "Não foi possível salvar: informe o modelo.", "3. Configure o provedor de IA")
 
 	noBackend := newServerWith(t, Options{})
-	mustContain(t, postForm(t, noBackend, "/welcome/llm", form).Body.String(), "3. Baixe o modelo de similaridade")
+	mustContain(t, postForm(t, noBackend, "/welcome/llm", form).Body.String(), "4. Baixe o modelo de similaridade")
 	mustContain(t, do(t, noBackend, http.MethodGet, "/welcome?step=llm").Body.String(), "não estão disponíveis neste modo")
 }
 
@@ -132,7 +132,7 @@ func TestThemeToggleKeepsTheGuideStep(t *testing.T) {
 	req.Header.Set("HX-Current-URL", "http://app/welcome?step=llm")
 	rec := httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	mustContain(t, rec.Body.String(), "2. Configure o provedor de IA")
+	mustContain(t, rec.Body.String(), "3. Configure o provedor de IA")
 }
 
 func TestWelcomeIsNotABrowsingScreen(t *testing.T) {

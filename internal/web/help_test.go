@@ -61,15 +61,8 @@ func TestEveryHelpInTheTemplatesIsATerm(t *testing.T) {
 			}
 		}
 	}
-	// Terms that no screen shows yet are listed here, with where they belong.
-	pending := map[string]string{
-		"ai_usage": "the Consumo de IA card of Configurações",
-		"dispute":  "the Correção screen of the Daily Review",
-		"language": "the Idioma setting",
-		"scan":     "the Verificação button",
-	}
 	for term := range helpTerms {
-		if !used[term] && pending[term] == "" {
+		if !used[term] {
 			t.Errorf("help term %q has no ? in any template", term)
 		}
 	}

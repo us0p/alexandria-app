@@ -166,7 +166,7 @@ func (g Generator) Generate(ctx context.Context, needs []Need) (Result, error) {
 		} `json:"questions"`
 	}
 	if err := json.Unmarshal([]byte(stripFence(resp.Text)), &a); err != nil {
-		return res, &llm.Error{Kind: llm.KindInvalidResponse, Message: fmt.Sprintf("as perguntas não seguem o formato pedido: %v", err)}
+		return res, &llm.Error{Kind: llm.KindInvalidResponse, Message: fmt.Sprintf("as perguntas não seguem o formato pedido: %v", err), Code: llm.CodeBadFormat, Args: []any{"err", err}}
 	}
 	// The call's usage is shared by its Questions; each records its share.
 	share := llm.Usage{Input: resp.Usage.Input / len(needs), Output: resp.Usage.Output / len(needs), Total: resp.Usage.Total / len(needs)}

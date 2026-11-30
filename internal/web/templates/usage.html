@@ -1,7 +1,7 @@
 {{define "settingsUsage"}}{{with .Usage}}{{template "usageCard" .}}{{end}}{{end}}
 
 {{define "usageCard"}}<section id="usage-card" class="c-usage o-stack" aria-labelledby="usage-title"{{if .Retrying}} hx-get="/settings/usage" hx-trigger="load delay:{{.Delay}}" hx-target="#usage-card" hx-swap="outerHTML"{{end}}>
-  <h2 class="c-usage__title" id="usage-title">{{t "usage.title"}} <span class="c-usage__scope">{{t "usage.all_devices"}}</span></h2>
+  <h2 class="c-usage__title" id="usage-title">{{t "usage.title"}} <span class="c-usage__scope">{{t "usage.all_devices"}}</span>{{template "help" "ai_usage"}}</h2>
   <div class="c-usage__stats">
     {{template "usageStat" .Today}}
     {{template "usageStat" .Month}}

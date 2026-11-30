@@ -22,13 +22,23 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/us0p/alexandria-app/internal/applang"
 )
 
-// Lang is a BCP 47 language tag of an interface catalog.
-type Lang string
+// Lang is a BCP 47 language tag of an interface catalog. It is the same type
+// as applang.Language, so the interface language and the language Claims,
+// Questions and Corrections are written in are one value and can never
+// disagree (ADR 0007).
+type Lang = applang.Language
 
-// PTBR is Brazilian Portuguese, the only catalog so far.
-const PTBR Lang = "pt-BR"
+// The languages with a catalog.
+const (
+	// PTBR is Brazilian Portuguese.
+	PTBR = applang.PTBR
+	// EN is English.
+	EN = applang.EN
+)
 
 // Default is the language used when none is chosen, and the fallback for a
 // key a catalog does not have yet.
@@ -39,6 +49,7 @@ type Catalog map[string]string
 
 var catalogs = map[Lang]Catalog{
 	PTBR: ptBR(),
+	EN:   enCatalog(),
 }
 
 // Languages lists the languages that have a catalog, sorted.

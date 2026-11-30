@@ -31,7 +31,7 @@ var (
 )
 
 // ErrCorrectionOff explains that no LLM is set up for corrections.
-var ErrCorrectionOff = &llm.Error{Kind: llm.KindNotConfigured, Message: "as correções de conteúdo estão desligadas"}
+var ErrCorrectionOff = &llm.Error{Kind: llm.KindNotConfigured, Message: "as correções de conteúdo estão desligadas", Code: llm.CodeCorrectionOff}
 
 func (w *Workspace) now() eventlog.Clock {
 	if w.clock == nil {

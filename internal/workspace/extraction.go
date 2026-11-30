@@ -486,7 +486,7 @@ func (w *Workspace) Extraction(ctx context.Context, path string) (NoteExtraction
 var ErrUnknownNote = errors.New("workspace: no such note")
 
 // ErrExtractionOff explains a pending state when no extraction queue runs.
-var ErrExtractionOff = &llm.Error{Kind: llm.KindNotConfigured, Message: "a extração de Claims está desligada"}
+var ErrExtractionOff = &llm.Error{Kind: llm.KindNotConfigured, Message: "a extração de Claims está desligada", Code: llm.CodeExtractionOff}
 
 func (w *Workspace) currentHash(path string) (string, bool) {
 	snap, _ := w.Applied()

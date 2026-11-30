@@ -141,6 +141,6 @@ func ptBRHelp() Catalog {
 		// Opening sentences of the screens that had none.
 		"today.lede":    "O que há para fazer hoje: a Revisão diária, as Missões do dia e o que reler.",
 		"browser.lede":  "As notas da sua Biblioteca. Abra uma para ler e ver as Afirmações que o app tirou dela.",
-		"settings.lede": "O provedor de IA, os limites diários e o modelo que roda neste computador.",
+		"settings.lede": "O idioma, o provedor de IA, os limites diários e o modelo que roda neste computador.",
 	}
 }

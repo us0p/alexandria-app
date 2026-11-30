@@ -48,7 +48,7 @@ type pendingView struct {
 
 func (s *Server) todayPage(url.Values) appView {
 	if s.firstRunPending() {
-		return s.welcome(stepLibrary, nil, "")
+		return s.welcome(stepLanguage, nil, "")
 	}
 	return s.today(nil)
 }
@@ -285,6 +285,7 @@ func (s *Server) handleDiscard(w http.ResponseWriter, r *http.Request) {
 func (s *Server) setCurrent(root string, fsys fs.FS, snap library.Snapshot, ws Workspace) {
 	s.current = &openLibrary{root: root, fsys: fsys, snapshot: snap, lib: library.New(snap), ws: ws}
 	s.startup = nil
+	s.refreshLanguage(context.Background(), ws)
 	s.onOpen(root)
 }
 

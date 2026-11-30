@@ -112,7 +112,7 @@ func (in Inferrer) Infer(ctx context.Context, x InferInput) (Inferred, error) {
 		if err == nil {
 			err = fmt.Errorf("relação %q sem justificativa ou desconhecida", a.Relation)
 		}
-		return out, &llm.Error{Kind: llm.KindInvalidResponse, Message: fmt.Sprintf("a relação não segue o formato pedido: %v", err)}
+		return out, &llm.Error{Kind: llm.KindInvalidResponse, Message: fmt.Sprintf("a relação não segue o formato pedido: %v", err), Code: llm.CodeBadFormat, Args: []any{"err", err}}
 	}
 	out.Relation, out.Rationale = a.Relation, strings.TrimSpace(a.Rationale)
 	return out, nil

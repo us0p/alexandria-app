@@ -88,6 +88,7 @@ func ptBRNotes() Catalog {
 		"claims.not_scanned":       "Esta nota não está na última Verificação aplicada.",
 		"claims.read_status_error": "Não foi possível ler o estado da extração.",
 		"claims.read_error":        "Não foi possível ler as Afirmações.",
+		"claims.translating":       "traduzindo…",
 		"claims.excluded":          "Esta nota está fora do filtro de extração desta execução.",
 	}
 }

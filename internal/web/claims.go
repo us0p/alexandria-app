@@ -27,6 +27,9 @@ type claimsView struct {
 	Excluded     bool
 	Poll         bool
 	Retry        bool
+	// Translating: the Claims are shown in their original language while
+	// they are translated into the App Language.
+	Translating bool
 	// CanFlag offers "A nota está errada aqui" on each Claim; Flag is the
 	// outcome of the last flag.
 	CanFlag bool
@@ -78,6 +81,14 @@ func (s *Server) claimsFor(ctx context.Context, path string) (*claimsView, int) 
 		}
 		v.Claims = cs
 		v.CanFlag = s.editor() != nil
+		if pendingClaims(cs, s.language()) {
+			running, err := s.translateNote(ws, path)
+			v.Translating, v.Poll = running, v.Poll || running
+			if err != nil && v.Problem == "" {
+				v.Problem, v.ProblemLevel = s.describeLLMError(err), "info"
+				v.Settings = settingsFixes(err)
+			}
+		}
 	case workspace.StatusFailed:
 		v.Problem, v.ProblemLevel, v.Retry = s.describeLLMError(x.Err), "error", true
 	case workspace.StatusRunning:

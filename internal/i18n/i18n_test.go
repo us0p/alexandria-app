@@ -200,3 +200,29 @@ func TestEveryLanguageCoversTheDefault(t *testing.T) {
 func withoutCount(names []string) []string {
 	return slices.DeleteFunc(slices.Clone(names), func(n string) bool { return n == "count" })
 }
+
+func TestEnglishIsABuiltInLanguage(t *testing.T) {
+	if !Has(EN) || !Has(PTBR) {
+		t.Fatalf("Languages() = %v, want pt-BR and en", Languages())
+	}
+	tests := []struct {
+		key, want string
+		args      []any
+	}{
+		{"term.daily_review", "Daily Review", nil},
+		{"term.gaps", "Knowledge Gaps", nil},
+		{"term.change_review", "Change Review", nil},
+		{"count.claims", "1 Claim", []any{"count", 1}},
+		{"count.claims", "2 Claims", []any{"count", 2}},
+		{"usage.fmt.brl", "R$9.87", []any{"amount", "9.87"}},
+	}
+	for _, tt := range tests {
+		if got := T(EN, tt.key, tt.args...); got != tt.want {
+			t.Errorf("T(en, %q) = %q, want %q", tt.key, got, tt.want)
+		}
+	}
+	// A language tag from the App Language package is a catalog key as is.
+	if got := T(Lang("en"), "nav.today"); got != "Today" {
+		t.Errorf("T(en, nav.today) = %q", got)
+	}
+}
