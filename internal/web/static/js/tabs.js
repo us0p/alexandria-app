@@ -7,7 +7,7 @@
 // The server swaps #app on every navigation, which would throw the Note
 // panels away. So the panels are lifted out of the DOM before a swap and put
 // back after it. The open tabs are also kept in sessionStorage, so a full
-// reload restores the list (the content loads again).
+
 //
 //   window.alexTabs.open(href[, scope])   open a Note ("/notes?path=...&lines=...") or focus its tab
 //   window.alexTabs.activate(index[, scope])  0 is the pinned tab
@@ -147,11 +147,8 @@
     var h = document.querySelector("[data-tabs-scope]");
     if (!h) return;
     var scope = h.getAttribute("data-tabs-scope");
-    // Leaving the Daily Review closes its tabs.
-    if (scope !== "review" && (states.review || load("review"))) {
-      delete states.review;
-      store("review", null);
-    }
+    // Tabs close only from their \u2715: leaving the Daily Review keeps its
+    // tabs, in memory and in sessionStorage, for the next time.
     var st = states[scope];
     if (!st) {
       var saved = restoring ? load(scope) : null;
