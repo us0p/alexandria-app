@@ -183,6 +183,8 @@
 
     // Past this point: plain keys, never while typing or in an open form.
     if (typing(t) || inOpenDetails(t)) return;
+    // The side panel (tabs, close, Salvar) is its own focus area.
+    if (t && t.closest && t.closest("[data-side-panel]")) return;
 
     if (key === "?") {
       if (find("help")) { e.preventDefault(); show("help"); }

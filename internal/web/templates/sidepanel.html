@@ -1,0 +1,26 @@
+{{define "sidePanel"}}<section class="c-sidepanel" data-side-panel aria-label="{{t "panel.label"}}">
+  <header class="c-sidepanel__bar">
+    <div class="c-sidepanel__tabs" role="tablist" aria-label="{{t "panel.label"}}">
+      {{range .Tabs}}<button type="button" class="c-sidepanel__tab" role="tab" id="panel-tab-{{.Key}}" aria-controls="panel-pane-{{.Key}}" aria-selected="{{eq .Key $.Active}}" data-panel-tab="{{.Key}}">{{.Label}}</button>
+      {{end}}
+    </div>
+    <button type="button" class="c-sidepanel__close" data-panel-close aria-label="{{t "panel.close"}}"><span aria-hidden="true">✕</span></button>
+  </header>
+  {{range .Tabs}}<div class="c-sidepanel__pane" role="tabpanel" id="panel-pane-{{.Key}}" aria-labelledby="panel-tab-{{.Key}}"{{if ne .Key $.Active}} hidden{{end}}>{{.Body}}</div>
+  {{end}}
+</section>{{end}}
+
+{{define "notePane"}}<form class="c-noteeditor o-stack" method="post" action="/review/panel/note" hx-post="/review/panel/note" hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find button">
+  <input type="hidden" name="path" value="{{.Path}}">
+  <input type="hidden" name="version" value="{{.Version}}">
+  <p class="c-noteeditor__path">{{.Path}}</p>
+  {{template "notice" .Notice}}
+  {{if not .Failed}}<label class="u-visually-hidden" for="note-text">{{t "panel.note_label" "path" .Path}}</label>
+  <textarea id="note-text" class="c-noteeditor__text" name="text" rows="16" spellcheck="false" autocomplete="off">{{.Text}}</textarea>
+  <div class="o-cluster">
+    <button class="c-button c-button--primary" type="submit"{{if .Changed}} disabled{{end}}>{{t "panel.note_save"}}</button>
+    {{if .Changed}}<button class="c-button c-button--ghost" type="button" hx-get="{{.ReloadHref}}" hx-target="closest form" hx-swap="outerHTML">{{t "panel.note_reload"}}</button>{{end}}
+    <span class="htmx-indicator c-focus__busy">{{t "panel.note_saving"}}</span>
+  </div>
+  <p class="c-field__hint">{{t "panel.note_hint"}}</p>{{end}}
+</form>{{end}}
