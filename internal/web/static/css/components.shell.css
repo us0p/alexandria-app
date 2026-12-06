@@ -1,5 +1,5 @@
 /* Components: the app shell. Top bar menu, Notes drawer bar, page grids.
-   Breakpoints: 980px (medium), 760px (top bar collapses), 640px (narrow). */
+   Breakpoints: 980px (medium), 900px (theme button is an icon), 760px (top bar collapses), 640px (narrow). */
 
 /* Top bar: stays put; the nav collapses into a menu below 760px. */
 .c-topbar {
@@ -39,15 +39,17 @@
   background: var(--maya-blue);
 }
 
-@media (max-width: 759px) {
-  .c-topbar__menu {
-    display: inline-block;
-    white-space: nowrap;
-  }
+/* The theme toggle shrinks to an icon below 900px; the label stays for
+   assistive tech. Labels never wrap and the buttons never shrink. */
+.c-topbar__theme,
+.c-topbar__help,
+.c-topbar__menu {
+  flex: none;
+  white-space: nowrap;
+}
 
-  /* The theme toggle shrinks to an icon; the label stays for assistive tech. */
+@media (max-width: 899px) {
   .c-topbar__theme {
-    flex: none;
     padding-inline: var(--space-3);
   }
 
@@ -61,6 +63,13 @@
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 759px) {
+  .c-topbar__menu {
+    display: inline-block;
     white-space: nowrap;
   }
 
@@ -85,6 +94,21 @@
 
   .c-topbar__link {
     padding: var(--space-2) 0;
+  }
+}
+
+/* At the narrowest widths the bar tightens its padding and gaps so the brand
+   and the three buttons all fit, down to 300px. */
+@media (max-width: 399px) {
+  .c-topbar {
+    gap: var(--space-2);
+    padding-inline: var(--space-2);
+  }
+
+  .c-topbar .c-topbar__menu,
+  .c-topbar .c-topbar__theme,
+  .c-topbar .c-topbar__help {
+    padding-inline: var(--space-2);
   }
 }
 

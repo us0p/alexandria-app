@@ -4,7 +4,7 @@
   {{if .Unavailable}}
   <p class="c-challenges__lede">{{t "challenges.open_library"}}</p>
   {{else}}
-  <p class="c-challenges__lede">{{t "challenges.lede"}}{{template "help" "levels"}}{{template "help" "record"}}</p>
+  <p class="c-challenges__lede">{{t "challenges.lede"}}{{template "help" "levels"}}</p>
   {{with .Open}}
   <p class="c-notice c-notice--info" role="status"><span class="c-notice__label">{{t "notice.info"}}</span>
     {{t "challenges.in_progress" "topic" .Challenge.Topic "level" .Challenge.Level}}
@@ -34,7 +34,7 @@
         </p>
         {{if not .Unlocked}}<p class="c-level__detail">{{t "challenges.finish_previous"}}</p>
         {{else if .Missing}}<p class="c-level__detail">{{t "challenges.missing" "count" .Missing}}</p>{{end}}
-        {{with .Record}}<p class="c-level__record">{{th "challenges.record" "multiplier" (multiplier .Multiplier) "time" (countdown .TimeLeft)}}</p>{{end}}
+        {{with .Record}}<p class="c-level__record">{{th "challenges.record" "multiplier" (multiplier .Multiplier) "time" (countdown .TimeLeft)}}{{template "help" "record"}}</p>{{end}}
         {{if .BestQuestions}}<p class="c-level__best">{{t "challenges.best" "correct" .BestCorrect "total" .BestQuestions}}</p>{{end}}
         {{if .Playable}}<a class="c-button {{if .Completed}}c-button--ghost{{else}}c-button--primary{{end}}" href="{{challengeHref $topic .Level}}">{{if .Completed}}{{t "challenges.play_again"}}{{else}}{{t "challenges.play"}}{{end}}</a>{{end}}
       </li>
@@ -54,7 +54,7 @@
         </p>
         {{if not .Unlocked}}<p class="c-level__detail">{{t "challenges.finish_previous_connection"}}</p>
         {{else if .Missing}}<p class="c-level__detail">{{t "challenges.missing" "count" .Missing}}</p>{{end}}
-        {{with .Record}}<p class="c-level__record">{{th "challenges.record" "multiplier" (multiplier .Multiplier) "time" (countdown .TimeLeft)}}</p>{{end}}
+        {{with .Record}}<p class="c-level__record">{{th "challenges.record" "multiplier" (multiplier .Multiplier) "time" (countdown .TimeLeft)}}{{template "help" "record"}}</p>{{end}}
         {{if .BestQuestions}}<p class="c-level__best">{{t "challenges.best" "correct" .BestCorrect "total" .BestQuestions}}</p>{{end}}
         {{if .Playable}}<a class="c-button {{if .Completed}}c-button--ghost{{else}}c-button--primary{{end}}" href="{{levelHref "connection" $topic .Level}}">{{if .Completed}}{{t "challenges.play_again"}}{{else}}{{t "challenges.play"}}{{end}}</a>{{end}}
       </li>

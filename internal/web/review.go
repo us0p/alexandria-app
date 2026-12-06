@@ -290,6 +290,15 @@ func (s *Server) summary(ctx context.Context, rw ReviewWorkspace, n *notice) *re
 	return v
 }
 
+// blockSummary is the screen after a block that has no Question left to ask:
+// the session summary of a Focus Session, the Daily Review summary otherwise.
+func (s *Server) blockSummary(ctx context.Context, rw ReviewWorkspace, b workspace.ReviewBlock, n *notice) *reviewView {
+	if b.Kind == review.BlockFocus {
+		return s.sessionSummary(ctx, rw, b, n)
+	}
+	return s.summary(ctx, rw, n)
+}
+
 func (s *Server) questionScreen(b workspace.ReviewBlock, pos int, draft string, n *notice) *reviewView {
 	it, q := b.Items[pos], b.Questions[pos]
 	return &reviewView{
@@ -417,6 +426,10 @@ func (s *Server) handleSkip(w http.ResponseWriter, r *http.Request) {
 		s.log.Error("skip question", "block", blockID, "position", pos, "err", err)
 		if b, berr := rw.Block(r.Context(), blockID); berr == nil && b.Next() >= 0 {
 			s.showReview(w, r, s.questionScreen(b, b.Next(), "", s.fail("review.skip_error")))
+			return
+		}
+		if b, berr := rw.Block(r.Context(), blockID); berr == nil {
+			s.showReview(w, r, s.blockSummary(r.Context(), rw, b, s.fail("review.skip_error")))
 			return
 		}
 		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.skip_error")))
@@ -588,7 +601,7 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 		next = pos // stay on the Question being reported
 	}
 	if next < 0 {
-		s.showReview(w, r, s.summary(r.Context(), rw, n))
+		s.showReview(w, r, s.blockSummary(r.Context(), rw, b, n))
 		return
 	}
 	s.showReview(w, r, s.questionScreen(b, next, "", n))
@@ -626,7 +639,7 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("error.invalid_form")))
+		s.showReview(w, r, s.blockSummary(r.Context(), rw, b, s.fail("error.invalid_form")))
 		return
 	}
 	var ratings []questions.Feedback
@@ -640,7 +653,7 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 	n, err := rw.RateQuestions(r.Context(), b.ID, ratings)
 	if err != nil {
 		s.log.Error("rate questions", "err", err)
-		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.rate_error")))
+		s.showReview(w, r, s.blockSummary(r.Context(), rw, b, s.fail("review.rate_error")))
 		return
 	}
 	msg := s.info("review.rated_none")
