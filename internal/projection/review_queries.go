@@ -13,6 +13,7 @@ import (
 	fsrs "github.com/open-spaced-repetition/go-fsrs/v4"
 
 	"github.com/us0p/alexandria-app/internal/applang"
+	"github.com/us0p/alexandria-app/internal/focus"
 	"github.com/us0p/alexandria-app/internal/library"
 	"github.com/us0p/alexandria-app/internal/links"
 	"github.com/us0p/alexandria-app/internal/llm"
@@ -245,7 +246,7 @@ func OpenRechecks(ctx context.Context, q Querier) ([]Recheck, error) {
 func IntroducedOn(ctx context.Context, q Querier, d review.Day) (int, error) {
 	var n int
 	err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM review_answers a
-		WHERE a.day = ? AND a.claim_id NOT LIKE 'link:%'
+		WHERE a.day = ? AND a.claim_id NOT LIKE 'link:%' AND `+inDailyBlock+`
 			AND a.seq = (SELECT MIN(b.seq) FROM review_answers b WHERE b.claim_id = a.claim_id)`, string(d)).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("count introduced claims: %w", err)
@@ -318,6 +319,10 @@ type Block struct {
 	// reported (a Question Report) instead of answering it.
 	Skipped   []bool
 	Completed bool
+	// Kind is review.BlockDaily or review.BlockFocus, and Requested the
+	// size a Focus Session was asked for (0 for the Daily Review).
+	Kind      review.BlockKind
+	Requested int
 	XP        int
 	// Rated counts the Question Feedback given after the block.
 	Rated int
@@ -335,11 +340,17 @@ const countedBlock = `completed_at_ns IS NOT NULL AND EXISTS (SELECT 1 FROM revi
 // least one Question was really answered.
 const countedRun = `finished_event IS NOT NULL AND abandoned = 0 AND EXISTS (SELECT 1 FROM challenge_answers a WHERE a.run_id = challenge_runs.id)`
 
+// inDailyBlock is the SQL predicate of a review_answers row (alias a) given
+// in a Daily Review block. A Focus Session's answers are not: the Claims
+// they bring in do not use the daily intake of new Claims.
+const inDailyBlock = `NOT EXISTS (SELECT 1 FROM review_blocks fb WHERE fb.id = a.block_id AND fb.kind = 'focus')`
+
 // exerciseSources lists where a day's completed exercises come from, as
 // SELECTs of their local day (column day). A day counts for the Streak, and
 // is not missed by the Streak Freezes, when any source has a row for it.
-// A new kind of exercise (the Focus Session) joins the Streak by adding
-// one line here.
+// The Focus Session is a block of kind "focus", so countedBlock already
+// counts it: a session with a real answer counts for the Streak, and one of
+// only skips and Reports does not.
 var exerciseSources = []string{
 	`SELECT day FROM review_blocks WHERE ` + countedBlock,
 	`SELECT day FROM challenge_runs WHERE ` + countedRun,
@@ -413,8 +424,8 @@ func BlockByID(ctx context.Context, q Querier, id string) (Block, bool, error) {
 		day       string
 		completed sql.NullInt64
 	)
-	err := q.QueryRowContext(ctx, `SELECT id, day, completed_at_ns, xp, (SELECT COUNT(*) FROM question_feedback f WHERE f.block_id = review_blocks.id)
-		FROM review_blocks WHERE id = ?`, id).Scan(&b.ID, &day, &completed, &b.XP, &b.Rated)
+	err := q.QueryRowContext(ctx, `SELECT id, day, completed_at_ns, xp, (SELECT COUNT(*) FROM question_feedback f WHERE f.block_id = review_blocks.id), kind, requested
+		FROM review_blocks WHERE id = ?`, id).Scan(&b.ID, &day, &completed, &b.XP, &b.Rated, &b.Kind, &b.Requested)
 	if errors.Is(err, sql.ErrNoRows) {
 		return b, false, nil
 	}
@@ -465,10 +476,11 @@ func blockItems(ctx context.Context, q Querier, b *Block) error {
 	return rows.Err()
 }
 
-// OpenBlock returns the latest block of day d that is not completed.
+// OpenBlock returns the latest Daily Review block of day d that is not
+// completed.
 func OpenBlock(ctx context.Context, q Querier, d review.Day) (Block, bool, error) {
 	var id string
-	err := q.QueryRowContext(ctx, `SELECT id FROM review_blocks WHERE day = ? AND completed_at_ns IS NULL ORDER BY seq DESC LIMIT 1`, string(d)).Scan(&id)
+	err := q.QueryRowContext(ctx, `SELECT id FROM review_blocks WHERE day = ? AND kind = '' AND completed_at_ns IS NULL ORDER BY seq DESC LIMIT 1`, string(d)).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Block{}, false, nil
 	}
@@ -476,6 +488,75 @@ func OpenBlock(ctx context.Context, q Querier, d review.Day) (Block, bool, error
 		return Block{}, false, fmt.Errorf("read open block: %w", err)
 	}
 	return BlockByID(ctx, q, id)
+}
+
+// OpenFocusSession returns the latest Focus Session that is not completed,
+// of any day: a session stays open until it is finished.
+func OpenFocusSession(ctx context.Context, q Querier) (Block, bool, error) {
+	var id string
+	err := q.QueryRowContext(ctx, `SELECT id FROM review_blocks WHERE kind = 'focus' AND completed_at_ns IS NULL ORDER BY seq DESC LIMIT 1`).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Block{}, false, nil
+	}
+	if err != nil {
+		return Block{}, false, fmt.Errorf("read open focus session: %w", err)
+	}
+	return BlockByID(ctx, q, id)
+}
+
+// CurrentFocus returns the Focus the user saved: empty when none was
+// recorded or it was cleared.
+func CurrentFocus(ctx context.Context, q Querier) (focus.Focus, error) {
+	var topics, notes string
+	err := q.QueryRowContext(ctx, `SELECT topics, notes FROM focus_current WHERE id = 1`).Scan(&topics, &notes)
+	if errors.Is(err, sql.ErrNoRows) {
+		return focus.Focus{}, nil
+	}
+	if err != nil {
+		return focus.Focus{}, fmt.Errorf("read focus: %w", err)
+	}
+	var f focus.Focus
+	if err := json.Unmarshal([]byte(topics), &f.Topics); err != nil {
+		return f, fmt.Errorf("focus topics: %w", err)
+	}
+	if err := json.Unmarshal([]byte(notes), &f.Notes); err != nil {
+		return f, fmt.Errorf("focus notes: %w", err)
+	}
+	return f.Normalize(), nil
+}
+
+// ItemNotes returns, for every active Claim and every Link item, the paths
+// of the Notes it comes from: one for a Claim, the two Notes of a Link item.
+func ItemNotes(ctx context.Context, q Querier) (map[string][]string, error) {
+	out := map[string][]string{}
+	rows, err := q.QueryContext(ctx, `SELECT c.id, c.note_path FROM claims c WHERE `+activeClaim)
+	if err != nil {
+		return nil, fmt.Errorf("read claim notes: %w", err)
+	}
+	for rows.Next() {
+		var id, p string
+		if err := rows.Scan(&id, &p); err != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("read claim notes: %w", err)
+		}
+		out[id] = []string{p}
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, fmt.Errorf("read claim notes: %w", err)
+	}
+	rows, err = q.QueryContext(ctx, `SELECT id, source_path, target_path FROM link_items`)
+	if err != nil {
+		return nil, fmt.Errorf("read link notes: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id, s, t string
+		if err := rows.Scan(&id, &s, &t); err != nil {
+			return nil, fmt.Errorf("read link notes: %w", err)
+		}
+		out[id] = []string{s, t}
+	}
+	return out, rows.Err()
 }
 
 // DayTotals are the Daily Review totals of a day.
@@ -489,7 +570,7 @@ type DayTotals struct {
 // TotalsOn returns the totals of day d.
 func TotalsOn(ctx context.Context, q Querier, d review.Day) (DayTotals, error) {
 	var t DayTotals
-	err := q.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(xp), 0) FROM review_blocks WHERE day = ? AND `+countedBlock, string(d)).
+	err := q.QueryRowContext(ctx, `SELECT COUNT(*) FILTER (WHERE kind = ''), COALESCE(SUM(xp), 0) FROM review_blocks WHERE day = ? AND `+countedBlock, string(d)).
 		Scan(&t.BlocksCompleted, &t.XP)
 	if err != nil {
 		return t, fmt.Errorf("read day totals: %w", err)

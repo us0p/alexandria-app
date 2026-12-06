@@ -45,7 +45,7 @@ type Economy struct {
 func (Economy) Name() string { return "economy" }
 
 // Version implements cache.Projector.
-func (Economy) Version() int { return 3 }
+func (Economy) Version() int { return 4 }
 
 // Migrate implements cache.Projector.
 func (Economy) Migrate(ctx context.Context, tx *sql.Tx) error {
@@ -395,9 +395,12 @@ func (a *applier) exerciseCounted(day review.Day) error {
 // blockCompleted counts the day in the Streak on its first completed exercise,
 // and the second completed block meets MissionTwoBlocks.
 func (a *applier) blockCompleted(c review.BlockCompleted) error {
-	var day string
-	var at sql.NullInt64
-	err := a.tx.QueryRowContext(a.ctx, `SELECT day, completed_at_ns FROM review_blocks WHERE id = ?`, c.BlockID).Scan(&day, &at)
+	var (
+		day  string
+		kind review.BlockKind
+		at   sql.NullInt64
+	)
+	err := a.tx.QueryRowContext(a.ctx, `SELECT day, kind, completed_at_ns FROM review_blocks WHERE id = ?`, c.BlockID).Scan(&day, &kind, &at)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && at.Int64 != a.e.At.UnixNano()) {
 		return nil // unknown block, or completed before: this event changed nothing
 	}
@@ -420,7 +423,14 @@ func (a *applier) blockCompleted(c review.BlockCompleted) error {
 			return err
 		}
 	}
-	if n >= 2 {
+	if kind != review.BlockDaily {
+		return nil // a Focus Session counts for the Streak, not for the Daily Review's missions
+	}
+	var daily int
+	if err := a.tx.QueryRowContext(a.ctx, `SELECT COUNT(*) FROM review_blocks WHERE day = ? AND kind = '' AND `+countedBlock, day).Scan(&daily); err != nil {
+		return err
+	}
+	if daily >= 2 {
 		return a.missionDone(review.Day(day), economy.MissionTwoBlocks)
 	}
 	return nil

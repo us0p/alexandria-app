@@ -44,6 +44,20 @@ const (
 	// Its answer changes the schedule only when it confirms the mistake
 	// (see Counts).
 	KindRecheck ItemKind = "recheck"
+	// KindSeen: a Focus Session item that is not due: a Claim already in
+	// review, drawn for its weak retention. It schedules like any answer.
+	KindSeen ItemKind = "seen"
+)
+
+// BlockKind says what started a block.
+type BlockKind string
+
+// The block kinds. The zero value is the Daily Review's block.
+const (
+	BlockDaily BlockKind = ""
+	// BlockFocus is a Focus Session: a block started on purpose, over the
+	// Focus or a selection, of up to Size Questions.
+	BlockFocus BlockKind = "focus"
 )
 
 // BlockSize is how many Questions a block shows.
@@ -56,6 +70,11 @@ type BlockStarted struct {
 	// Day is the local day the block belongs to ("2006-01-02").
 	Day   string      `json:"day"`
 	Items []BlockItem `json:"items"`
+	// Kind is BlockDaily ("") or BlockFocus.
+	Kind BlockKind `json:"kind,omitempty"`
+	// Size is the size the user asked of a Focus Session (10, 20 or 30);
+	// the block may hold fewer items. 0 for a Daily Review block.
+	Size int `json:"size,omitempty"`
 }
 
 // BlockItem is one Question of a block.

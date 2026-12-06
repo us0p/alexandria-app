@@ -8,7 +8,6 @@ import (
 	"sync"
 
 	"github.com/us0p/alexandria-app/internal/links"
-	"github.com/us0p/alexandria-app/internal/progress"
 	"github.com/us0p/alexandria-app/internal/projection"
 	"github.com/us0p/alexandria-app/internal/questions"
 	"github.com/us0p/alexandria-app/internal/review"
@@ -77,12 +76,12 @@ func (w *Workspace) reportQuestion(ctx context.Context, blockID string, pos int,
 	if rb.Resolved()+1 == len(rb.Items) {
 		xp := 0
 		if rb.Real() > 0 {
-			xp = progress.XPPerBlock
+			xp = blockXP(rb.Block)
 		}
 		if _, err := record(ctx, w, review.BlockCompletedKind, review.BlockCompleted{BlockID: blockID, Day: string(rb.Day), XP: xp}); err != nil {
 			return rb, err
 		}
-		if rb.Day == w.rv.today() && rb.Real() > 0 {
+		if rb.Kind == review.BlockDaily && rb.Day == w.rv.today() && rb.Real() > 0 {
 			if err := w.noteReviewCleared(ctx, rb.Day); err != nil {
 				return rb, err
 			}
