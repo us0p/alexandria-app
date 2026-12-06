@@ -148,7 +148,21 @@
       var item = b.closest(".c-apptabs__item");
       if (item) item.classList.toggle("is-active", on);
     });
-    h.querySelectorAll("[role=tabpanel]").forEach(function (p) {
+    var panels = h.querySelectorAll("[role=tabpanel]");
+    // A tab whose panel is gone (or was never restored) falls back to the
+    // pinned one: exactly one panel is always visible.
+    var found = Array.prototype.some.call(panels, function (p) { return p.getAttribute("data-tab-key") === active; });
+    if (!found) {
+      active = st.active = PINNED;
+      h.querySelectorAll("[role=tab]").forEach(function (b) {
+        var on = b.getAttribute("data-tab-key") === PINNED;
+        b.setAttribute("aria-selected", on ? "true" : "false");
+        b.tabIndex = on ? 0 : -1;
+        var item = b.closest(".c-apptabs__item");
+        if (item) item.classList.toggle("is-active", on);
+      });
+    }
+    panels.forEach(function (p) {
       p.classList.toggle("is-active", p.getAttribute("data-tab-key") === active);
     });
     save(scope);
@@ -343,8 +357,18 @@
     }
   });
 
+  // The app is the window: it never scrolls, only the panes inside it. If
+  // anything scrolled it anyway, put it back.
+  function unscrollApp() {
+    var a = document.getElementById("app");
+    if (a && (a.scrollTop || a.scrollLeft)) { a.scrollTop = 0; a.scrollLeft = 0; }
+  }
+
   document.addEventListener("htmx:afterSettle", function (e) {
-    if (e.detail.target && e.detail.target.id === "app") attach(false);
+    if (e.detail.target && e.detail.target.id === "app") {
+      attach(false);
+      unscrollApp();
+    }
   });
 
   function init() { attach(true); }
