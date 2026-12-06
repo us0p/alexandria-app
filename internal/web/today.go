@@ -37,6 +37,8 @@ type librarySummary struct {
 	Topics   int
 	Gaps     int
 	Warnings int
+	// Doubts counts the open Doubts.
+	Doubts int
 }
 
 // pendingView is the Scan diff summary shown before "Aplicar".
@@ -58,6 +60,7 @@ func (s *Server) today(n *notice) appView {
 	daily := s.dashboardReview(context.Background())
 	econ := s.dashboardEconomy(context.Background())
 	reread := s.rereadColumn(context.Background(), todayDay(daily))
+	doubts := s.doubtOpenCount(context.Background())
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if n == nil {
@@ -72,6 +75,7 @@ func (s *Server) today(n *notice) appView {
 			Topics:   len(lib.Topics()),
 			Gaps:     len(lib.KnowledgeGaps()),
 			Warnings: len(lib.Warnings()),
+			Doubts:   doubts,
 		}
 	}
 	if s.pending != nil {

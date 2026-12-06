@@ -182,6 +182,7 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 	s.mux.HandleFunc("POST /settings/usage/retry", s.handleUsageRetry)
 	s.registerReview()
 	s.registerRereads()
+	s.registerDoubts()
 	s.registerNoteEdits()
 	s.registerChallenges()
 	s.registerContinuity()
@@ -236,6 +237,8 @@ type appView struct {
 	// counts the recognized Claims waiting for the user.
 	Continuity *continuityView
 	MatchBadge int
+	// Doubts is the "Dúvidas" screen under Notes.
+	Doubts *doubtsView
 	// Welcome is a step of the first-run guide.
 	Welcome *welcomeView
 	// How is the "Como funciona" page.
@@ -311,6 +314,8 @@ func (s *Server) pageFor(u *url.URL) appView {
 		return s.historyPage(u.Query())
 	case "/challenges":
 		return s.challengesPage(u.Query())
+	case "/doubts":
+		return s.doubtsPage(u.Query())
 	case "/continuity":
 		return s.continuityPage(u.Query())
 	case "/retired":

@@ -145,6 +145,10 @@ type correctionView struct {
 	// correction of the Note was just proposed.
 	CanReportNote bool
 	NoteReported  bool
+	// CanDoubt offers "Salvar como dúvida"; DoubtSaved says one was just
+	// saved from this Correction.
+	CanDoubt   bool
+	DoubtSaved bool
 	// Link names both Notes of a Question about a Link (M8), or is nil.
 	Link *linkNotes
 	// NextHref continues the session: the next Question or, after the
@@ -226,6 +230,7 @@ func sourceHref(path string, start, end int) string {
 func (s *Server) showReview(w http.ResponseWriter, r *http.Request, v *reviewView) {
 	if c := v.Correction; c != nil {
 		c.CanReportNote = !c.NoteReported && c.Link == nil && s.noteErrorReporter() != nil
+		c.CanDoubt = !c.DoubtSaved && s.doubtWorkspace() != nil
 	}
 	s.show(w, r, appView{Open: true, Screen: "review", Focus: true, Review: v})
 }

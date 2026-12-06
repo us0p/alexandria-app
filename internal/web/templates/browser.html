@@ -101,7 +101,7 @@
 
 {{define "reader"}}
 <header class="c-reader__header">
-  <p class="c-reader__path">{{.Note.Path}} <a class="c-reader__open" href="{{.NoteHref}}" data-open-tab>{{t "tabs.open"}}</a></p>
+  <p class="c-reader__path">{{.Note.Path}} <a class="c-reader__open" href="{{.NoteHref}}" data-open-tab>{{t "tabs.open"}}</a> <a class="c-reader__open" href="{{doubtNewHref .Note.Path}}">{{t "doubts.note_button"}}</a></p>
   <div class="o-cluster">
     {{if .Ignored}}<span class="c-chip c-chip--pending c-chip--small c-ignored-chip" title="{{t "folders.ignored_title"}}">{{t "folders.ignored_chip"}}</span>{{end}}
     {{with .Note.Type}}<span class="c-chip c-chip--type c-chip--small">{{.}}</span>{{end}}

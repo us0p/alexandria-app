@@ -29,6 +29,7 @@ var templateFuncs = template.FuncMap{
 	"countdown":       countdown,
 	"multiplier":      multiplier,
 	"optionNumber":    func(i int) int { return i + 1 },
+	"doubtNewHref":    doubtNewHref,
 }
 
 // funcsFor is the template function set of one language: the shared

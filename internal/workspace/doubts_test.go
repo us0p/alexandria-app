@@ -285,7 +285,7 @@ func TestADoubtDeletedWhileTheModelWorksGetsNoAnswer(t *testing.T) {
 
 func TestCloseWaitsForAnAnswerInFlight(t *testing.T) {
 	release := make(chan struct{})
-	fake := &llmtest.Fake{Func: func(req llm.Request) (llm.Response, error) {
+	fake := &llmtest.Fake{Func: func(llm.Request) (llm.Response, error) {
 		select {
 		case <-release:
 		case <-time.After(30 * time.Second):

@@ -55,8 +55,10 @@ func TestDoubtLifecycle(t *testing.T) {
 
 	// An answer, then another one replaces it.
 	put(h, doubt.AnswerRecordedKind, doubt.AnswerRecorded{DoubtID: d1, Text: "Primeira", Model: "m"})
-	put(h, doubt.AnswerRecordedKind, doubt.AnswerRecorded{DoubtID: d1, Text: "Segunda", Searched: true, Model: "m2",
-		Sources: []doubt.Source{{Title: "A", URL: "https://a"}}})
+	put(h, doubt.AnswerRecordedKind, doubt.AnswerRecorded{
+		DoubtID: d1, Text: "Segunda", Searched: true, Model: "m2",
+		Sources: []doubt.Source{{Title: "A", URL: "https://a"}},
+	})
 	got, _, _ = projection.DoubtByID(ctx, h.db(), d1)
 	if got.Answer == nil || got.Answer.Text != "Segunda" || !got.Answer.Searched || got.Answer.Model != "m2" ||
 		len(got.Answer.Sources) != 1 || got.Answer.Sources[0].URL != "https://a" {
@@ -113,13 +115,6 @@ func TestDoubtEventsWithNoTextAreSkipped(t *testing.T) {
 		t.Errorf("doubts = %+v, %v", ds, err)
 	}
 	h.checkRebuild("malformed events")
-}
-
-// twoDeviceDoubts has a Library whose log holds two other devices' events,
-// written the way a sync would bring them, next to this device's own.
-type twoDeviceDoubts struct {
-	lib string
-	log *eventlog.Log
 }
 
 const (
@@ -206,8 +201,10 @@ func TestDoubtsConvergeAcrossDevices(t *testing.T) {
 		created, other,
 		doubtEvent(t, doubt.EditedKind, doubtDeviceX, 3, "2026-12-01T11:00:00Z", doubt.Edited{DoubtID: id, Text: "Editada em X", NotePath: "a.md"}),
 		doubtEvent(t, doubt.ResolvedKind, doubtDeviceX, 4, "2026-12-01T12:00:00Z", doubt.StateChanged{DoubtID: id}),
-		doubtEvent(t, doubt.AnswerRecordedKind, doubtDeviceX, 5, "2026-12-01T13:00:00Z", doubt.AnswerRecorded{DoubtID: id, Text: "Resposta de X", Searched: true,
-			Sources: []doubt.Source{{URL: "https://x"}}}),
+		doubtEvent(t, doubt.AnswerRecordedKind, doubtDeviceX, 5, "2026-12-01T13:00:00Z", doubt.AnswerRecorded{
+			DoubtID: id, Text: "Resposta de X", Searched: true,
+			Sources: []doubt.Source{{URL: "https://x"}},
+		}),
 	)
 	// Device Y edits the same Doubt at the very same instant as X's later
 	// edit, deletes the other one, and reopens the first.
