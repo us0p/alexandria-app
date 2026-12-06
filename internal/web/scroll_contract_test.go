@@ -57,3 +57,28 @@ func TestTabsScriptGuardsTheVisiblePanel(t *testing.T) {
 		}
 	}
 }
+
+// Focus moves on mousedown, so the focused criterion on the rating page must
+// not change layout: a shifted neighbor moves out from under the pointer
+// before the click lands. Only paint may change; the room is reserved on the
+// base rule.
+func TestRatingCriterionFocusDoesNotShiftLayout(t *testing.T) {
+	css := staticText(t, "css/components.shortcuts.css")
+	layout := regexp.MustCompile(`(?m)^\s*(padding[a-z-]*|margin[a-z-]*|border[a-z-]*|font-weight|font-size|letter-spacing|width|height|display|position|line-height):`)
+	for _, sel := range []string{
+		".c-rate__criterion:focus-within",
+		".c-rate__criterion:focus-within .c-rate__label",
+	} {
+		rule := cssRule(t, css, sel)
+		if m := layout.FindString(rule); m != "" {
+			t.Errorf("%s must not set %q (it shifts layout on focus):\n%s", sel, strings.TrimSpace(m), rule)
+		}
+	}
+	if r := cssRule(t, css, ".c-rate__criterion:focus-within"); !strings.Contains(r, "background:") || !strings.Contains(r, "box-shadow: inset") {
+		t.Errorf("the focused criterion needs a visible, layout-neutral cue:\n%s", r)
+	}
+	base := cssRule(t, staticText(t, "css/components.review.css"), ".c-rate__criterion")
+	if !strings.Contains(base, "padding:") || !strings.Contains(base, "margin: calc(") {
+		t.Errorf(".c-rate__criterion must reserve the highlight room at all times:\n%s", base)
+	}
+}
