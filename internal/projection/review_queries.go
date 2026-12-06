@@ -223,6 +223,9 @@ type AnswerRecord struct {
 	At          time.Time
 	Disputed    bool
 	Voided      bool
+	// Skipped is true for a skip ("Pular"): a Wrong answer with no response
+	// that the model never corrected.
+	Skipped bool
 }
 
 // Effective is the verdict that counts: correct after a Dispute.
@@ -234,7 +237,7 @@ func (a AnswerRecord) Effective() review.Verdict {
 }
 
 const answerColumns = `id, block_id, position, claim_id, question_id, kind, answer, verdict, explanation, model,
-	input_tokens, output_tokens, total_tokens, at_ns, disputed_at_ns IS NOT NULL, voided_at_ns IS NOT NULL`
+	input_tokens, output_tokens, total_tokens, at_ns, disputed_at_ns IS NOT NULL, voided_at_ns IS NOT NULL, skipped`
 
 func scanAnswer(row interface{ Scan(dest ...any) error }) (AnswerRecord, error) {
 	var (
@@ -242,7 +245,7 @@ func scanAnswer(row interface{ Scan(dest ...any) error }) (AnswerRecord, error) 
 		ns int64
 	)
 	err := row.Scan(&a.ID, &a.BlockID, &a.Position, &a.ClaimID, &a.QuestionID, &a.Kind, &a.Answer, &a.Verdict, &a.Explanation, &a.Model,
-		&a.Usage.Input, &a.Usage.Output, &a.Usage.Total, &ns, &a.Disputed, &a.Voided)
+		&a.Usage.Input, &a.Usage.Output, &a.Usage.Total, &ns, &a.Disputed, &a.Voided, &a.Skipped)
 	a.At = fromUnixNano(ns)
 	return a, err
 }
@@ -276,16 +279,29 @@ type Block struct {
 
 // countedBlock is the SQL predicate of a block that counts as completed for
 // the Streak, the Streak Freezes, the Daily Missions and the Achievements:
-// it is closed and at least one position was really answered. A block whose
-// every Question was reported closes, so the user can move on, but earns
-// nothing.
-const countedBlock = `completed_at_ns IS NOT NULL AND EXISTS (SELECT 1 FROM review_answers a WHERE a.block_id = review_blocks.id)`
+// it is closed and at least one position was really answered, that is,
+// neither reported nor skipped. A block whose every Question was reported or
+// skipped closes, so the user can move on, but earns nothing.
+const countedBlock = `completed_at_ns IS NOT NULL AND EXISTS (SELECT 1 FROM review_answers a WHERE a.block_id = review_blocks.id AND a.skipped = 0)`
 
 // Answered counts the answered items.
 func (b Block) Answered() int {
 	n := 0
 	for _, a := range b.Answers {
 		if a != nil {
+			n++
+		}
+	}
+	return n
+}
+
+// Real counts the items really answered: skips ("Pular") do not count, nor
+// do the Questions reported. A block with none earns no XP and does not
+// count for the Streak or the Missions.
+func (b Block) Real() int {
+	n := 0
+	for _, a := range b.Answers {
+		if a != nil && !a.Skipped {
 			n++
 		}
 	}

@@ -45,6 +45,7 @@ their actions with data-shortcut; static/js/shortcuts.js reads them. */}}
     <table class="c-shortcuts__table"><tbody>
       {{if eq .Screen "question"}}
       <tr><td>{{template "kbd" "Ctrl"}} {{template "kbd" "↵"}}</td><td>{{t "review.answer"}}</td></tr>
+      <tr><td>{{template "kbd" "S"}}</td><td>{{t "shortcuts.skip"}}</td></tr>
       {{end}}
       {{with .Correction}}
       <tr><td>{{template "kbd" "↵"}} {{template "kbd" "→"}}</td><td>{{t "shortcuts.next"}}</td></tr>

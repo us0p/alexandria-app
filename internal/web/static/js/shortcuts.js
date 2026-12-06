@@ -8,6 +8,7 @@
 // Actions:
 //   submit      Ctrl/Cmd+Enter   click the answer button (works from a text field)
 //   next        Enter or ArrowRight
+//   skip        S                "Pular" on a Question of the Daily Review
 //   dispute     C
 //   open-note   N                a link with data-open-tab
 //   note-error  E                a <details>: opens it and focuses its field
@@ -203,6 +204,7 @@
       action = "option-" + k;
     } else if (k === "v") action = "true";
     else if (k === "f") action = "false";
+    else if (k === "s") action = "skip";
     else if (k === "c") action = "dispute";
     else if (k === "n") action = "open-note";
     else if (k === "e") action = "note-error";
