@@ -148,7 +148,21 @@
       var item = b.closest(".c-apptabs__item");
       if (item) item.classList.toggle("is-active", on);
     });
-    h.querySelectorAll("[role=tabpanel]").forEach(function (p) {
+    var panels = h.querySelectorAll("[role=tabpanel]");
+    // A tab whose panel is gone (or was never restored) falls back to the
+    // pinned one: exactly one panel is always visible.
+    var found = Array.prototype.some.call(panels, function (p) { return p.getAttribute("data-tab-key") === active; });
+    if (!found) {
+      active = st.active = PINNED;
+      h.querySelectorAll("[role=tab]").forEach(function (b) {
+        var on = b.getAttribute("data-tab-key") === PINNED;
+        b.setAttribute("aria-selected", on ? "true" : "false");
+        b.tabIndex = on ? 0 : -1;
+        var item = b.closest(".c-apptabs__item");
+        if (item) item.classList.toggle("is-active", on);
+      });
+    }
+    panels.forEach(function (p) {
       p.classList.toggle("is-active", p.getAttribute("data-tab-key") === active);
     });
     save(scope);
@@ -316,7 +330,10 @@
     var inNote = elt.closest(".c-tabpanel--note");
     if (inNote) {
       var verb = (d.requestConfig && d.requestConfig.verb) || "get";
-      if (verb === "get" && !parse(path)) {
+      // Only a link (or a GET form) navigates; a polling panel, such as the
+      // Claims panel, keeps its own target and must never be sent to #app.
+      var navigates = elt.tagName === "A" || elt.tagName === "FORM";
+      if (navigates && verb === "get" && !parse(path)) {
         e.preventDefault();
         window.htmx.ajax("GET", path, { target: "#app", swap: "outerHTML" });
       }
@@ -332,7 +349,16 @@
   });
 
   document.addEventListener("htmx:beforeSwap", function (e) {
-    if (e.detail.target && e.detail.target.id === "app") detach();
+    var t = e.detail.target;
+    if (!t || t.id !== "app") return;
+    // A fragment (no #app of its own) must never replace the app shell: that
+    // would hide the top bar with no way back. Drop such a response.
+    var resp = e.detail.serverResponse || "";
+    if (e.detail.shouldSwap !== false && resp.indexOf('id="app"') < 0) {
+      e.detail.shouldSwap = false;
+      return;
+    }
+    detach();
   });
 
   document.addEventListener("htmx:afterSwap", function (e) {
@@ -343,8 +369,18 @@
     }
   });
 
+  // The app is the window: it never scrolls, only the panes inside it. If
+  // anything scrolled it anyway, put it back.
+  function unscrollApp() {
+    var a = document.getElementById("app");
+    if (a && (a.scrollTop || a.scrollLeft)) { a.scrollTop = 0; a.scrollLeft = 0; }
+  }
+
   document.addEventListener("htmx:afterSettle", function (e) {
-    if (e.detail.target && e.detail.target.id === "app") attach(false);
+    if (e.detail.target && e.detail.target.id === "app") {
+      attach(false);
+      unscrollApp();
+    }
   });
 
   function init() { attach(true); }

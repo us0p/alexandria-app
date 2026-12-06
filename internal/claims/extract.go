@@ -136,7 +136,7 @@ func (x Extractor) ExtractNew(ctx context.Context, n library.Note, known []strin
 		isKnown[strings.ToLower(normalizeSpace(k))] = true
 	}
 	for _, c := range a.Claims {
-		text := strings.TrimSpace(c.Statement)
+		text := strings.TrimSpace(llm.DecodeEntities(c.Statement))
 		if text == "" {
 			res.drop(DropEmpty)
 			continue
@@ -150,7 +150,7 @@ func (x Extractor) ExtractNew(ctx context.Context, n library.Note, known []strin
 			continue
 		}
 		p, reason := b.passage(c.StartLine, c.EndLine)
-		if reason == "" && !Supported(groundingText(text, c.SourceStatement), p.quote, p.context) {
+		if reason == "" && !Supported(groundingText(text, llm.DecodeEntities(c.SourceStatement)), p.quote, p.context) {
 			reason = DropUnsupported
 		}
 		if reason != "" {

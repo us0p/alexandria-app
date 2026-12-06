@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,9 +19,19 @@ import (
 	"github.com/us0p/alexandria-app/internal/workspace"
 )
 
-type clock struct{ t time.Time }
+// clock advances one second per reading. Background jobs (extraction, usage
+// recording, the event log) read it while the test does, so it is locked.
+type clock struct {
+	mu sync.Mutex
+	t  time.Time
+}
 
-func (c *clock) Now() time.Time { c.t = c.t.Add(time.Second); return c.t }
+func (c *clock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.t = c.t.Add(time.Second)
+	return c.t
+}
 
 func editsLibrary(t *testing.T) string {
 	t.Helper()

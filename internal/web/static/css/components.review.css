@@ -282,6 +282,13 @@
   color: var(--text-muted);
 }
 
+.c-rate__score {
+  /* The hidden radio is positioned against its own label, inside the
+     scrolling focus body; against a farther ancestor, focusing it scrolled
+     the whole app instead of the body. */
+  position: relative;
+}
+
 .c-rate__score input {
   position: absolute;
   opacity: 0;
