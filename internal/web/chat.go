@@ -199,6 +199,12 @@ func (s *Server) chatNotice(err error) *notice {
 // renderChat answers with the component of ref, with a notice and the
 // message the user typed (kept when it was not sent).
 func (s *Server) renderChat(w http.ResponseWriter, r *http.Request, ref string, n *notice, draft string) {
+	s.renderChatAfter(w, r, ref, n, draft, "")
+}
+
+// renderChatAfter renders the component followed by extra HTML, such as
+// out-of-band swaps of other parts of the page.
+func (s *Server) renderChatAfter(w http.ResponseWriter, r *http.Request, ref string, n *notice, draft string, extra template.HTML) {
 	cw := s.chatWorkspace()
 	if cw == nil {
 		s.render(w, http.StatusOK, "chatGone", chatView{DomID: chatDomID(ref), Notice: s.info("chat.unavailable_screen")})
@@ -213,7 +219,14 @@ func (s *Server) renderChat(w http.ResponseWriter, r *http.Request, ref string, 
 		v.Notice = n
 	}
 	v.Draft = draft
-	s.render(w, http.StatusOK, "chat", v)
+	if extra == "" {
+		s.render(w, http.StatusOK, "chat", v)
+		return
+	}
+	s.render(w, http.StatusOK, "chatWith", struct {
+		View  chatView
+		Extra template.HTML
+	}{v, extra})
 }
 
 func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {

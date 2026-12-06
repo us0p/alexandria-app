@@ -47,7 +47,7 @@ type focusCard struct {
 	// Chips are the Topics and Notes in the saved Focus.
 	Chips []focusChip
 	Set   bool
-	// In and Out count the due Questions inside and outside the Focus.
+	// In and Out count the due Questions inside and outside the Focus (due, Rechecks and new).
 	In, Out, Total int
 	// SessionOpen is true while a Focus Session is in progress.
 	SessionOpen bool
@@ -104,7 +104,7 @@ func (s *Server) focusCardFor(ctx context.Context, panel *focusPanel) *focusCard
 		s.log.Error("read focus", "err", err)
 		return nil
 	}
-	c := &focusCard{Set: !counts.Focus.Empty(), In: counts.Due, Out: counts.Outside, Panel: panel}
+	c := &focusCard{Set: !counts.Focus.Empty(), In: counts.In(), Out: counts.Outside, Panel: panel}
 	c.Total = c.In + c.Out
 	for _, t := range counts.Focus.Topics {
 		c.Chips = append(c.Chips, focusChip{Kind: "topic", Name: t, Label: t})
