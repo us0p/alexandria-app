@@ -119,6 +119,12 @@ func settingsFixes(err error) bool {
 
 // handleClaimsPanel serves the Claims panel alone, for htmx polling.
 func (s *Server) handleClaimsPanel(w http.ResponseWriter, r *http.Request) {
+	if !isHTMX(r) {
+		// Opened as a document (reload, restored history): show the whole
+		// screen, never the bare panel without the top bar.
+		http.Redirect(w, r, claimsHref("", r.URL.Query().Get("path")), http.StatusSeeOther)
+		return
+	}
 	v, status := s.claimsFor(r.Context(), r.URL.Query().Get("path"))
 	s.render(w, okForHTMX(r, status), "claims", v)
 }

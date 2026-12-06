@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"strconv"
 	"strings"
 
@@ -160,7 +161,7 @@ func (t Translator) Translate(ctx context.Context, lang applang.Language, src So
 			continue
 		}
 		if i < len(src.Claims) {
-			text := strings.TrimSpace(it.Text)
+			text := strings.TrimSpace(html.UnescapeString(it.Text))
 			if text == "" {
 				continue
 			}
@@ -172,7 +173,7 @@ func (t Translator) Translate(ctx context.Context, lang applang.Language, src So
 			continue
 		}
 		q := src.Questions[i-len(src.Claims)]
-		tr, ok := shapeQuestion(q, strings.TrimSpace(it.Prompt), strings.TrimSpace(it.Answer), it.Options)
+		tr, ok := shapeQuestion(q, strings.TrimSpace(html.UnescapeString(it.Prompt)), strings.TrimSpace(html.UnescapeString(it.Answer)), unescapeAll(it.Options))
 		if !ok {
 			continue
 		}
@@ -245,4 +246,13 @@ func stripFence(s string) string {
 	s = strings.TrimPrefix(s, "```")
 	s = strings.TrimPrefix(s, "json")
 	return strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(s), "```"))
+}
+
+// unescapeAll decodes the HTML entities some models put in their text.
+func unescapeAll(in []string) []string {
+	out := make([]string, len(in))
+	for i, o := range in {
+		out[i] = html.UnescapeString(o)
+	}
+	return out
 }

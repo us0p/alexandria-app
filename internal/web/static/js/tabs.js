@@ -316,7 +316,10 @@
     var inNote = elt.closest(".c-tabpanel--note");
     if (inNote) {
       var verb = (d.requestConfig && d.requestConfig.verb) || "get";
-      if (verb === "get" && !parse(path)) {
+      // Only a link (or a GET form) navigates; a polling panel, such as the
+      // Claims panel, keeps its own target and must never be sent to #app.
+      var navigates = elt.tagName === "A" || elt.tagName === "FORM";
+      if (navigates && verb === "get" && !parse(path)) {
         e.preventDefault();
         window.htmx.ajax("GET", path, { target: "#app", swap: "outerHTML" });
       }
@@ -332,7 +335,16 @@
   });
 
   document.addEventListener("htmx:beforeSwap", function (e) {
-    if (e.detail.target && e.detail.target.id === "app") detach();
+    var t = e.detail.target;
+    if (!t || t.id !== "app") return;
+    // A fragment (no #app of its own) must never replace the app shell: that
+    // would hide the top bar with no way back. Drop such a response.
+    var resp = e.detail.serverResponse || "";
+    if (e.detail.shouldSwap !== false && resp.indexOf('id="app"') < 0) {
+      e.detail.shouldSwap = false;
+      return;
+    }
+    detach();
   });
 
   document.addEventListener("htmx:afterSwap", function (e) {

@@ -80,6 +80,35 @@ func TestTranslateOneBatchedCallLinkedToTheOriginals(t *testing.T) {
 	}
 }
 
+// A model that answers with HTML entities ("produ&ccedil;&atilde;o") does not
+// reach the screen with them.
+func TestTranslateDecodesHTMLEntitiesInModelText(t *testing.T) {
+	fake := reply(t,
+		item{N: 1, Text: "Custo de produ&ccedil;&atilde;o &eacute; o quanto custa."},
+		item{N: 2, Prompt: "O que &eacute; uma fatia?", Answer: "Uma vis&atilde;o."},
+		item{N: 3, Prompt: "Qual &eacute; verdade?", Answer: "x", Options: []string{"a &amp; b", "b", "c", "d"}},
+	)
+	res, err := translation.Translator{LLM: fake, Model: "m"}.Translate(t.Context(), applang.EN, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Claims) != 1 || res.Claims[0].Text != "Custo de produção é o quanto custa." {
+		t.Fatalf("claims = %+v", res.Claims)
+	}
+	for _, q := range res.Questions {
+		switch q.QuestionID {
+		case "q-open":
+			if q.Prompt != "O que é uma fatia?" || q.Answer != "Uma visão." {
+				t.Errorf("open = %+v", q)
+			}
+		case "q-mc":
+			if q.Prompt != "Qual é verdade?" || q.Options[0] != "a & b" {
+				t.Errorf("mc = %+v", q)
+			}
+		}
+	}
+}
+
 func TestTranslateDropsUnusableItems(t *testing.T) {
 	tests := []struct {
 		name string

@@ -68,6 +68,21 @@ func TestClaimsViewPollsWhileExtracting(t *testing.T) {
 	}
 }
 
+// Opened as a document (a reload, a restored history entry), the panel route
+// must show the whole screen, never the bare panel with no top bar.
+func TestClaimsPanelAsADocumentRedirectsToTheFullScreen(t *testing.T) {
+	srv, ws := claimsServer(t)
+	ws.set("notes/recursion.md", workspace.NoteExtraction{Status: workspace.StatusRunning})
+	rec := do(t, srv, http.MethodGet, "/claims?path=notes%2Frecursion.md")
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != claimsURL("notes/recursion.md") {
+		t.Fatalf("GET /claims = %d -> %q, want 303 to %q", rec.Code, rec.Header().Get("Location"), claimsURL("notes/recursion.md"))
+	}
+	full := do(t, srv, http.MethodGet, rec.Header().Get("Location")).Body.String()
+	mustContain(t, full, `class="c-topbar"`, `id="app"`, `id="claims-panel"`)
+	// The poll names its own target, so it never inherits #app from the shell.
+	mustContain(t, htmx(t, srv, http.MethodGet, "/claims?path=notes/recursion.md").Body.String(), `hx-target="this"`, `hx-swap="outerHTML"`)
+}
+
 func TestClaimsViewFailureOffersRetry(t *testing.T) {
 	srv, ws := claimsServer(t)
 	ws.set("notes/recursion.md", workspace.NoteExtraction{Status: workspace.StatusFailed, Err: &llm.Error{Kind: llm.KindInvalidResponse, Message: "JSON quebrado"}})
@@ -97,8 +112,7 @@ func TestClaimsViewExplainsAPause(t *testing.T) {
 
 func TestClaimsViewUnknownNoteAndNoLibrary(t *testing.T) {
 	srv, _ := claimsServer(t)
-	rec := do(t, srv, http.MethodGet, "/claims?path=nope.md")
-	if rec.Code != http.StatusNotFound {
+	if rec := do(t, srv, http.MethodGet, claimsURL("nope.md")); rec.Code != http.StatusNotFound {
 		t.Errorf("status = %d, want 404", rec.Code)
 	}
 	if rec := htmx(t, srv, http.MethodGet, "/claims?path=nope.md"); rec.Code != http.StatusOK {
