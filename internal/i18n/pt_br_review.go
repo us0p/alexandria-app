@@ -37,7 +37,7 @@ func ptBRReview() Catalog {
 		"review.rechecks.other":     "{count} Reconferir",
 		"review.queue.one":          "{count} na fila para os próximos dias",
 		"review.queue.other":        "{count} na fila para os próximos dias",
-		"review.at_risk":            "Faça um exercício hoje (um bloco da Revisão diária ou um Desafio) para manter a Sequência.",
+		"review.at_risk":            "Faça um exercício hoje (um bloco da Revisão diária, um Desafio ou uma Sessão de foco) para manter a Sequência.",
 		"review.blocks.one":         "{count} bloco",
 		"review.blocks.other":       "{count} blocos",
 		"review.continue":           "Continuar a Revisão diária",

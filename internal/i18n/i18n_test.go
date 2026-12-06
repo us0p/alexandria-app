@@ -226,3 +226,15 @@ func TestEnglishIsABuiltInLanguage(t *testing.T) {
 		t.Errorf("T(en, nav.today) = %q", got)
 	}
 }
+
+// Every exercise that keeps the Streak is named wherever the Streak is
+// explained, the Focus Session included.
+func TestStreakTextsMentionTheFocusSession(t *testing.T) {
+	for lang, want := range map[Lang]string{"pt-BR": "Sessão de foco", "en": "Focus Session"} {
+		for _, key := range []string{"review.at_risk", "help.streak.text", "how.review.more", "economy.freeze_text"} {
+			if text := catalogs[lang][key]; !strings.Contains(text, want) {
+				t.Errorf("%s: %q = %q, want it to mention %q", lang, key, text, want)
+			}
+		}
+	}
+}

@@ -37,7 +37,7 @@ func enReview() Catalog {
 		"review.rechecks.other":     "{count} Rechecks",
 		"review.queue.one":          "{count} queued for the coming days",
 		"review.queue.other":        "{count} queued for the coming days",
-		"review.at_risk":            "Do an exercise today (a Daily Review block or a Challenge) to keep your Streak.",
+		"review.at_risk":            "Do an exercise today (a Daily Review block, a Challenge or a Focus Session) to keep your Streak.",
 		"review.blocks.one":         "{count} block",
 		"review.blocks.other":       "{count} blocks",
 		"review.continue":           "Continue the Daily Review",

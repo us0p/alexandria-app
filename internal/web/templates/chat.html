@@ -58,4 +58,6 @@
   {{else}}<p class="c-field__hint">{{t "chat.unavailable"}}</p>{{end}}
 </section>{{end}}
 
+{{define "chatWith"}}{{template "chat" .View}}{{.Extra}}{{end}}
+
 {{define "chatGone"}}<section id="{{.DomID}}" class="c-chat o-stack" data-chat>{{template "notice" .Notice}}</section>{{end}}

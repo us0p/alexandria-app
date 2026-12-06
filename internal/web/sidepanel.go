@@ -79,6 +79,9 @@ type notePane struct {
 	Changed bool
 	// Failed hides the editor: the file could not be read.
 	Failed bool
+	// OOB renders the pane as an out-of-band swap of the open editor
+	// (#note-pane), to refresh it from another response.
+	OOB bool
 	// ReloadHref reloads the file from disk into the editor.
 	ReloadHref string
 }

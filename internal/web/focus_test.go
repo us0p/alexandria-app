@@ -68,8 +68,8 @@ func TestFocusCountsLine(t *testing.T) {
 		}
 		return buf.String()
 	}
-	mustContain(t, render(&focusCard{Set: true, In: 12, Out: 18, Total: 30}), "12 de 30 perguntas devidas estão no foco. As outras 18 continuam esperando.")
-	mustContain(t, render(&focusCard{Set: true, In: 4, Total: 4}), "Todas as 4 perguntas devidas estão no foco.")
+	mustContain(t, render(&focusCard{Set: true, In: 12, Out: 18, Total: 30}), "12 de 30 perguntas para hoje estão no foco. As outras 18 continuam esperando.")
+	mustContain(t, render(&focusCard{Set: true, In: 4, Total: 4}), "Todas as 4 perguntas para hoje estão no foco.")
 	for _, c := range []*focusCard{{}, {Set: true}} {
 		if got := strings.TrimSpace(render(c)); got != "" {
 			t.Errorf("counts line without a Focus or nothing due = %q", got)

@@ -151,6 +151,14 @@ func TestApprovingAppliesTheChangeAndTheEditorShowsIt(t *testing.T) {
 	body := post(t, srv, "/chat/edit/approve", url.Values{"ref": {ref}, "id": {st.Pending.ID}}).Body.String()
 	mustContain(t, body, "Mudança aplicada na nota.", "Pedir mudança na nota")
 	mustNotContain(t, body, "data-chat-edit", "Aprovar")
+	// The open "Nota" tab is refreshed out of band with the applied text and
+	// the new version, so saving from it works.
+	mustContain(t, body, `id="note-pane"`, `hx-swap-oob="outerHTML"`)
+	f := noteText(t, ws)
+	if m := noteTextArea.FindStringSubmatch(body); m == nil || !strings.Contains(m[1], "A recursão tem a propriedade revisada na conversa.") {
+		t.Errorf("the Nota pane in the response = %v", m)
+	}
+	mustContain(t, body, `name="version" value="`+f.Version+`"`)
 	if got := noteText(t, ws).Text; !strings.Contains(got, "A recursão tem a propriedade revisada na conversa.") || strings.Contains(got, "propriedade 1") {
 		t.Errorf("note = %q", got)
 	}

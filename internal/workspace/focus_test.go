@@ -167,7 +167,7 @@ func TestTheNewClaimsLimitAppliesWithinTheFocus(t *testing.T) {
 	if td.Due != 2 || td.New != 2 || td.Queue != 1 {
 		t.Fatalf("today = %+v, want the intake of 2 from the 3 Claims in the Focus", td)
 	}
-	if c := e.focusCounts(); c.Due != 0 || c.New != 2 || c.Outside != 0 {
+	if c := e.focusCounts(); c.Due != 0 || c.New != 2 || c.Outside != 2 {
 		t.Errorf("counts = %+v", c)
 	}
 	if b := e.start(); len(b.Items) != 2 || slices.ContainsFunc(notesOf(b), func(p string) bool { return p != "db/b.md" }) {
@@ -466,5 +466,32 @@ func TestSessionOnlyOfSkipsEarnsNothing(t *testing.T) {
 	}
 	if td := e.today(); td.Streak.Days != 0 || td.XPToday != 0 {
 		t.Errorf("today = %+v", td)
+	}
+}
+
+// "No foco" counts everything the Daily Review asks inside the Focus today,
+// new items included, and "Fora do foco" what waits outside, so the two add
+// up with the plan without a Focus.
+func TestFocusCountsIncludeNewItemsInAndOutOfTheFocus(t *testing.T) {
+	e := focusEnv(t, 10)
+	for _, tc := range []struct {
+		name    string
+		f       focus.Focus
+		in, out int
+	}{
+		{"a Topic", focus.Focus{Topics: []string{"go"}}, 3, 7},
+		{"nothing matches", focus.Focus{Topics: []string{"nada"}}, 0, 10},
+		{"cleared", focus.Focus{}, 10, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e.setFocus(tc.f)
+			c := e.focusCounts()
+			if c.In() != tc.in || c.Outside != tc.out || c.Due != 0 || c.New != tc.in {
+				t.Errorf("counts = %+v, want %d in and %d outside", c, tc.in, tc.out)
+			}
+			if td := e.today(); td.Due != c.In() {
+				t.Errorf("Para hoje = %d, No foco = %d", td.Due, c.In())
+			}
+		})
 	}
 }

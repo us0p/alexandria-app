@@ -48,12 +48,17 @@ type FocusCounts struct {
 	// Due counts the due and Recheck items inside the Focus: what the
 	// Daily Review asks today. New counts the new items it brings in.
 	Due, New int
-	// Outside counts the due and Recheck items outside the Focus, which
-	// stay due until the Focus is cleared or they come into it.
+	// Outside counts what the Daily Review would ask outside the Focus
+	// (due, Recheck and new items): it waits until the Focus is cleared or
+	// the items come into it.
 	Outside int
 }
 
-// FocusCounts returns the due items inside and outside the saved Focus.
+// In is everything the Daily Review asks inside the Focus today: due items,
+// Rechecks and new items. It matches "Para hoje" on the Daily Review card.
+func (c FocusCounts) In() int { return c.Due + c.New }
+
+// FocusCounts returns the items of today's plan inside and outside the saved Focus.
 func (w *Workspace) FocusCounts(ctx context.Context) (FocusCounts, error) {
 	f, err := w.Focus(ctx)
 	if err != nil {
@@ -81,7 +86,7 @@ func (w *Workspace) FocusCounts(ctx context.Context) (FocusCounts, error) {
 		}
 	}
 	for _, it := range all {
-		if it.Kind != review.KindNew && keep != nil && !keep(it.ClaimID) {
+		if keep != nil && !keep(it.ClaimID) {
 			out.Outside++
 		}
 	}

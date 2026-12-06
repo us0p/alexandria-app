@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"html/template"
 	"net/http"
 	"strings"
 
@@ -162,6 +163,7 @@ func (s *Server) handleChatEditApprove(w http.ResponseWriter, r *http.Request) {
 	a, err := ce.ApproveChatEdit(r.Context(), ref, id)
 	s.refreshAfterEdits(r.Context(), a.Written)
 	var n *notice
+	var extra template.HTML
 	switch {
 	case err != nil:
 		n = s.chatEditNotice(err)
@@ -170,10 +172,29 @@ func (s *Server) handleChatEditApprove(w http.ResponseWriter, r *http.Request) {
 		n.Href, n.HrefText = conflictHref(id), s.t("chat.edit_conflict_link")
 	case a.Applied > 0:
 		n = s.info("chat.edit_applied")
+		extra = s.refreshedNotePane(r, ref)
 	case a.Missing > 0:
 		n = s.fail("edits.missing_file", "count", a.Missing)
 	}
-	s.renderChat(w, r, ref, n, "")
+	s.renderChatAfter(w, r, ref, n, "", extra)
+}
+
+// refreshedNotePane is the open "Nota" tab of the side panel reloaded from
+// disk, as an out-of-band swap: after an approval it would otherwise keep
+// showing (and saving over) the old text. "" when the conversation has no
+// Note.
+func (s *Server) refreshedNotePane(r *http.Request, ref string) template.HTML {
+	cw := s.chatWorkspace()
+	if cw == nil {
+		return ""
+	}
+	sub, err := cw.ChatSubject(r.Context(), ref)
+	if err != nil || sub.NotePath == "" {
+		return ""
+	}
+	p := s.notePaneFor(r.Context(), sub.NotePath)
+	p.OOB = true
+	return s.paneHTML("notePane", p)
 }
 
 // handleChatEditReject rejects the edit. Mode "ask" needs a reason and asks
