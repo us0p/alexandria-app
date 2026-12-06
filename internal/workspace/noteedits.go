@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/us0p/alexandria-app/internal/claims"
 	"github.com/us0p/alexandria-app/internal/eventlog"
@@ -210,13 +211,13 @@ func (w *Workspace) ReportNoteError(ctx context.Context, answerID, comment strin
 // Review (ReportNoteError). A pending correction of
 // the same Claim is replaced.
 func (w *Workspace) ProposeCorrection(ctx context.Context, c claims.Claim, comment string) (noteedit.Edit, error) {
-	return w.proposeCorrection(ctx, c, comment, "", "")
+	return w.proposeCorrection(ctx, c, comment, "", "", nil)
 }
 
 // proposeCorrection is ProposeCorrection for what triggered it: source
 // (noteedit.SourceContradiction, or "" for the user) and a prefix on the
 // edit's reason that says it to the user.
-func (w *Workspace) proposeCorrection(ctx context.Context, c claims.Claim, comment, reasonPrefix string, source noteedit.Source) (noteedit.Edit, error) {
+func (w *Workspace) proposeCorrection(ctx context.Context, c claims.Claim, comment, reasonPrefix string, source noteedit.Source, rejected *noteedit.Rejection) (noteedit.Edit, error) {
 	if w.edits.NewProvider == nil {
 		return noteedit.Edit{}, ErrCorrectionOff
 	}
@@ -228,7 +229,7 @@ func (w *Workspace) proposeCorrection(ctx context.Context, c claims.Claim, comme
 	if err != nil {
 		return noteedit.Edit{}, err
 	}
-	e, _, err := noteedit.Corrector{LLM: w.recordingLLM(p), Language: w.appLang(ctx)}.ProposeCorrection(ctx, c, src, comment, w.now().Now())
+	e, _, err := noteedit.Corrector{LLM: w.recordingLLM(p), Language: w.appLang(ctx)}.ProposeCorrectionAgain(ctx, c, src, comment, rejected, w.now().Now())
 	if err != nil {
 		return noteedit.Edit{}, err
 	}
@@ -523,3 +524,109 @@ func (w *Workspace) RevertEdit(ctx context.Context, editID string) (Reversal, er
 	}
 	return r, w.record(ctx, drafts...)
 }
+
+// ErrNotRejectable says the Note Edit is no longer waiting in Change Review: it
+// was applied, is an Edit Conflict, or was dismissed already.
+var ErrNotRejectable = errors.New("workspace: the note edit is not waiting in change review")
+
+// Rejected is what rejecting a Note Edit did.
+type Rejected struct {
+	// Asked is true when the model was asked for another edit.
+	Asked bool
+	// Replacement is the new edit that now takes the place of the rejected
+	// one, when Asked and the model proposed one.
+	Replacement noteedit.Edit
+}
+
+// RejectEdit rejects the pending Note Edit with that id ("Recusar…" in
+// Change Review): it records the rejection with the user's reason and drops
+// the edit, whatever happens next. When askAgain is set, the reason is not
+// empty and the edit was written by the model (noteedit.WrittenByModel), it
+// then asks the model for another edit for the same target, shown the
+// rejected diff and the reason; the new edit waits in Change Review in the
+// old one's place. Any other edit is just dropped, and a dropped Warning fix
+// is not proposed again.
+//
+// When asking again fails, the rejection stands and the error comes back
+// with a Rejected whose Asked is true.
+func (w *Workspace) RejectEdit(ctx context.Context, id, reason string, askAgain bool) (Rejected, error) {
+	reason = strings.TrimSpace(reason)
+	old, err := w.recordRejection(ctx, id, reason)
+	if err != nil {
+		return Rejected{}, err
+	}
+	if !askAgain || reason == "" || !noteedit.WrittenByModel(old.Kind) {
+		return Rejected{}, nil
+	}
+	rej := noteedit.RejectionOf(old.Edit, reason)
+	e, err := w.regenerate(ctx, old, &rej)
+	return Rejected{Asked: true, Replacement: e}, err
+}
+
+// recordRejection drops the pending edit and records why.
+func (w *Workspace) recordRejection(ctx context.Context, id, reason string) (projection.EditRow, error) {
+	w.writeMu.Lock()
+	defer w.writeMu.Unlock()
+	row, ok, err := projection.NoteEdit(ctx, w.cache.DB(), id)
+	if err != nil {
+		return row, err
+	}
+	if !ok {
+		return row, ErrUnknownEdit
+	}
+	if row.State != projection.EditPending || row.Kind == noteedit.KindRevert {
+		return row, ErrNotRejectable
+	}
+	var drafts []eventlog.Draft
+	if err := draft(noteedit.DismissedKind, noteedit.Dismissed{EditID: id, Reason: noteedit.DismissRejected, Comment: reason}, &drafts); err != nil {
+		return row, err
+	}
+	return row, w.record(ctx, drafts...)
+}
+
+// regenerate asks the model for another edit for the target of old.
+func (w *Workspace) regenerate(ctx context.Context, old projection.EditRow, rej *noteedit.Rejection) (noteedit.Edit, error) {
+	if old.Kind == noteedit.KindChat {
+		return w.regenerateChatEdit(ctx, old, rej)
+	}
+	if old.Kind == noteedit.KindCorrection {
+		row, ok, err := projection.ClaimByID(ctx, w.cache.DB(), old.ClaimID)
+		if err != nil {
+			return noteedit.Edit{}, err
+		}
+		if !ok {
+			return noteedit.Edit{}, ErrUnknownClaim
+		}
+		if row.Inactive {
+			return noteedit.Edit{}, ErrClaimRetired
+		}
+		prefix := ""
+		if old.Source == noteedit.SourceContradiction {
+			prefix = contradictionPrefix
+		}
+		return w.proposeCorrection(ctx, row.Claim, old.Comment, prefix, old.Source, rej)
+	}
+	var code library.WarningCode
+	for c, k := range fixKinds {
+		if k == old.Kind {
+			code = c
+		}
+	}
+	fc, err := w.fixContext(ctx)
+	if err != nil {
+		return noteedit.Edit{}, err
+	}
+	fc.rejected = rej
+	e, err := w.buildFix(ctx, fc, old.Path, code)
+	if err != nil {
+		return noteedit.Edit{}, err
+	}
+	if _, err := w.proposeFixes(ctx, []noteedit.Edit{e}); err != nil {
+		return noteedit.Edit{}, err
+	}
+	return e, nil
+}
+
+// contradictionPrefix begins the reason of a correction that a Contradiction
+// proposed.
+const contradictionPrefix = "Contradição: "

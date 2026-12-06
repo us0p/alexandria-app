@@ -52,6 +52,7 @@
       <div class="c-stats__item"><dt>{{t "term.gaps"}}{{template "help" "gap"}}</dt><dd>{{.Gaps}}</dd></div>
       <div class="c-stats__item"><dt>{{t "term.warnings"}}{{template "help" "warnings"}}</dt><dd>{{.Warnings}}</dd></div>
     </dl>
+    {{if .Doubts}}<p class="c-library__doubts"><a class="c-reader__link" href="/doubts">{{t "doubts.open_count" "count" .Doubts}}</a></p>{{end}}
     <div class="o-cluster">
       <a class="c-button c-button--primary" href="/notes">{{t "today.open_notes"}}</a>
       <button class="c-button c-button--ghost" type="button" hx-post="/library/scan">{{t "today.rescan"}}</button>{{template "help" "scan"}}
@@ -99,9 +100,9 @@
 </ul>
 {{else}}<p class="c-reread__empty">{{t "today.reread_empty"}}</p>{{end}}{{end}}
 
-{{/* rereadDone answers "Já reli": nothing when marked (the banner goes away),
+{{/* rereadDone answers "Já reli": nothing when marked (the item goes away),
      a notice otherwise, and the column's count and list swapped out of band
      where Hoje is on the page. */}}
-{{define "rereadDone"}}{{if .Notice}}<p class="c-notice c-notice--{{.Level}}" role="status">{{.Notice}}</p>{{end}}{{with .Column}}
+{{define "rereadDone"}}{{if .Col}}{{template "rereadCol" .Col}}{{else if .Notice}}<p class="c-notice c-notice--{{.Level}}" role="status">{{.Notice}}</p>{{end}}{{with .Column}}
 <span id="reread-count" class="c-chip c-chip--small"{{if .Count}} aria-label="{{t "reread.count_label" "count" .Count}}"{{else}} hidden{{end}} hx-swap-oob="true">{{if .Count}}{{.Count}}{{end}}</span>
 <div id="reread-list" class="c-reread__list" hx-swap-oob="true">{{template "rereadList" .}}</div>{{end}}{{end}}

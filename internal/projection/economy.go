@@ -33,7 +33,7 @@ import (
 // already applied). Credits have a unique key, so nothing is paid twice.
 //
 // Days are local days in Location. A day is over once an event of a later
-// day is applied: a missed day (something due, no block completed) then
+// day is applied: a missed day (no exercise completed, see exerciseSources) then
 // consumes a held Freeze or breaks the Streak (economy.StreakState.Miss).
 // Freezes are consumed oldest first.
 type Economy struct {
@@ -45,7 +45,7 @@ type Economy struct {
 func (Economy) Name() string { return "economy" }
 
 // Version implements cache.Projector.
-func (Economy) Version() int { return 2 }
+func (Economy) Version() int { return 4 }
 
 // Migrate implements cache.Projector.
 func (Economy) Migrate(ctx context.Context, tx *sql.Tx) error {
@@ -74,6 +74,7 @@ func (Economy) Migrate(ctx context.Context, tx *sql.Tx) error {
 		seq          INTEGER NOT NULL,
 		valid        INTEGER NOT NULL,
 		refused      TEXT NOT NULL,
+		price        INTEGER NOT NULL DEFAULT 100,
 		consumed_day TEXT
 	);
 	CREATE TABLE economy_mission_draws (
@@ -327,19 +328,15 @@ func (a *applier) advance(today review.Day) error {
 		}
 		return nil
 	}
-	var facts *pastDays
 	for d := a.st.Cursor; d < today; d = d.Next() {
 		if a.st.Streak == 0 || a.st.FirstDay == "" || d < a.st.FirstDay {
 			continue // nothing to protect: missing the day changes nothing
 		}
-		if facts == nil {
-			facts = &pastDays{ctx: a.ctx, q: a.tx, loc: a.loc}
-		}
-		missed, err := facts.missed(d)
+		done, err := exercisesOn(a.ctx, a.tx, d)
 		if err != nil {
 			return err
 		}
-		if !missed {
+		if done > 0 {
 			continue
 		}
 		held, err := heldFreezes(a.ctx, a.tx)
@@ -357,34 +354,6 @@ func (a *applier) advance(today review.Day) error {
 	}
 	a.st.Cursor = today
 	return nil
-}
-
-// pastDays answers whether a past day was missed, loading the item
-// histories (Claims and Link items) once.
-type pastDays struct {
-	ctx       context.Context
-	q         Querier
-	loc       *time.Location
-	histories []review.ClaimHistory
-	loaded    bool
-}
-
-func (f *pastDays) missed(d review.Day) (bool, error) {
-	var completed int
-	if err := f.q.QueryRowContext(f.ctx, `SELECT COUNT(*) FROM review_blocks WHERE day = ? AND `+countedBlock, string(d)).Scan(&completed); err != nil {
-		return false, err
-	}
-	if completed > 0 {
-		return false, nil
-	}
-	if !f.loaded {
-		h, err := ItemHistories(f.ctx, f.q)
-		if err != nil {
-			return false, err
-		}
-		f.histories, f.loaded = h, true
-	}
-	return review.AnythingDue(d, f.loc, f.histories), nil
 }
 
 func heldFreezes(ctx context.Context, q Querier) (int, error) {
@@ -405,12 +374,33 @@ func (a *applier) blockStarted() error {
 	return nil
 }
 
-// blockCompleted counts the day in the Streak on its first completed block,
+// exerciseCounted counts a day in the Streak when the exercise that just
+// closed is the first of the day (every source counted: exerciseSources).
+func (a *applier) exerciseCounted(day review.Day) error {
+	if a.st.FirstDay == "" || day < a.st.FirstDay {
+		a.st.FirstDay = day
+	}
+	n, err := exercisesOn(a.ctx, a.tx, day)
+	if err != nil {
+		return err
+	}
+	if n == 1 {
+		a.st.Streak++
+		a.st.Best = max(a.st.Best, a.st.Streak)
+		return a.unlockReached(economy.GroupStreak, a.st.Streak)
+	}
+	return nil
+}
+
+// blockCompleted counts the day in the Streak on its first completed exercise,
 // and the second completed block meets MissionTwoBlocks.
 func (a *applier) blockCompleted(c review.BlockCompleted) error {
-	var day string
-	var at sql.NullInt64
-	err := a.tx.QueryRowContext(a.ctx, `SELECT day, completed_at_ns FROM review_blocks WHERE id = ?`, c.BlockID).Scan(&day, &at)
+	var (
+		day  string
+		kind review.BlockKind
+		at   sql.NullInt64
+	)
+	err := a.tx.QueryRowContext(a.ctx, `SELECT day, kind, completed_at_ns FROM review_blocks WHERE id = ?`, c.BlockID).Scan(&day, &kind, &at)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && at.Int64 != a.e.At.UnixNano()) {
 		return nil // unknown block, or completed before: this event changed nothing
 	}
@@ -424,14 +414,23 @@ func (a *applier) blockCompleted(c review.BlockCompleted) error {
 	if n == 0 {
 		return nil // every Question was reported: the block closed, but earns nothing
 	}
-	if n == 1 {
-		a.st.Streak++
-		a.st.Best = max(a.st.Best, a.st.Streak)
-		if err := a.unlockReached(economy.GroupStreak, a.st.Streak); err != nil {
+	var mine int
+	if err := a.tx.QueryRowContext(a.ctx, `SELECT COUNT(*) FROM review_blocks WHERE id = ? AND `+countedBlock, c.BlockID).Scan(&mine); err != nil {
+		return err
+	}
+	if mine > 0 {
+		if err := a.exerciseCounted(review.Day(day)); err != nil {
 			return err
 		}
 	}
-	if n >= 2 {
+	if kind != review.BlockDaily {
+		return nil // a Focus Session counts for the Streak, not for the Daily Review's missions
+	}
+	var daily int
+	if err := a.tx.QueryRowContext(a.ctx, `SELECT COUNT(*) FROM review_blocks WHERE day = ? AND kind = '' AND `+countedBlock, day).Scan(&daily); err != nil {
+		return err
+	}
+	if daily >= 2 {
 		return a.missionDone(review.Day(day), economy.MissionTwoBlocks)
 	}
 	return nil
@@ -512,22 +511,35 @@ func (a *applier) challengeFinished(f challenge.Finished) error {
 		return err
 	}
 	o := f.Outcome
-	if !o.Completed {
-		return nil
-	}
 	day := review.Day(f.Day)
 	if day == "" {
 		day = a.day()
+	}
+	var counted int
+	if err := a.tx.QueryRowContext(a.ctx, `SELECT COUNT(*) FROM challenge_runs WHERE id = ? AND `+countedRun, f.RunID).Scan(&counted); err != nil {
+		return err
+	}
+	if counted > 0 {
+		if err := a.exerciseCounted(day); err != nil {
+			return err
+		}
+	}
+	// The "combo of half" mission is the one a run in time with mistakes
+	// still feeds: a flawless rule would make it the same as "any level".
+	if o.Completed && o.Challenge.Kind == challenge.KindTimed && o.Questions > 0 && o.Combo*2 >= o.Questions {
+		if err := a.missionDone(day, economy.MissionComboLevel); err != nil {
+			return err
+		}
+	}
+	// Every other mission and Achievement needs a completed level (M12:
+	// flawless; Outcome.Clears), so a run with mistakes earns XP and no more.
+	if !o.Clears() {
+		return nil
 	}
 	switch o.Challenge.Kind {
 	case challenge.KindTimed:
 		if err := a.missionDone(day, economy.MissionAnyLevel); err != nil {
 			return err
-		}
-		if o.Questions > 0 && o.Combo*2 >= o.Questions {
-			if err := a.missionDone(day, economy.MissionComboLevel); err != nil {
-				return err
-			}
 		}
 	case challenge.KindConnection:
 		if err := a.missionDone(day, economy.MissionConnection); err != nil {
@@ -912,14 +924,15 @@ func (a *applier) freezeBought(b economy.FreezeBought) error {
 	if err != nil {
 		return err
 	}
-	check := economy.CheckFreezePurchase(balance, held)
+	price := economy.PriceOf(b)
+	check := economy.CheckFreezePurchase(balance, held, price)
 	day := b.Day
 	if day == "" {
 		day = string(a.day())
 	}
-	_, err = a.tx.ExecContext(a.ctx, `INSERT INTO economy_freezes (event_id, day, at_ns, seq, valid, refused)
-		VALUES (?, ?, ?, (SELECT COUNT(*) FROM economy_freezes), ?, ?) ON CONFLICT DO NOTHING`,
-		a.e.ID, day, a.e.At.UnixNano(), check == nil, economy.RefusalReason(check))
+	_, err = a.tx.ExecContext(a.ctx, `INSERT INTO economy_freezes (event_id, day, at_ns, seq, valid, refused, price)
+		VALUES (?, ?, ?, (SELECT COUNT(*) FROM economy_freezes), ?, ?, ?) ON CONFLICT DO NOTHING`,
+		a.e.ID, day, a.e.At.UnixNano(), check == nil, economy.RefusalReason(check), price)
 	return err
 }
 

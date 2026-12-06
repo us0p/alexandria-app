@@ -22,7 +22,7 @@ func TestMainTabBarPinsTheCurrentScreen(t *testing.T) {
 				`data-tabs-scope="main"`, `data-close-label="Fechar aba"`,
 				`role="tablist" aria-label="Abas abertas"`,
 				`id="tab-pinned" class="c-apptabs__tab" type="button" role="tab" aria-selected="true" aria-controls="tabpanel-pinned"`,
-				">"+tt.label+"</button>",
+				">"+tt.label+"</button>", `role="status" aria-live="polite" data-tabs-live data-label="Nota aberta em outra aba: {title}"`,
 				`id="tabpanel-pinned"`, `role="tabpanel"`, "/static/js/tabs.js")
 			// The pinned tab cannot be closed, and the bar sits under the top bar.
 			mustNotContain(t, body, "data-tab-close")
@@ -74,7 +74,8 @@ func TestNoteTabEndpointReturnsOnlyTheNote(t *testing.T) {
 func TestReviewHasItsOwnTabBar(t *testing.T) {
 	srv, ws := reviewServer(t, 3)
 	body := post(t, srv, "/review/start", nil).Body.String()
-	mustContain(t, body, `data-tabs-scope="review"`, `role="tablist"`, ">Pergunta 1</button>", `aria-selected="true"`, `data-close-label="Fechar aba"`)
+	mustContain(t, body, `data-tabs-scope="review"`, `role="tablist"`, ">Pergunta 1</button>", `aria-selected="true"`, `data-close-label="Fechar aba"`,
+		`data-tabs-live data-label="Nota aberta em outra aba: {title}"`)
 	mustNotContain(t, body, "data-tab-close", `data-tabs-scope="main"`)
 
 	b, ok, err := ws.OpenBlock(t.Context())

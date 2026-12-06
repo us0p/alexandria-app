@@ -16,6 +16,8 @@ import (
 type notice struct {
 	Level string // "info" or "error"
 	Text  string
+	// Href and HrefText add a link after the text, when both are set.
+	Href, HrefText string
 }
 
 // todayView is the opening screen.
@@ -37,6 +39,8 @@ type librarySummary struct {
 	Topics   int
 	Gaps     int
 	Warnings int
+	// Doubts counts the open Doubts.
+	Doubts int
 }
 
 // pendingView is the Scan diff summary shown before "Aplicar".
@@ -53,11 +57,19 @@ func (s *Server) todayPage(url.Values) appView {
 	return s.today(nil)
 }
 
-func (s *Server) today(n *notice) appView {
+func (s *Server) today(n *notice) appView { return s.todayWith(n, nil) }
+
+// todayWith is Hoje with the Focus picker or the Focus Session setup open
+// on the Daily Review card.
+func (s *Server) todayWith(n *notice, panel *focusPanel) appView {
 	progress := s.progress(context.Background())
 	daily := s.dashboardReview(context.Background())
+	if daily != nil && daily.Problem == "" {
+		daily.Focus = s.focusCardFor(context.Background(), panel)
+	}
 	econ := s.dashboardEconomy(context.Background())
 	reread := s.rereadColumn(context.Background(), todayDay(daily))
+	doubts := s.doubtOpenCount(context.Background())
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if n == nil {
@@ -72,6 +84,7 @@ func (s *Server) today(n *notice) appView {
 			Topics:   len(lib.Topics()),
 			Gaps:     len(lib.KnowledgeGaps()),
 			Warnings: len(lib.Warnings()),
+			Doubts:   doubts,
 		}
 	}
 	if s.pending != nil {

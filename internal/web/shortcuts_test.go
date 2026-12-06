@@ -88,7 +88,9 @@ func TestChallengeDeclaresItsShortcuts(t *testing.T) {
 			mustContain(t, body, `data-shortcut="true"`, `data-shortcut="false"`, `<kbd class="c-kbd" aria-hidden="true">V</kbd>`,
 				`<kbd class="c-kbd" aria-hidden="true">F</kbd>`, "Verdadeiro ou falso</td>")
 		case questions.FormatCloze:
-			mustContain(t, body, `data-shortcut="submit"`, `<kbd class="c-kbd" aria-hidden="true">Ctrl ↵</kbd>`, "Responder (completar a lacuna)")
+			// A cloze offers four words, answered with the same keys.
+			mustContain(t, body, `data-shortcut="option-1"`, `data-shortcut="option-4"`, "Escolher a alternativa")
+			mustNotContain(t, body, `data-shortcut="submit"`, "Responder (completar a lacuna)")
 		}
 		post(t, srv, "/challenges/runs/"+open.ID+"/answer", answerForm(q, pos, true))
 	}

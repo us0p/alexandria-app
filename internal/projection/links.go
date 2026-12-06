@@ -351,7 +351,7 @@ func LinkQueue(ctx context.Context, q Querier) ([]string, error) {
 func LinksIntroducedOn(ctx context.Context, q Querier, d review.Day) (int, error) {
 	var n int
 	err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM review_answers a
-		WHERE a.day = ? AND a.claim_id LIKE 'link:%'
+		WHERE a.day = ? AND a.claim_id LIKE 'link:%' AND `+inDailyBlock+`
 			AND a.seq = (SELECT MIN(b.seq) FROM review_answers b WHERE b.claim_id = a.claim_id)`, string(d)).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("count introduced links: %w", err)

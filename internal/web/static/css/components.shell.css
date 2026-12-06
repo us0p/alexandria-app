@@ -1,5 +1,5 @@
 /* Components: the app shell. Top bar menu, Notes drawer bar, page grids.
-   Breakpoints: 980px (medium), 760px (top bar collapses), 640px (narrow). */
+   Breakpoints: 980px (medium), 900px (theme button is an icon), 760px (top bar collapses), 640px (narrow). */
 
 /* Top bar: stays put; the nav collapses into a menu below 760px. */
 .c-topbar {
@@ -39,15 +39,17 @@
   background: var(--maya-blue);
 }
 
-@media (max-width: 759px) {
-  .c-topbar__menu {
-    display: inline-block;
-    white-space: nowrap;
-  }
+/* The theme toggle shrinks to an icon below 900px; the label stays for
+   assistive tech. Labels never wrap and the buttons never shrink. */
+.c-topbar__theme,
+.c-topbar__help,
+.c-topbar__menu {
+  flex: none;
+  white-space: nowrap;
+}
 
-  /* The theme toggle shrinks to an icon; the label stays for assistive tech. */
+@media (max-width: 899px) {
   .c-topbar__theme {
-    flex: none;
     padding-inline: var(--space-3);
   }
 
@@ -61,6 +63,13 @@
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 759px) {
+  .c-topbar__menu {
+    display: inline-block;
     white-space: nowrap;
   }
 
@@ -85,6 +94,21 @@
 
   .c-topbar__link {
     padding: var(--space-2) 0;
+  }
+}
+
+/* At the narrowest widths the bar tightens its padding and gaps so the brand
+   and the three buttons all fit, down to 300px. */
+@media (max-width: 399px) {
+  .c-topbar {
+    gap: var(--space-2);
+    padding-inline: var(--space-2);
+  }
+
+  .c-topbar .c-topbar__menu,
+  .c-topbar .c-topbar__theme,
+  .c-topbar .c-topbar__help {
+    padding-inline: var(--space-2);
   }
 }
 
@@ -297,17 +321,18 @@
   }
 }
 
-/* Desafios: Topic cards in an auto-fill grid. */
+/* Desafios: one Topic per row, at full width. The grid is a size container
+   so each row reflows with the room the screen gives it, not the window. */
 .c-challenges__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  display: flex;
+  flex-direction: column;
   gap: var(--space-4);
-  align-items: start;
+  container-type: inline-size;
+  container-name: challenges;
 }
 
-/* A lede inside the grid spans the row and keeps the page lede's measure. */
+/* A lede inside the grid keeps the page lede's measure. */
 .c-challenges__grid > .c-challenges__lede {
-  grid-column: 1 / -1;
   max-width: 65ch;
   margin: 0;
 }
@@ -376,6 +401,7 @@
 .c-settings__card--provider { order: 1; }
 .c-settings__card--limits { order: 2; }
 .c-settings__card--language { order: 3; grid-column: 1 / -1; }
+.c-settings__folders { order: 4; grid-column: 1 / -1; min-width: 0; }
 .c-settings__similarity { order: 4; grid-column: 1 / -1; min-width: 0; }
 .c-settings__actions { order: 5; grid-column: 1 / -1; }
 .c-settings__test { order: 6; grid-column: 1 / -1; }
@@ -509,4 +535,14 @@
 .c-reader__open {
   margin-left: var(--space-2);
   font-size: 12px;
+}
+
+/* A Note tab opened in the background flashes once. */
+@media (prefers-reduced-motion: no-preference) {
+  .c-apptabs__item.is-new { animation: apptab-new 1.6s ease-out 1; }
+}
+
+@keyframes apptab-new {
+  0%, 30% { background: var(--surface-2); box-shadow: inset 0 -2px 0 var(--orange); }
+  100% { background: transparent; box-shadow: inset 0 -2px 0 transparent; }
 }

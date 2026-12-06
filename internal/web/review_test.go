@@ -63,6 +63,10 @@ func reviewLLM(_ context.Context, req llm.Request) (llm.Response, error) {
 		data = []byte(fmt.Sprintf(`{"verdict":%q,"explanation":"Faltou o caso base."}`, v))
 	case noteedit.CorrectionPrompt:
 		data = []byte(`{"changed": true, "lines": ["A recursão tem a propriedade corrigida."], "reason": "A propriedade estava errada."}`)
+	case noteedit.ChatEditPrompt:
+		data = []byte(`{"changed":true,"changes":[{"from":3,"to":3,"lines":["A recursão tem a propriedade revisada na conversa."]}],"reason":"Atualiza a propriedade."}`)
+	case noteedit.ChatEditPrompt + noteedit.RejectionPrompt:
+		data = []byte(`{"changed":true,"changes":[{"from":3,"to":3,"lines":["A recursão tem outra propriedade, com fonte."]}],"reason":"Segunda proposta."}`)
 	}
 	return llm.Response{Text: string(data), Usage: llm.Usage{Total: 10}}, nil
 }
@@ -77,11 +81,17 @@ func reviewServer(t *testing.T, lines int) (*Server, *workspace.Workspace) {
 // reviewServerWith is reviewServer with another fake LLM.
 func reviewServerWith(t *testing.T, lines int, p llm.Provider) (*Server, *workspace.Workspace) {
 	t.Helper()
+	return reviewServerLines(t, lines, p, func(i int) string { return fmt.Sprintf("A recursão tem a propriedade %d.", i+1) })
+}
+
+// reviewServerLines is reviewServerWith with the text of each Claim's line.
+func reviewServerLines(t *testing.T, lines int, p llm.Provider, line func(i int) string) (*Server, *workspace.Workspace) {
+	t.Helper()
 	root := t.TempDir()
 	var sb strings.Builder
 	sb.WriteString("---\ntags: [recursao]\n---\n# Recursão\n\n")
 	for i := range lines {
-		fmt.Fprintf(&sb, "A recursão tem a propriedade %d.\n", i+1)
+		sb.WriteString(line(i) + "\n")
 	}
 	if err := os.WriteFile(filepath.Join(root, "recursion.md"), []byte(sb.String()), 0o600); err != nil {
 		t.Fatal(err)
@@ -126,7 +136,7 @@ func TestTodayShowsTheDailyReview(t *testing.T) {
 	srv, _ := reviewServer(t, 12)
 	body := do(t, srv, http.MethodGet, "/").Body.String()
 	mustContain(t, body, "Revisão diária", "Sequência", "0 dias", "Para hoje", `c-chip c-chip--xp">+0 XP`,
-		"Começar a Revisão diária · 1 bloco", `action="/review/start"`, "10 Afirmações novas", "2 na fila", "Complete um bloco hoje")
+		"Começar a Revisão diária · 1 bloco", `action="/review/start"`, "10 Afirmações novas", "2 na fila", "Faça um exercício hoje")
 }
 
 func TestDailyReviewFlowInFocusMode(t *testing.T) {

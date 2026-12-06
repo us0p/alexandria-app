@@ -11,6 +11,7 @@ import (
 	"github.com/us0p/alexandria-app/internal/cache"
 	"github.com/us0p/alexandria-app/internal/claims"
 	"github.com/us0p/alexandria-app/internal/eventlog"
+	"github.com/us0p/alexandria-app/internal/focus"
 	"github.com/us0p/alexandria-app/internal/library"
 	"github.com/us0p/alexandria-app/internal/questions"
 	"github.com/us0p/alexandria-app/internal/review"
@@ -39,7 +40,7 @@ type Review struct{}
 func (Review) Name() string { return "review" }
 
 // Version implements cache.Projector.
-func (Review) Version() int { return 4 }
+func (Review) Version() int { return 6 }
 
 // Migrate implements cache.Projector.
 func (Review) Migrate(ctx context.Context, tx *sql.Tx) error {
@@ -68,6 +69,12 @@ func (Review) Migrate(ctx context.Context, tx *sql.Tx) error {
 		replaces        TEXT NOT NULL DEFAULT ''
 	);
 	CREATE INDEX questions_by_claim ON questions (claim_id);
+	CREATE TABLE question_cloze_distractors (
+		question_id TEXT NOT NULL,
+		language    TEXT NOT NULL,
+		words       TEXT NOT NULL,
+		PRIMARY KEY (question_id, language)
+	);
 	CREATE TABLE question_feedback (
 		event_id    TEXT PRIMARY KEY,
 		question_id TEXT NOT NULL,
@@ -99,7 +106,9 @@ func (Review) Migrate(ctx context.Context, tx *sql.Tx) error {
 		started_at_ns   INTEGER NOT NULL,
 		completed_at_ns INTEGER,
 		xp              INTEGER NOT NULL DEFAULT 0,
-		seq             INTEGER NOT NULL
+		seq             INTEGER NOT NULL,
+		kind            TEXT NOT NULL DEFAULT '',
+		requested       INTEGER NOT NULL DEFAULT 0
 	);
 	CREATE INDEX review_blocks_by_day ON review_blocks (day);
 	CREATE TABLE review_block_items (
@@ -130,7 +139,8 @@ func (Review) Migrate(ctx context.Context, tx *sql.Tx) error {
 		at_ns          INTEGER NOT NULL,
 		seq            INTEGER NOT NULL,
 		disputed_at_ns INTEGER,
-		voided_at_ns   INTEGER
+		voided_at_ns   INTEGER,
+		skipped        INTEGER NOT NULL DEFAULT 0
 	);
 	CREATE INDEX review_answers_by_claim ON review_answers (claim_id, seq);
 	CREATE INDEX review_answers_by_block ON review_answers (block_id, position);
@@ -155,6 +165,13 @@ func (Review) Migrate(ctx context.Context, tx *sql.Tx) error {
 		cleared_by    TEXT
 	);
 	CREATE INDEX review_rechecks_by_claim ON review_rechecks (claim_id);
+	CREATE TABLE focus_current (
+		id       INTEGER PRIMARY KEY CHECK (id = 1),
+		topics   TEXT NOT NULL,
+		notes    TEXT NOT NULL,
+		event_id TEXT NOT NULL,
+		at_ns    INTEGER NOT NULL
+	);
 	CREATE TABLE review_note_age (
 		path          TEXT PRIMARY KEY,
 		first_seen_ns INTEGER NOT NULL
@@ -169,6 +186,12 @@ func (Review) Apply(ctx context.Context, tx *sql.Tx, e eventlog.Event) error {
 			return err
 		}
 		return applyGenerated(ctx, tx, e, q, "")
+	}
+	if d, ok, err := questions.DistractorsKind.Decode(e); err != nil || ok {
+		if err != nil {
+			return err
+		}
+		return applyDistractors(ctx, tx, d)
 	}
 	if r, ok, err := questions.ReportedKind.Decode(e); err != nil || ok {
 		if err != nil {
@@ -194,6 +217,12 @@ func (Review) Apply(ctx context.Context, tx *sql.Tx, e eventlog.Event) error {
 		}
 		return applyFeedback(ctx, tx, e, f)
 	}
+	if s, ok, err := focus.SetKind.Decode(e); err != nil || ok {
+		if err != nil {
+			return err
+		}
+		return applyFocus(ctx, tx, e, s.Focus)
+	}
 	if b, ok, err := review.BlockStartedKind.Decode(e); err != nil || ok {
 		if err != nil {
 			return err
@@ -216,10 +245,10 @@ func (Review) Apply(ctx context.Context, tx *sql.Tx, e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
-		// A block with no answer closes but awards no XP, whatever the
-		// event says.
+		// A block with no real answer (every position reported or skipped)
+		// closes but awards no XP, whatever the event says.
 		_, err = tx.ExecContext(ctx, `UPDATE review_blocks SET completed_at_ns = ?,
-			xp = CASE WHEN EXISTS (SELECT 1 FROM review_answers a WHERE a.block_id = review_blocks.id) THEN ? ELSE 0 END
+			xp = CASE WHEN EXISTS (SELECT 1 FROM review_answers a WHERE a.block_id = review_blocks.id AND a.skipped = 0) THEN ? ELSE 0 END
 			WHERE id = ? AND completed_at_ns IS NULL`,
 			e.At.UnixNano(), c.XP, c.BlockID)
 		return err
@@ -296,6 +325,21 @@ func applyGenerated(ctx context.Context, tx *sql.Tx, e eventlog.Event, q questio
 	return err
 }
 
+// applyDistractors keeps the first words recorded for a Question in a
+// language: the choices of a cloze must not change once they were shown.
+func applyDistractors(ctx context.Context, tx *sql.Tx, d questions.ClozeDistractors) error {
+	if d.QuestionID == "" || len(d.Words) == 0 {
+		return fmt.Errorf("%w: cloze distractors without a question or words", eventlog.ErrMalformedPayload)
+	}
+	words, err := json.Marshal(d.Words)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO question_cloze_distractors (question_id, language, words) VALUES (?, ?, ?)
+		ON CONFLICT (question_id, language) DO NOTHING`, d.QuestionID, string(d.Language), string(words))
+	return err
+}
+
 func applyFeedback(ctx context.Context, tx *sql.Tx, e eventlog.Event, f questions.Feedback) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO question_feedback (event_id, question_id, answer_id, block_id, correctness, clarity, relevance, at_ns)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (event_id) DO NOTHING`,
@@ -323,8 +367,8 @@ func applyFeedback(ctx context.Context, tx *sql.Tx, e eventlog.Event, f question
 }
 
 func applyBlockStarted(ctx context.Context, tx *sql.Tx, e eventlog.Event, b review.BlockStarted) error {
-	res, err := tx.ExecContext(ctx, `INSERT INTO review_blocks (id, day, size, started_at_ns, seq) VALUES (?, ?, ?, ?, (SELECT COUNT(*) FROM review_blocks))
-		ON CONFLICT (id) DO NOTHING`, e.ID, b.Day, len(b.Items), e.At.UnixNano())
+	res, err := tx.ExecContext(ctx, `INSERT INTO review_blocks (id, day, size, started_at_ns, kind, requested, seq) VALUES (?, ?, ?, ?, ?, ?, (SELECT COUNT(*) FROM review_blocks))
+		ON CONFLICT (id) DO NOTHING`, e.ID, b.Day, len(b.Items), e.At.UnixNano(), b.Kind, b.Size)
 	if err != nil {
 		return err
 	}
@@ -366,11 +410,11 @@ func applyAnswered(ctx context.Context, tx *sql.Tx, e eventlog.Event, a review.A
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO review_answers
-		(id, block_id, position, claim_id, question_id, kind, answer, verdict, explanation, prompt_version, model, input_tokens, output_tokens, total_tokens, day, at_ns, seq)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COUNT(*) FROM review_answers))
+		(id, block_id, position, claim_id, question_id, kind, answer, verdict, explanation, prompt_version, model, input_tokens, output_tokens, total_tokens, day, at_ns, skipped, seq)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COUNT(*) FROM review_answers))
 		ON CONFLICT (id) DO NOTHING`,
 		e.ID, a.BlockID, a.Position, a.ClaimID, a.QuestionID, a.Kind, a.Answer, a.Verdict, a.Explanation, a.PromptVersion, a.Model,
-		a.Usage.Input, a.Usage.Output, a.Usage.Total, day, e.At.UnixNano())
+		a.Usage.Input, a.Usage.Output, a.Usage.Total, day, e.At.UnixNano(), a.Skip)
 	if err != nil {
 		return err
 	}
@@ -505,4 +549,22 @@ func claimAnswers(ctx context.Context, q Querier, claimID string) ([]review.Answ
 		out = append(out, a)
 	}
 	return out, rows.Err()
+}
+
+// applyFocus keeps the last Focus: events are applied in log order, so the
+// last one applied is the one every device agrees on.
+func applyFocus(ctx context.Context, tx *sql.Tx, e eventlog.Event, f focus.Focus) error {
+	f = f.Normalize()
+	topics, err := json.Marshal(append([]string{}, f.Topics...))
+	if err != nil {
+		return err
+	}
+	notes, err := json.Marshal(append([]string{}, f.Notes...))
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO focus_current (id, topics, notes, event_id, at_ns) VALUES (1, ?, ?, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET topics = excluded.topics, notes = excluded.notes, event_id = excluded.event_id, at_ns = excluded.at_ns`,
+		string(topics), string(notes), e.ID, e.At.UnixNano())
+	return err
 }

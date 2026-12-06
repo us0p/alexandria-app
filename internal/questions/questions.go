@@ -181,6 +181,10 @@ func Check(q Question, r Response) bool {
 	case FormatMultipleChoice:
 		return r.Choice == q.Correct
 	case FormatCloze:
+		if len(q.Options) > 0 {
+			// A cloze offered as choices (see WithChoices).
+			return r.Choice == q.Correct
+		}
 		return normalize(r.Text) != "" && normalize(r.Text) == normalize(q.Answer)
 	case FormatTrueFalse:
 		return q.Truth != nil && r.True == *q.Truth

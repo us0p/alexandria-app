@@ -19,11 +19,11 @@ A single Markdown file in the Library describing one piece of knowledge, written
 _Avoid_: Document, page, card
 
 **Note Edit**:
-A change the app wants to make to a file in the Library: adding a missing id, updating Links after a Note is renamed, or correcting content the user flagged as wrong or that is part of a Contradiction. It is written only after the user approves it in a Change Review.
+A change the app wants to make to a file in the Library: adding a missing id, updating Links after a Note is renamed, correcting content the user flagged as wrong or that is part of a Contradiction, or changing a Note as a Conversation about it concluded (the user may approve it right there in the Conversation; if left alone it waits in the Change Review). It is written only after the user approves it in a Change Review.
 _Avoid_: Patch, suggestion, fix
 
 **Change Review**:
-A single view of every pending Note Edit, grouped by file and shown side by side, which the user approves as a whole. Edits the user deselects are postponed to the next Change Review, not rejected.
+A single view of every pending Note Edit, grouped by file and shown side by side, which the user approves as a whole. Edits the user deselects are postponed to the next Change Review. An edit the user rejects is dropped; when it was written by the app's model and the user gives a reason, the app proposes a new edit that takes the reason into account.
 _Avoid_: Approval level, pull request
 
 **Note History**:
@@ -36,6 +36,10 @@ _Avoid_: Merge conflict
 
 **Note Type**:
 An optional label on a Note (concept, practice, decision) that shapes the style of Questions generated from it.
+
+**Ignored Folder**:
+A folder of the Library the user excludes from studying, for example one holding notes copied from elsewhere. Its Notes stay readable but yield no Claims or Questions, and their existing Claims are Retired until the folder is included again.
+_Avoid_: Excluded note, blacklist
 
 **Topic**:
 A tag on a Note. A Note can belong to many Topics; folders are file organisation only and carry no meaning.
@@ -109,6 +113,26 @@ A flag placed on a Question the user got wrong in a Challenge. It shows up in th
 A passage of a Note the user should read again because they answered a Question about it wrong or partially, in a Daily Review or a Challenge. It stays on the Reread list until the user marks it as reread or later answers the same Claim correctly. A Question about a Link puts both Notes on the list.
 _Avoid_: To-do, bookmark, review item
 
+**Skip**:
+The user passing on a Question in the Daily Review because they don't know it. It counts as a wrong answer, shows the expected answer and the source passage without asking the model, and puts the passage on the Reread list.
+_Avoid_: Pass, defer
+
+**Focus**:
+The Topics or Notes the user chose to study. With a Focus set, the Daily Review asks only the due Questions inside it; the others stay due.
+_Avoid_: Filter, category
+
+**Focus Session**:
+A session the user starts on purpose over their Focus, mixing due, already seen and new Claims. Its answers are corrected by the model and move the schedule like the Daily Review's.
+_Avoid_: Practice, drill
+
+**Doubt**:
+A question or open point the user writes down to come back to later, optionally linked to a Note or a Question. It is not part of the knowledge base, is never asked or corrected, and the model answers it only when the user asks.
+_Avoid_: Note, flag, bookmark
+
+**Conversation**:
+The thread of messages between the user and the model about a Question, opened from its Correction ("Conversar") and kept per Question, so it is the same whenever the Question comes up again. The model sees the Question, the expected answer, the user's answer, the Correction, the Claim and the Note's passage, answers in the App Language and searches the web when its provider can. A Conversation can be saved as a Doubt, which then shows the same thread and goes on with it.
+_Avoid_: Chat, session
+
 **Dispute**:
 The user's objection to a specific Correction. It overturns that Correction and counts as evidence against the Question's Correctness.
 _Avoid_: Appeal, contest
@@ -118,7 +142,7 @@ A voluntary session the user starts on purpose, separate from the Daily Review, 
 _Avoid_: Quiz, test, lesson
 
 **Timed Challenge**:
-A Challenge where the user must answer a fixed number of Questions from one Topic before time runs out. The time allowed depends on how long the drawn Questions are. It is completed only when every Question is answered in time.
+A Challenge where the user must answer a fixed number of Questions from one Topic before time runs out. The time allowed depends on how long the drawn Questions are. It is completed, and unlocks the next level, only when every Question is answered correctly in time.
 
 **Mastery Challenge**:
 A long Challenge over a whole topic where no mistakes are allowed; passing it marks the topic as mastered.
@@ -139,7 +163,7 @@ The run of consecutive correct answers a completed Challenge ends on. Its share 
 Points the user earns for completing sessions.
 
 **Streak**:
-The number of consecutive days the user has answered at least one block of the Daily Review (or everything due, if fewer). A day with nothing due does not break it.
+The number of consecutive days on which the user completed at least one exercise with at least one real answer: a block of the Daily Review, a Challenge played to its end, or a Focus Session. Skipped and reported Questions alone do not count.
 
 **Personal Record**:
 The highest Combo multiplier the user has reached in a Challenge for a given Topic and Challenge Level, with ties broken by time left.
@@ -161,7 +185,7 @@ A Claim the user has retained long enough that spaced repetition schedules it we
 Where the user spends Coins on items such as Streak Freezes.
 
 **Streak Freeze**:
-An item that protects the Streak for one missed day. A user can hold at most two at a time.
+An item that protects the Streak for one missed day (a day with no exercise completed). It costs 300 Coins, and a user can hold at most two at a time.
 
 **Topic Level**:
 How well the user knows a Topic, on a scale of 1 to 5, set by the share of its Claims that are Mature Claims. The top level also requires a minimum number of Claims, and adding a Note can lower it.
@@ -211,3 +235,6 @@ The interface in Portuguese uses these names. Code, docs and the English interfa
 | Coin / Daily Mission / Achievement / Shop | Moeda / Missão do dia / Conquista / Loja |
 | Topic Level / Knowledge Level | Nível do Tópico / Nível de conhecimento |
 | App Language / Translation / AI Cost | Idioma / Tradução / Consumo de IA |
+| Skip / Doubt / Conversation | Pular / Dúvida / Conversa |
+| Focus / Focus Session | Foco / Sessão de foco |
+| Ignored Folder | Pasta ignorada |

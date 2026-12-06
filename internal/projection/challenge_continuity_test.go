@@ -26,7 +26,7 @@ func TestHarnessDumpsEveryProjectedTable(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = rows.Close() }()
-	dumped := slices.Concat(claimTables, reviewTables, challengeTables, linkTables, economyTables, usageTables, rereadTables, translationTables)
+	dumped := slices.Concat(claimTables, reviewTables, challengeTables, linkTables, economyTables, usageTables, rereadTables, doubtTables, chatTables, translationTables)
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {

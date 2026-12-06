@@ -4,7 +4,7 @@ package i18n
 func ptBRChallenges() Catalog {
 	return Catalog{
 		"challenges.open_library":               "Abra uma Biblioteca para jogar os Desafios.",
-		"challenges.lede":                       "Responda às perguntas de um Tópico antes de o tempo acabar. Só entram Afirmações que você já respondeu na Revisão diária; um erro vira Reconferir na próxima Revisão diária. Os Desafios de conexões seguem as mesmas regras, com perguntas sobre os links entre as notas do Tópico, e têm progresso próprio.",
+		"challenges.lede":                       "Responda às perguntas de um Tópico antes de o tempo acabar; o nível só é concluído sem erros, e as opções mudam de ordem a cada pergunta. Só entram Afirmações que você já respondeu na Revisão diária; um erro vira Reconferir na próxima Revisão diária. Os Desafios de conexões seguem as mesmas regras, com perguntas sobre os links entre as notas do Tópico, e têm progresso próprio.",
 		"challenges.in_progress":                "Desafio em andamento: {topic}, nível {level}.",
 		"challenges.continue":                   "Continuar",
 		"challenges.topic_level_hint":           "Nível do Tópico: a parte das Afirmações do Tópico que são Afirmações consolidadas",
@@ -21,6 +21,12 @@ func ptBRChallenges() Catalog {
 		"challenges.finish_previous":            "Conclua o nível anterior.",
 		"challenges.finish_previous_connection": "Conclua o nível anterior do Desafio de conexões.",
 		"challenges.record":                     "Recorde <strong>{multiplier}</strong> · {time} restantes",
+		"challenges.timed":                      "Cronometrado",
+		"challenges.best":                       "Melhor: {correct}/{total}",
+		"challenges.not_flawless":               "Dentro do tempo, mas com erros",
+		"challenges.not_flawless_text":          "O nível só é concluído sem nenhum erro. Tente de novo para destravar o próximo.",
+		"challenges.xp_mistakes_record":         "novo recorde, mas o nível só conta como concluído sem erros",
+		"challenges.xp_mistakes":                "sem XP: o recorde não foi superado, e o nível só conta como concluído sem erros",
 		"challenges.play":                       "Jogar",
 		"challenges.play_again":                 "Jogar de novo",
 		"challenges.connections":                "Conexões",

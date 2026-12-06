@@ -1,0 +1,196 @@
+/* Components: the Focus on the Daily Review card and the Focus Session setup. */
+
+.c-focusbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.c-focusbar__label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.c-focusbar__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.c-focusbar__none {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  min-width: 0;
+  flex: 1 1 12rem;
+}
+
+.c-focusbar__actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.c-button--small {
+  padding: var(--space-1) var(--space-3);
+  font-size: 13px;
+}
+
+.c-chip--std {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.c-focuschip {
+  gap: var(--space-1);
+  max-width: 100%;
+}
+
+.c-focuschip__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 14rem;
+}
+
+.c-focuschip__remove {
+  font: inherit;
+  line-height: 1;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  padding: var(--space-1);
+  cursor: pointer;
+  border-radius: var(--radius-pill);
+}
+
+.c-focuschip__remove:focus-visible {
+  outline: 2px solid var(--orange);
+}
+
+/* The picker and the setup, inside the card. */
+.c-focuspanel {
+  padding: var(--space-4);
+  background: var(--surface-0);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+}
+
+.c-focuspanel__title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.c-pickers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  gap: var(--space-4);
+}
+
+.c-pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.c-pick__search {
+  width: 100%;
+}
+
+.c-pick__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 11rem;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--surface-1);
+}
+
+.c-pick__list li[hidden] {
+  display: none;
+}
+
+.c-pick__option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+}
+
+.c-pick__text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.c-pick__count {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.c-sizes__options {
+  display: inline-flex;
+  gap: var(--space-2);
+}
+
+.c-sizes__option {
+  cursor: pointer;
+}
+
+.c-sizes__option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.c-sizes__option span {
+  display: inline-block;
+  min-width: 3rem;
+  padding: var(--space-1) var(--space-3);
+  text-align: center;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--surface-1);
+}
+
+.c-sizes__option input:checked + span {
+  background: var(--orange);
+  color: var(--carbon);
+  border-color: var(--orange);
+}
+
+.c-sizes__option input:focus-visible + span {
+  outline: 2px solid var(--orange);
+  outline-offset: 2px;
+}
+
+.c-focus-preview {
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+}
+
+.c-focus-preview p {
+  margin: 0;
+}
+
+.c-focus-preview__line {
+  font-weight: 600;
+}

@@ -15,7 +15,9 @@ type Fake struct {
 	mu      sync.Mutex
 	Replies []Reply
 	Func    func(req llm.Request) (llm.Response, error)
-	calls   []llm.Request
+	// Search is what SupportsWebSearch reports.
+	Search bool
+	calls  []llm.Request
 }
 
 // Reply is one scripted answer.
@@ -48,6 +50,9 @@ func (f *Fake) Generate(ctx context.Context, req llm.Request) (llm.Response, err
 		return llm.Response{Text: "{}"}, nil
 	}
 }
+
+// SupportsWebSearch implements llm.WebSearcher with the Search field.
+func (f *Fake) SupportsWebSearch() bool { return f.Search }
 
 // Calls returns the requests received so far.
 func (f *Fake) Calls() []llm.Request {

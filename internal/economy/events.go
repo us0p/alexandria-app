@@ -34,8 +34,12 @@ type ReviewCleared struct {
 // valid (enough Coins, fewer than MaxFreezes held) is decided by the
 // projection at its place in the log, so two devices buying offline
 // cannot overspend.
+//
+// Price is what the purchase costs. A purchase recorded before M12 has none
+// and costs LegacyFreezePrice (see PriceOf).
 type FreezeBought struct {
-	Day string `json:"day"`
+	Day   string `json:"day"`
+	Price int    `json:"price,omitempty"`
 }
 
 // CelebrationsDismissed records that the user closed celebration banners,

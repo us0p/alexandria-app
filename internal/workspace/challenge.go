@@ -80,9 +80,14 @@ type ChallengeLevel struct {
 	// it in words ("faltam N perguntas vistas"), or is "".
 	Missing int
 	Blocked string
-	// Completions and Record are the Personal Record so far.
+	// Completions counts the flawless runs (M12: the runs that completed
+	// the level) and Record is the Personal Record so far.
 	Completions int
 	Record      *challenge.Record
+	// BestCorrect of BestQuestions is the best score at the level
+	// ("Melhor: 8/10"); BestQuestions is 0 until a run scored.
+	BestCorrect   int
+	BestQuestions int
 }
 
 // Completed reports whether the level was completed at least once.
@@ -158,6 +163,7 @@ func levelsOf(p challenge.Progress, eligible int) [3]ChallengeLevel {
 			LevelSpec: spec, Unlocked: p.Unlocked(spec.Level), Missing: missing,
 			Blocked:     challenge.Draw{Missing: missing}.BlockedReason(),
 			Completions: lp.Completions, Record: lp.Record,
+			BestCorrect: lp.BestCorrect, BestQuestions: lp.BestQuestions,
 		}
 	}
 	return out
@@ -200,6 +206,7 @@ func (w *Workspace) topicChallenges(ctx context.Context) ([]TopicChallenge, erro
 				LevelSpec: spec, Unlocked: p.Unlocked(spec.Level), Missing: missing,
 				Blocked:     challenge.Draw{Missing: missing}.BlockedReason(),
 				Completions: lp.Completions, Record: lp.Record,
+				BestCorrect: lp.BestCorrect, BestQuestions: lp.BestQuestions,
 			}
 		}
 		out = append(out, t)
@@ -397,6 +404,9 @@ func (w *Workspace) prepare(ctx context.Context, ch challenge.Challenge, seen []
 		if err := w.showQuestions(ctx, lang, qs); err != nil {
 			return nil, nil, err
 		}
+		if err := w.prepareClozeChoices(ctx, ch, lang, qs); err != nil {
+			return nil, nil, err
+		}
 		items := make([]challenge.Item, 0, len(qs))
 		drawn := make([]challenge.Question, 0, len(qs))
 		for i, q := range qs {
@@ -544,11 +554,13 @@ func (w *Workspace) AnswerChallenge(ctx context.Context, runID string, pos int, 
 		at = max(at, r.Answers[n-1].At)
 	}
 	item := r.Items[pos]
-	q, ok, err := w.questionByID(ctx, item.QuestionID)
+	// The answer is checked against the options in the order the run
+	// showed them.
+	q, err := w.shownQuestion(ctx, r.Seed, item.QuestionID)
 	if err != nil {
 		return ChallengeRun{}, err
 	}
-	correct := ok && questions.Check(q.Question, resp)
+	correct := q.ID != "" && questions.Check(q.Question, resp)
 	switch err := live.Answer(correct, at); {
 	case errors.Is(err, challenge.ErrTimeUp):
 		if err := w.finish(ctx, r, live, false); err != nil {
@@ -582,13 +594,13 @@ func (w *Workspace) AnswerChallenge(ctx context.Context, runID string, pos int, 
 
 // describeResponse says what the user answered, for the outcome screen.
 func describeResponse(q questions.Question, r questions.Response) string {
-	switch q.Format {
-	case questions.FormatMultipleChoice:
+	switch {
+	case q.Format == questions.FormatMultipleChoice || (q.Format == questions.FormatCloze && len(q.Options) > 0):
 		if r.Choice >= 0 && r.Choice < len(q.Options) {
 			return q.Options[r.Choice]
 		}
 		return ""
-	case questions.FormatTrueFalse:
+	case q.Format == questions.FormatTrueFalse:
 		if r.True {
 			return "Verdadeiro"
 		}
@@ -652,7 +664,7 @@ func (w *Workspace) challengeRun(ctx context.Context, id string) (ChallengeRun, 
 	}
 	out := ChallengeRun{ChallengeRun: r, Questions: make([]questions.Stored, len(r.Items))}
 	for i, it := range r.Items {
-		if out.Questions[i], _, err = w.questionByID(ctx, it.QuestionID); err != nil {
+		if out.Questions[i], err = w.shownQuestion(ctx, r.Seed, it.QuestionID); err != nil {
 			return out, err
 		}
 	}

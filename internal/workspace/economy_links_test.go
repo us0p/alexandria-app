@@ -37,8 +37,8 @@ func TestConnectionMissionAndAchievement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r = e.play(r, time.Second, 4)
-	if r.Outcome == nil || !r.Outcome.Completed {
+	r = e.play(r, time.Second)
+	if r.Outcome == nil || !r.Outcome.Clears() {
 		t.Fatalf("outcome = %+v", r.Outcome)
 	}
 	dm, err := projection.DailyMissionsOn(t.Context(), workspace.ProjectionDB(e.w), today)
@@ -89,7 +89,7 @@ func TestAMissedDayWithOnlyLinkItemsDueCountsForTheStreak(t *testing.T) {
 			// day, so the next day only Link items wait.
 			e := newLinkEnv(t, 3, 50, 1)
 			if withFreeze {
-				e.grantCoins(100)
+				e.grantCoins(300)
 			}
 			e.reviewAllDue()
 			if withFreeze {

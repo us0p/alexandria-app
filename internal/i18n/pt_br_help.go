@@ -29,11 +29,11 @@ func ptBRHelp() Catalog {
 		"help.review.title":       "Revisão diária",
 		"help.review.text":        "As perguntas que a repetição espaçada diz que estão na hora de rever hoje. Você responde com suas palavras e o app corrige, explicando o erro e apontando a nota.",
 		"help.blocks.title":       "Blocos",
-		"help.blocks.text":        "A Revisão diária vem em blocos de 10 perguntas, para você poder parar no meio. Concluir um bloco já vale o dia para a Sequência e rende XP.",
+		"help.blocks.text":        "A Revisão diária vem em blocos de 10 perguntas, para você poder parar no meio. Concluir um bloco com pelo menos uma resposta já vale o dia para a Sequência e rende XP.",
 		"help.streak.title":       "Sequência",
-		"help.streak.text":        "Quantos dias seguidos você respondeu pelo menos um bloco da Revisão diária. Um dia sem nada para rever não quebra a Sequência.",
+		"help.streak.text":        "Quantos dias seguidos você concluiu pelo menos um exercício com pelo menos uma resposta de verdade: um bloco da Revisão diária, um Desafio jogado até o fim ou uma Sessão de foco. Um dia sem nada feito quebra a Sequência, mesmo que nada estivesse para hoje.",
 		"help.freeze.title":       "Congelar sequência",
-		"help.freeze.text":        "Um item da Loja que protege a Sequência de um dia perdido. Ele é usado sozinho quando você falta, e você guarda no máximo dois.",
+		"help.freeze.text":        "Um item da Loja que protege a Sequência de um dia perdido, em que você não concluiu nenhum exercício. Custa 300 Moedas, é usado sozinho quando você falta, e você guarda no máximo dois.",
 		"help.xp.title":           "XP",
 		"help.xp.text":            "Pontos que você ganha ao concluir sessões: 20 por bloco da Revisão diária e o valor do nível em Desafios. Acertar uma pergunta isolada não dá XP.",
 		"help.coins.title":        "Moedas",
@@ -104,7 +104,7 @@ func ptBRHelp() Catalog {
 
 		"how.review.title": "Revisão diária e blocos",
 		"how.review.text":  "Todo dia, a repetição espaçada escolhe as Afirmações que você está perto de esquecer. Elas vêm em blocos de 10 perguntas para você poder parar no meio: um bloco já vale o dia e rende 20 XP.",
-		"how.review.more":  "A Sequência conta os dias seguidos em que você concluiu pelo menos um bloco, ou tudo o que estava na fila, se eram menos de 10. Um dia sem nada para rever não quebra a Sequência, e um Congelar sequência cobre um dia perdido.",
+		"how.review.more":  "A Sequência conta os dias seguidos em que você concluiu pelo menos um exercício com pelo menos uma resposta de verdade: um bloco da Revisão diária (ou tudo o que estava na fila, se eram menos de 10), um Desafio jogado até o fim, concluído ou com o tempo esgotado, ou uma Sessão de foco. Um dia sem nada feito quebra a Sequência, mesmo que nada estivesse para hoje, a menos que um Congelar sequência o cubra.",
 
 		"how.correction.title": "Correção, Contestação e Para reler",
 		"how.correction.text":  "Você responde com suas palavras e a IA corrige, dizendo o que estava errado e apontando a nota de origem. Você não se dá nota. Se discordar, a Contestação anula a Correção.",
@@ -120,7 +120,7 @@ func ptBRHelp() Catalog {
 
 		"how.progress.title": "XP, Moedas, Missões e Conquistas",
 		"how.progress.text":  "O XP mede o que você fez: 20 por bloco da Revisão diária e o valor do nível em Desafios. As Moedas vêm da primeira vez que você conclui um nível (50), de Conquistas e de Missões do dia, e você as gasta na Loja.",
-		"how.progress.more":  "Todo dia há três Missões do dia, a primeira sempre concluir a Revisão diária; cada uma rende 10 Moedas, mais 10 de bônus ao fazer as três. Um Congelar sequência custa 100 Moedas e você guarda dois no máximo. O Nível do Tópico, de 1 a 5, cresce com a parte das Afirmações do Tópico que está consolidada.",
+		"how.progress.more":  "Todo dia há três Missões do dia, a primeira sempre concluir a Revisão diária; cada uma rende 10 Moedas, mais 10 de bônus ao fazer as três. Um Congelar sequência custa 300 Moedas e você guarda dois no máximo. O Nível do Tópico, de 1 a 5, cresce com a parte das Afirmações do Tópico que está consolidada.",
 
 		"how.edits.title": "Mudanças nas notas",
 		"how.edits.text":  "O app nunca escreve numa nota sem você aprovar. Tudo o que ele quer mudar, como acrescentar um id ou atualizar links de uma nota renomeada, espera em Mudanças pendentes.",

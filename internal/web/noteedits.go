@@ -34,12 +34,14 @@ type NoteEditor interface {
 	HistoryFiles(ctx context.Context) ([]projection.HistoryFile, error)
 	History(ctx context.Context, path string) ([]projection.HistoryEntry, error)
 	RevertEdit(ctx context.Context, editID string) (workspace.Reversal, error)
+	RejectEdit(ctx context.Context, id, reason string, askAgain bool) (workspace.Rejected, error)
 }
 
 func (s *Server) registerNoteEdits() {
 	s.mux.HandleFunc("GET /edits", s.page(s.changeReviewPage))
 	s.mux.HandleFunc("POST /edits/ids", s.handleProposeIDs)
 	s.mux.HandleFunc("POST /edits/approve", s.handleApprove)
+	s.mux.HandleFunc("POST /edits/reject", s.handleReject)
 	s.mux.HandleFunc("GET /edits/conflicts", s.page(s.conflictsPage))
 	s.mux.HandleFunc("POST /edits/conflicts/resolve", s.handleResolve)
 	s.mux.HandleFunc("POST /edits/conflicts/dismiss", s.handleDismiss)
@@ -109,6 +111,9 @@ type changeEdit struct {
 	Removed int
 	Added   int
 	Rows    []noteedit.Row
+	// CanAskAgain is true when the model wrote the edit, so rejecting it
+	// with a reason can ask for another.
+	CanAskAgain bool
 }
 
 type conflictItem struct {
@@ -164,6 +169,7 @@ var kindKeys = map[noteedit.Kind]string{
 	noteedit.KindUpdateLinks: "edits.kind_update_links",
 	noteedit.KindCorrection:  "edits.kind_correction",
 	noteedit.KindRevert:      "edits.kind_revert",
+	noteedit.KindChat:        "edits.kind_chat",
 
 	noteedit.KindFixDuplicateID: "edits.kind_fix_duplicate_id",
 	noteedit.KindAddTitle:       "edits.kind_add_title",
@@ -246,6 +252,7 @@ func (s *Server) changeReview(ctx context.Context, n *notice) appView {
 		v.Edits.Files[i].Edits = append(v.Edits.Files[i].Edits, changeEdit{
 			ID: r.ID, Kind: s.kindLabel(r.Kind), Reason: editReason(r.Kind, r.Reason), Comment: r.Comment,
 			Removed: removed, Added: added, Rows: noteedit.SideBySide(r.Patch),
+			CanAskAgain: noteedit.WrittenByModel(r.Kind),
 		})
 	}
 	slices.SortStableFunc(v.Edits.Files, func(a, b changeFile) int { return strings.Compare(a.Path, b.Path) })
@@ -328,6 +335,51 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 		msg = s.fail("edits.approve_error", "parts", strings.Join(parts, "; "), "err", err)
 	}
 	s.show(w, r, s.changeReview(r.Context(), msg))
+}
+
+// handleReject rejects one pending edit ("Recusar…"). Mode "ask" needs a
+// reason and, for an edit the model wrote, asks the model for another;
+// mode "drop" only discards the edit. The edit badge updates with the
+// screen.
+func (s *Server) handleReject(w http.ResponseWriter, r *http.Request) {
+	ed := s.editor()
+	if ed == nil {
+		s.show(w, r, s.changeReview(r.Context(), nil))
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		s.show(w, r, s.changeReview(r.Context(), s.fail("error.invalid_request")))
+		return
+	}
+	id, ask := r.FormValue("id"), r.FormValue("mode") == "ask"
+	reason := strings.TrimSpace(r.PostFormValue("reason_" + id))
+	if ask && reason == "" {
+		s.show(w, r, s.changeReview(r.Context(), s.info("edits.reject_needs_reason")))
+		return
+	}
+	res, err := ed.RejectEdit(r.Context(), id, reason, ask)
+	s.show(w, r, s.changeReview(r.Context(), s.rejectNotice(res, err)))
+}
+
+func (s *Server) rejectNotice(res workspace.Rejected, err error) *notice {
+	switch {
+	case err == nil && res.Asked:
+		return s.info("edits.rejected_replaced")
+	case err == nil:
+		return s.info("edits.rejected")
+	case errors.Is(err, workspace.ErrNotRejectable), errors.Is(err, workspace.ErrUnknownEdit):
+		return s.info("edits.reject_gone")
+	case errors.Is(err, noteedit.ErrNoCorrection), errors.Is(err, noteedit.ErrNoFix), errors.Is(err, noteedit.ErrCannotRepair):
+		return s.info("edits.reject_none")
+	case errors.Is(err, noteedit.ErrNoteChanged), errors.Is(err, workspace.ErrUnknownClaim), errors.Is(err, workspace.ErrClaimRetired),
+		errors.Is(err, workspace.ErrWarningGone), errors.Is(err, noteedit.ErrWarningGone):
+		return s.info("edits.reject_stale")
+	}
+	s.log.Warn("ask for another note edit", "err", err)
+	if !res.Asked {
+		return s.fail("edits.reject_error", "err", err)
+	}
+	return &notice{Level: "error", Text: s.t("edits.reject_ask_failed", "err", s.describeLLMError(err))}
 }
 
 // refreshAfterEdits scans the Library after the app wrote into it. When the

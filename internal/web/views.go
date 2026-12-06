@@ -22,6 +22,7 @@ var templateFuncs = template.FuncMap{
 	"percent":         percent,
 	"modelOnly":       func(model string) modelsView { return modelsView{Model: model} },
 	"verdictIcon":     verdictIcon,
+	"rereadVals":      rereadVals,
 	"scores":          func() []int { return []int{1, 2, 3, 4, 5} },
 	"historyHref":     historyHref,
 	"conflictHref":    conflictHref,
@@ -29,6 +30,8 @@ var templateFuncs = template.FuncMap{
 	"countdown":       countdown,
 	"multiplier":      multiplier,
 	"optionNumber":    func(i int) int { return i + 1 },
+	"doubtNewHref":    doubtNewHref,
+	"chatDomID":       chatDomID,
 }
 
 // funcsFor is the template function set of one language: the shared
@@ -47,6 +50,9 @@ func funcsFor(lang i18n.Lang) template.FuncMap {
 	fm["reviewTabLabel"] = func(v *reviewView) string {
 		if v.Position > 0 && (v.Screen == "question" || v.Screen == "correction") {
 			return i18n.T(lang, "review.tab_question", "n", v.Position)
+		}
+		if v.Session {
+			return i18n.T(lang, "term.focus_session")
 		}
 		return i18n.T(lang, "term.daily_review")
 	}

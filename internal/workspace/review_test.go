@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/us0p/alexandria-app/internal/chat"
 	"github.com/us0p/alexandria-app/internal/claims"
 	"github.com/us0p/alexandria-app/internal/library"
 	"github.com/us0p/alexandria-app/internal/links"
@@ -43,6 +44,13 @@ func (c *testClock) advance(d time.Duration) {
 // fakeLLM answers the three prompts: extraction quotes each line, generation
 // echoes the statement, and correction grades by the answer's first word
 // ("certo", "meio", anything else is wrong).
+// factAdjectives vary the vocabulary of the Claims of a test Note, so a
+// cloze finds other words of the Topic to offer beside its answer.
+var factAdjectives = []string{
+	"verdadeiro", "comprovado", "documentado", "confirmado", "observado", "validado", "registrado", "demonstrado",
+	"conhecido", "estudado", "revisado", "testado",
+}
+
 type fakeLLM struct {
 	mu          sync.Mutex
 	generations int
@@ -68,7 +76,16 @@ type fakeLLM struct {
 	lastCorr string
 	// rewrite answers the rewrite of reported Questions (Question Report).
 	rewrite llm.Provider
+	// chat answers the conversation about a Question (T12); the fake
+	// reports the web search capability of this provider.
+	chat llm.Provider
+	// change answers the proposal of a change to a Note from a
+	// conversation (T15).
+	change llm.Provider
 }
+
+// SupportsWebSearch implements llm.WebSearcher with the chat provider's.
+func (f *fakeLLM) SupportsWebSearch() bool { return f.chat != nil && llm.CanSearch(f.chat) }
 
 func (f *fakeLLM) lastCorrection() string {
 	f.mu.Lock()
@@ -125,6 +142,16 @@ func (f *fakeLLM) Generate(_ context.Context, req llm.Request) (llm.Response, er
 		}
 		data, _ := json.Marshal(map[string]any{"questions": items})
 		return llm.Response{Text: string(data), Model: "gen", Usage: llm.Usage{Total: 100}}, nil
+	case chat.Prompt:
+		if f.chat == nil {
+			return llm.Response{}, errors.New("no chat provider")
+		}
+		return f.chat.Generate(context.Background(), req)
+	case noteedit.ChatEditPrompt, noteedit.ChatEditPrompt + noteedit.RejectionPrompt:
+		if f.change == nil {
+			return llm.Response{}, errors.New("no note change provider")
+		}
+		return f.change.Generate(context.Background(), req)
 	case questions.RewritePrompt:
 		if f.rewrite == nil {
 			return llm.Response{}, errors.New("no rewrite provider")
@@ -184,7 +211,7 @@ func newReviewEnv(t *testing.T, perDay int, notes map[string]int) *reviewEnv {
 		var sb strings.Builder
 		fmt.Fprintf(&sb, "---\ntags: [t]\n---\n# %s\n\n", path)
 		for i := range n {
-			fmt.Fprintf(&sb, "O fato %d da nota %s é verdadeiro.\n", i+1, path)
+			fmt.Fprintf(&sb, "O fato %d da nota %s é %s.\n", i+1, path, factAdjectives[i%len(factAdjectives)])
 		}
 		writeNote(t, e.root, path, sb.String())
 	}
@@ -551,7 +578,7 @@ func TestStreakEdgeCases(t *testing.T) {
 		}
 	})
 
-	t.Run("fewer than a block due, then a day with nothing due, then a missed day", func(t *testing.T) {
+	t.Run("fewer than a block due, then a day with nothing due breaks it, then a missed day", func(t *testing.T) {
 		// One Claim: the block holds it alone, and completing it counts.
 		e := newReviewEnv(t, 10, map[string]int{"a.md": 1})
 		e.answerAll(e.start(), allCorrect)
@@ -564,19 +591,20 @@ func TestStreakEdgeCases(t *testing.T) {
 		if dueDays < 2 {
 			t.Fatalf("the Claim is due again after %d days; the test needs a free day in between", dueDays)
 		}
-		// The next day has nothing due: it does not break the Streak.
+		// The next day has nothing due, and the Streak is at risk: since
+		// M12 nothing done is a missed day.
 		e.nextDay()
-		if td := e.today(); td.Due != 0 || td.Streak.Days != 1 || td.Streak.AtRisk {
+		if td := e.today(); td.Due != 0 || td.Streak.Days != 1 || !td.Streak.AtRisk {
 			t.Errorf("a day with nothing due: %+v", td)
 		}
-		// On the due day, answering keeps it going.
+		// Letting it pass breaks the Streak, even though nothing was due.
 		e.clock.advance(card.Due.Sub(e.clock.Now()) + time.Hour)
 		td = e.today()
-		if td.Due != 1 || td.Streak.Days != 1 || !td.Streak.AtRisk {
+		if td.Due != 1 || td.Streak.Days != 0 || !td.Streak.AtRisk {
 			t.Fatalf("due day: %+v", td)
 		}
 		e.answerAll(e.start(), allCorrect)
-		if td := e.today(); td.Streak.Days != 2 {
+		if td := e.today(); td.Streak.Days != 1 {
 			t.Errorf("after the second block: %+v", td)
 		}
 

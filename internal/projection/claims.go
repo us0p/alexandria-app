@@ -32,7 +32,7 @@ type Claims struct{}
 func (Claims) Name() string { return "claims" }
 
 // Version implements cache.Projector.
-func (Claims) Version() int { return 5 }
+func (Claims) Version() int { return 6 }
 
 // Migrate implements cache.Projector.
 func (Claims) Migrate(ctx context.Context, tx *sql.Tx) error {
@@ -149,6 +149,12 @@ func (Claims) Apply(ctx context.Context, tx *sql.Tx, e eventlog.Event) error {
 		}
 		return retire(ctx, tx, e, r, "")
 	}
+	if r, ok, err := claims.RestoredKind.Decode(e); err != nil || ok {
+		if err != nil {
+			return err
+		}
+		return restoreIgnored(ctx, tx, r)
+	}
 	if x, ok, err := claims.NoteExtractedKind.Decode(e); err != nil || ok {
 		if err != nil {
 			return err
@@ -166,7 +172,7 @@ func (Claims) Apply(ctx context.Context, tx *sql.Tx, e eventlog.Event) error {
 		return err
 	}
 	for _, r := range scan.Renamed {
-		if _, err := tx.ExecContext(ctx, `UPDATE claims SET note_path = ? WHERE note_path = ? AND retired_at_ns IS NULL`, r.To, r.From); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE claims SET note_path = ? WHERE note_path = ? AND (retired_at_ns IS NULL OR retire_reason = ?)`, r.To, r.From, claims.ReasonIgnoredFolder); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE OR REPLACE claim_extractions SET note_path = ? WHERE note_path = ?`, r.To, r.From); err != nil {
@@ -343,4 +349,36 @@ func Extraction(ctx context.Context, q Querier, path, hash string) (claims.NoteE
 		return x, false, fmt.Errorf("read extraction: drops: %w", err)
 	}
 	return x, true, nil
+}
+
+// restoreIgnored makes the Claims that an Ignored Folder retired active
+// again. They keep their id, so their Questions and history come back.
+func restoreIgnored(ctx context.Context, tx *sql.Tx, r claims.Restored) error {
+	for _, id := range r.ClaimIDs {
+		if _, err := tx.ExecContext(ctx, `UPDATE claims SET retired_at_ns = NULL, retire_reason = NULL, retired_hash = NULL
+			WHERE id = ? AND retire_reason = ? AND superseded_by IS NULL`, id, claims.ReasonIgnoredFolder); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// IgnoredRetired returns the Claims retired because their Note lies in an
+// Ignored Folder.
+func IgnoredRetired(ctx context.Context, q Querier) ([]claims.Active, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, note_path, note_hash FROM claims
+		WHERE retired_at_ns IS NOT NULL AND retire_reason = ? AND superseded_by IS NULL ORDER BY seq`, claims.ReasonIgnoredFolder)
+	if err != nil {
+		return nil, fmt.Errorf("read claims: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []claims.Active
+	for rows.Next() {
+		var a claims.Active
+		if err := rows.Scan(&a.ID, &a.NotePath, &a.NoteHash); err != nil {
+			return nil, fmt.Errorf("read claims: %w", err)
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
 }

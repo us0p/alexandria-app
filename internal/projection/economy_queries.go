@@ -302,7 +302,7 @@ func Measures(ctx context.Context, q Querier) (EconomyMeasures, error) {
 	err := q.QueryRowContext(ctx, `SELECT
 		(SELECT COUNT(*) FROM review_cards k JOIN claims c ON c.id = k.claim_id WHERE `+activeClaim+` AND `+matureCondition+`),
 		(SELECT COUNT(*) FROM economy_gaps_closed),
-		(SELECT COUNT(*) FROM challenge_runs WHERE status = 'completed'),
+		(SELECT COUNT(*) FROM challenge_runs WHERE cleared = 1),
 		(SELECT COALESCE(MAX(n), 0) FROM (SELECT COUNT(*) AS n FROM challenge_progress WHERE kind = 'timed' AND completions > 0 GROUP BY topic)),
 		(SELECT COALESCE(MAX(best), 0) FROM economy_topic_levels)`).
 		Scan(&m.MatureClaims, &m.GapsClosed, &m.LevelsCompleted, &m.TopicLevelsDone, &m.BestTopicLevel)

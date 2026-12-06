@@ -164,59 +164,111 @@ func TestTodayRereadReadFailureShowsTheEmptyColumn(t *testing.T) {
 	mustContain(t, do(t, srv, http.MethodGet, "/").Body.String(), "Nada para reler por enquanto.")
 }
 
-func TestReaderShowsTheRereadBannerAndHighlightsThePassage(t *testing.T) {
-	srv, _ := rereadServer(t, []projection.RereadDay{{Day: todayDay(nil), Items: []projection.RereadItem{
+// twoRereads is a Note with two open Rereads, at lines 1 and 3.
+func twoRereads() []projection.RereadDay {
+	return []projection.RereadDay{{Day: todayDay(nil), Items: []projection.RereadItem{
 		rereadItem("r1", "notes/recursion.md", "Recursion", "Recursion", 3, 3, 2, review.Partial, reread.Source{Kind: reread.SourceReview}),
-	}}})
-	body := do(t, srv, http.MethodGet, "/notes?path=notes%2Frecursion.md&passage=3-3").Body.String()
-	mustContain(t, body, "c-rereadbar", "Parcial", "Pergunta A?", "Pergunta B?", "Você respondeu: resposta &lt;a&gt;", "✓ Já reli",
-		`hx-post="/rereads/r1/done"`, `id="passage"`, "c-prose__passage", `src="/static/js/passage.js"`)
-	// Without a passage there is a banner but nothing to scroll to.
-	body = do(t, srv, http.MethodGet, "/notes?path=notes%2Frecursion.md").Body.String()
-	mustContain(t, body, "c-rereadbar")
-	mustNotContain(t, body, `id="passage"`, "c-prose__passage")
-	// A range outside the Note highlights nothing.
-	mustNotContain(t, do(t, srv, http.MethodGet, "/notes?path=notes%2Frecursion.md&passage=90-95").Body.String(), `id="passage"`)
-	mustNotContain(t, do(t, srv, http.MethodGet, "/notes?path=notes%2Frecursion.md&passage=x").Body.String(), `id="passage"`)
-	// A Note with no Rereads has no banner.
-	mustNotContain(t, do(t, srv, http.MethodGet, "/notes?path=loose.md").Body.String(), "c-rereadbar")
+		rereadItem("r2", "notes/recursion.md", "Recursion", "", 1, 1, 1, review.Wrong, reread.Source{Kind: reread.SourceReview}),
+	}}}
 }
 
-func TestNoteTabHighlightsThePassageAndShowsTheBanner(t *testing.T) {
-	srv, _ := rereadServer(t, []projection.RereadDay{{Day: todayDay(nil), Items: []projection.RereadItem{
-		rereadItem("r1", "notes/recursion.md", "Recursion", "Recursion", 3, 3, 2, review.Partial, reread.Source{Kind: reread.SourceReview}),
-	}}})
+func TestReaderShowsTheRereadColumnAndHighlightsOnlyTheSelectedPassage(t *testing.T) {
+	srv, _ := rereadServer(t, twoRereads())
+	body := do(t, srv, http.MethodGet, "/notes?path=notes%2Frecursion.md&passage=3-3").Body.String()
+	mustContain(t, body, "c-rereadlayout", "c-rereadcol-slot", "Para reler nesta nota · 2", "§ Recursion", "Parcial", "Errada",
+		"Pergunta A?", "Pergunta B?", "Você respondeu: resposta &lt;a&gt;", "✓ Já reli", "×2",
+		`hx-post="/rereads/r1/done"`, `hx-target="closest .c-rereadcol-slot"`, `src="/static/js/rereads.js"`,
+		`href="/notes?path=notes%2Frecursion.md&amp;passage=3-3"`, `href="/notes?path=notes%2Frecursion.md&amp;passage=1-1"`, "data-reread-pick",
+		`id="passage"`, `src="/static/js/passage.js"`)
+	// The vals "Já reli" sends carry the Note and the highlighted lines.
+	mustContain(t, body, `&#34;note&#34;:&#34;notes/recursion.md&#34;`, `&#34;passage&#34;:&#34;3-3&#34;`)
+	// Exactly the selected item is selected, and exactly one passage is highlighted.
+	if c := strings.Count(body, "c-rereadcol__item is-selected"); c != 1 {
+		t.Errorf("%d selected items, want 1", c)
+	}
+	if c := strings.Count(body, `class="c-prose__passage"`); c != 1 {
+		t.Errorf("%d highlighted passages, want 1", c)
+	}
+	if c := strings.Count(body, `aria-current="true"`); c != 1 {
+		t.Errorf("%d aria-current items, want 1", c)
+	}
+	// The narrow bar shows the count and the selected item, and opens the list.
+	mustContain(t, body, "c-rereadcol__bar", `aria-expanded="false"`, `aria-controls="reread-col-list"`, "Para reler · 2", `c-rereadcol__barsel">§ Recursion<`)
+	// The other item selects the other passage.
+	other := do(t, srv, http.MethodGet, "/notes?path=notes%2Frecursion.md&passage=1-1").Body.String()
+	if c := strings.Count(other, `class="c-prose__passage"`); c != 1 || strings.Contains(other, `c-rereadcol__barsel">§ Recursion<`) {
+		t.Errorf("passage 1-1: %d highlights, want 1 and the other item's title on the bar", c)
+	}
+	mustContain(t, other, `c-rereadcol__barsel">linha 1<`)
+}
+
+func TestReaderWithoutASelectionHasNoHighlight(t *testing.T) {
+	srv, _ := rereadServer(t, twoRereads())
+	body := do(t, srv, http.MethodGet, "/notes?path=notes%2Frecursion.md").Body.String()
+	mustContain(t, body, "c-rereadcol", "Para reler · 2")
+	mustNotContain(t, body, `id="passage"`, "c-prose__passage", "is-selected", "c-rereadcol__barsel", `aria-current="true"`, "passage.js")
+	// A range outside the Note, or one no item has, selects nothing.
+	for _, passage := range []string{"90-95", "x", "2-2"} {
+		body = do(t, srv, http.MethodGet, "/notes?path=notes%2Frecursion.md&passage="+passage).Body.String()
+		mustNotContain(t, body, "is-selected", "c-rereadcol__barsel")
+	}
+	// A Note with no Rereads has no column.
+	mustNotContain(t, do(t, srv, http.MethodGet, "/notes?path=loose.md").Body.String(), "c-rereadcol", "rereads.js")
+}
+
+func TestNoteTabHasTheColumnWithTheSelectedPassage(t *testing.T) {
+	srv, _ := rereadServer(t, twoRereads())
 	body := htmx(t, srv, http.MethodGet, "/tabs/note?path=notes%2Frecursion.md&passage=3-3").Body.String()
-	mustContain(t, body, "c-reader--tab", "c-rereadbar", "✓ Já reli", `hx-post="/rereads/r1/done"`,
-		`hx-target="closest .c-rereadbar__item"`, `id="passage"`, "c-prose__passage")
+	mustContain(t, body, "c-reader--tab", "c-rereadcol", "✓ Já reli", `hx-post="/rereads/r1/done"`,
+		`hx-target="closest .c-rereadcol-slot"`, `id="passage"`, "is-selected")
+	if c := strings.Count(body, `class="c-prose__passage"`); c != 1 {
+		t.Errorf("%d highlighted passages, want 1", c)
+	}
 	mustNotContain(t, body, `id="reread-list"`, `id="reread-count"`, "<html")
 	mustNotContain(t, htmx(t, srv, http.MethodGet, "/tabs/note?path=notes%2Frecursion.md").Body.String(), `id="passage"`)
 }
 
-func TestMarkRereadRemovesTheBannerAndUpdatesTheColumn(t *testing.T) {
-	srv, ws := rereadServer(t, []projection.RereadDay{{Day: todayDay(nil), Items: []projection.RereadItem{
-		rereadItem("r1", "notes/recursion.md", "Recursion", "", 3, 3, 1, review.Wrong, reread.Source{Kind: reread.SourceReview}),
-		rereadItem("r2", "loose.md", "Solta", "", 0, 0, 1, review.Wrong, reread.Source{Kind: reread.SourceReview}),
-	}}})
-	rec := post(t, srv, "/rereads/r1/done", url.Values{})
+func TestMarkRereadRedrawsTheNoteColumnAndUpdatesHoje(t *testing.T) {
+	srv, ws := rereadServer(t, append(twoRereads(), projection.RereadDay{Day: "2026-01-01", Items: []projection.RereadItem{
+		rereadItem("r3", "loose.md", "Solta", "", 0, 0, 1, review.Wrong, reread.Source{Kind: reread.SourceReview}),
+	}}))
+	vals := url.Values{"note": {"notes/recursion.md"}, "passage": {"3-3"}}
+	rec := post(t, srv, "/rereads/r1/done", vals)
 	body := rec.Body.String()
 	if rec.Code != http.StatusOK || len(ws.marked) != 1 || ws.marked[0] != "r1" {
 		t.Fatalf("status %d, marked %v", rec.Code, ws.marked)
 	}
-	mustContain(t, body, `id="reread-count"`, `hx-swap-oob="true"`, ">1</span>", `id="reread-list"`, `data-reread-id="r2"`)
-	mustNotContain(t, body, `data-reread-id="r1"`, "c-notice")
-	// The ids the out-of-band swap targets exist once, and nothing else is swapped in place.
-	for _, id := range []string{`id="reread-count"`, `id="reread-list"`} {
-		if c := strings.Count(body, id); c != 1 {
-			t.Errorf("%s appears %d times in the fragment, want 1", id, c)
-		}
+	// The column is redrawn without the item, and the selection that went
+	// with it is gone; Hoje follows out of band.
+	mustContain(t, body, "c-rereadcol-slot", "Para reler nesta nota · 1", `hx-post="/rereads/r2/done"`,
+		`id="reread-count"`, `hx-swap-oob="true"`, ">2</span>", `id="reread-list"`, `data-reread-id="r2"`)
+	mustNotContain(t, body, `hx-post="/rereads/r1/done"`, "is-selected", "c-notice")
+	if c := strings.Count(body, "hx-swap-oob"); c != 2 {
+		t.Errorf("%d out-of-band swaps, want 2 (the count and the list)", c)
 	}
-	if c := strings.Count(do(t, srv, http.MethodGet, "/").Body.String(), `id="reread-list"`); c != 1 {
-		t.Errorf("Hoje has %d #reread-list, want 1", c)
-	}
-	// The banner is gone from the reader, and the count on Hoje follows.
-	mustNotContain(t, do(t, srv, http.MethodGet, "/notes?path=notes%2Frecursion.md").Body.String(), "c-rereadbar")
+	// Marking the last item takes the column away: nothing replaces it.
+	body = post(t, srv, "/rereads/r2/done", url.Values{"note": {"notes/recursion.md"}}).Body.String()
+	mustNotContain(t, body, "c-rereadcol", "c-notice")
+	mustContain(t, body, ">1</span>", `data-reread-id="r3"`)
+	// The reader no longer shows a column, and the count on Hoje follows.
+	mustNotContain(t, do(t, srv, http.MethodGet, "/notes?path=notes%2Frecursion.md").Body.String(), "c-rereadcol")
 	mustContain(t, do(t, srv, http.MethodGet, "/").Body.String(), ">1</span>")
+}
+
+func TestMarkRereadWithoutANoteAnswersOnlyForHoje(t *testing.T) {
+	srv, _ := rereadServer(t, twoRereads())
+	body := post(t, srv, "/rereads/r2/done", url.Values{}).Body.String()
+	mustNotContain(t, body, "c-rereadcol")
+	mustContain(t, body, `id="reread-count"`, `id="reread-list"`)
+}
+
+func TestMarkRereadWithAStaleIDKeepsTheColumnWithANotice(t *testing.T) {
+	srv, ws := rereadServer(t, twoRereads())
+	body := post(t, srv, "/rereads/gone/done", url.Values{"note": {"notes/recursion.md"}}).Body.String()
+	mustContain(t, body, "Esse trecho já saiu de Para reler.", "c-notice--info", "Para reler nesta nota · 2")
+	if len(ws.marked) != 0 {
+		t.Errorf("marked %v", ws.marked)
+	}
 }
 
 func TestMarkRereadWithAStaleIDShowsAFriendlyNotice(t *testing.T) {

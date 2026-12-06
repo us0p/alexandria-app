@@ -22,7 +22,7 @@ func ptBREconomy() Catalog {
 		"economy.progress_of":       "Progresso de {title}",
 		"economy.open_library_shop": "Abra uma Biblioteca para usar a Loja.",
 		"economy.held":              "{held} de {max}",
-		"economy.freeze_text":       "Protege a Sequência num dia perdido. É usado sozinho, no primeiro dia em que você não completa um bloco da Revisão diária e havia algo para revisar. Você pode ter até {max}.",
+		"economy.freeze_text":       "Protege a Sequência num dia perdido. É usado sozinho, no primeiro dia em que você não conclui nenhum exercício (um bloco da Revisão diária, um Desafio ou uma Sessão de foco), mesmo que nada estivesse para hoje. Você pode ter até {max}.",
 		"economy.bought":            "Congelar sequência comprado.",
 		"economy.buy":               "Comprar por {price} Moedas",
 		"economy.refusal_limit":     "Você já tem o máximo de itens Congelar sequência.",

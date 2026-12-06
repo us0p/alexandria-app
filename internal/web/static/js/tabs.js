@@ -9,7 +9,9 @@
 // back after it. The open tabs are also kept in sessionStorage, so a full
 
 //
-//   window.alexTabs.open(href[, scope])   open a Note ("/notes?path=...&lines=...&passage=...") or focus its tab
+//   window.alexTabs.open(href[, scope[, opts]])   open a Note ("/notes?path=...&lines=...&passage=...") or focus its tab.
+//                  opts.background keeps the active tab: the Daily Review (scope "review")
+//                  defaults to it so the Question stays on screen; the main app switches.
 //   window.alexTabs.activate(index[, scope])  0 is the pinned tab
 //   window.alexTabs.close(index[, scope]) close a Note tab (the pinned one stays)
 //   window.alexTabs.count([scope])        number of tabs, pinned included
@@ -163,7 +165,14 @@
       });
     }
     panels.forEach(function (p) {
-      p.classList.toggle("is-active", p.getAttribute("data-tab-key") === active);
+      var on = p.getAttribute("data-tab-key") === active;
+      p.classList.toggle("is-active", on);
+      // A panel that loaded in the background scrolls to its passage the
+      // first time it is shown.
+      if (on && p.alexScrollPending && !p.hasAttribute("aria-busy")) {
+        p.alexScrollPending = false;
+        scrollToPassage(p);
+      }
     });
     save(scope);
   }
@@ -205,8 +214,31 @@
     });
   }
 
-  function open(href, scope) {
+  // announce flashes the tab and tells screen readers about it, without moving focus.
+  function announce(scope, tab) {
+    var h = host(scope);
+    if (!h) return;
+    var live = h.querySelector("[data-tabs-live]");
+    if (live) {
+      var label = live.getAttribute("data-label") || "{title}";
+      live.textContent = "";
+      setTimeout(function () { live.textContent = label.replace("{title}", tab.title); }, 50);
+    }
+    var item = null;
+    h.querySelectorAll(".c-apptabs__item--note [role=tab]").forEach(function (b) {
+      if (b.getAttribute("data-tab-key") === tab.key) item = b.closest(".c-apptabs__item");
+    });
+    if (item) {
+      item.classList.remove("is-new");
+      void item.offsetWidth; // restart the animation
+      item.classList.add("is-new");
+      setTimeout(function () { item.classList.remove("is-new"); }, 1800);
+    }
+  }
+
+  function open(href, scope, opts) {
     scope = scope || currentScope();
+    var background = opts && opts.background !== undefined ? !!opts.background : scope === "review";
     var info = parse(href), h = host(scope), st = states[scope];
     if (!info || !h || !st) return false;
     var tab = st.tabs.filter(function (t) { return t.key === info.key; })[0];
@@ -219,6 +251,11 @@
       // (the htmx:afterSwap handler scrolls it to the passage).
       tab.url = info.url;
       if (window.htmx) window.htmx.ajax("GET", info.url, { target: "#" + tab.panel.id, swap: "innerHTML" });
+    }
+    if (background) {
+      render(scope);
+      announce(scope, tab);
+      return true;
     }
     st.active = tab.key;
     render(scope);
@@ -365,7 +402,8 @@
     var t = e.detail.target;
     if (t && t.classList && t.classList.contains("c-tabpanel--note")) {
       t.removeAttribute("aria-busy");
-      scrollToPassage(t);
+      if (t.classList.contains("is-active")) scrollToPassage(t);
+      else t.alexScrollPending = true;
     }
   });
 

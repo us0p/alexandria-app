@@ -52,6 +52,10 @@ func NewClient(p Provider, opts Options) *Client {
 	return &Client{p: p, opts: opts}
 }
 
+// SupportsWebSearch implements WebSearcher: the Client can search when the
+// Provider it wraps can.
+func (c *Client) SupportsWebSearch() bool { return CanSearch(c.p) }
+
 // Generate implements Provider.
 func (c *Client) Generate(ctx context.Context, req Request) (Response, error) {
 	if c.opts.Budget != nil {

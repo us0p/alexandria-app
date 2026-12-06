@@ -171,13 +171,13 @@ func TestSwapAMissionOnceADay(t *testing.T) {
 func TestShopSellsAtMostTwoFreezes(t *testing.T) {
 	e := newReviewEnv(t, 10, map[string]int{"a.md": 2})
 	s, err := e.w.Shop(t.Context())
-	if err != nil || s.CanBuy() || !errors.Is(s.Refusal, economy.ErrInsufficientCoins) || s.Price != 100 || s.Max != 2 {
+	if err != nil || s.CanBuy() || !errors.Is(s.Refusal, economy.ErrInsufficientCoins) || s.Price != 300 || s.Max != 2 {
 		t.Fatalf("shop = %+v %v", s, err)
 	}
 	if _, err := e.w.BuyFreeze(t.Context()); !errors.Is(err, economy.ErrInsufficientCoins) {
 		t.Fatalf("buying without Coins: %v", err)
 	}
-	e.grantCoins(250)
+	e.grantCoins(650)
 	for i := range 2 {
 		s, err := e.w.BuyFreeze(t.Context())
 		if err != nil || s.Held != i+1 {
@@ -195,7 +195,7 @@ func TestShopSellsAtMostTwoFreezes(t *testing.T) {
 
 func TestAFreezeProtectsAMissedDay(t *testing.T) {
 	e := newReviewEnv(t, 5, map[string]int{"a.md": 12})
-	e.grantCoins(100)
+	e.grantCoins(300)
 	e.answerAll(e.start(), allCorrect)
 	if _, err := e.w.BuyFreeze(t.Context()); err != nil {
 		t.Fatal(err)

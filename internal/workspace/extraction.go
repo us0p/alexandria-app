@@ -63,6 +63,9 @@ type NoteExtraction struct {
 	Usage   llm.Usage
 	// Excluded is true when the Note is outside the development filter.
 	Excluded bool
+	// Ignored is true when the Note lies in an Ignored Folder: it is not
+	// extracted.
+	Ignored bool
 }
 
 // Progress summarizes extraction over the Library.
@@ -201,6 +204,10 @@ func (q *queue) next(ctx context.Context) (library.Note, bool, error) {
 	if err != nil {
 		return library.Note{}, false, err
 	}
+	ignored, err := projection.IgnoredFolders(ctx, q.w.cache.DB())
+	if err != nil {
+		return library.Note{}, false, err
+	}
 	snap, _ := q.w.Applied()
 	byPath := make(map[string]library.Note, len(snap.Notes))
 	for _, n := range snap.Notes {
@@ -210,6 +217,10 @@ func (q *queue) next(ctx context.Context) (library.Note, bool, error) {
 	defer q.mu.Unlock()
 	for _, f := range pending {
 		if q.only != nil && !q.only[f.Path] {
+			continue
+		}
+		// An Ignored Folder's Notes yield no Claims.
+		if library.InIgnoredFolder(ignored, f.Path) {
 			continue
 		}
 		if _, failed := q.failed[versionKey{f.Path, f.Hash}]; failed {
@@ -411,7 +422,8 @@ func (w *Workspace) recordExtraction(ctx context.Context, res claims.Result, ev 
 	if _, err := w.cache.CatchUp(ctx); err != nil {
 		return fmt.Errorf("project claims: %w", err)
 	}
-	return nil
+	// The folder may have been ignored while the model was working.
+	return w.reconcileIgnored(ctx)
 }
 
 // retireClaims retires the active Claims whose Note was removed (the
@@ -419,6 +431,13 @@ func (w *Workspace) recordExtraction(ctx context.Context, res claims.Result, ev 
 // lives there). Changed Notes keep their Claims until their new version
 // goes through Revalidation. The caller holds writeMu.
 func (w *Workspace) retireClaims(ctx context.Context) error {
+	if err := w.retireRemoved(ctx); err != nil {
+		return err
+	}
+	return w.reconcileIgnored(ctx)
+}
+
+func (w *Workspace) retireRemoved(ctx context.Context) error {
 	db := w.cache.DB()
 	current, err := projection.CurrentNotes(ctx, db)
 	if err != nil {
@@ -469,6 +488,13 @@ func (w *Workspace) Extraction(ctx context.Context, path string) (NoteExtraction
 	if !ok {
 		return NoteExtraction{}, fmt.Errorf("%s: %w", path, ErrUnknownNote)
 	}
+	ignored, err := projection.IgnoredFolders(ctx, w.cache.DB())
+	if err != nil {
+		return NoteExtraction{}, err
+	}
+	if library.InIgnoredFolder(ignored, path) {
+		return NoteExtraction{Status: StatusPending, Ignored: true}, nil
+	}
 	x, done, err := projection.Extraction(ctx, w.cache.DB(), path, hash)
 	if err != nil {
 		return NoteExtraction{}, err
@@ -516,6 +542,13 @@ func (w *Workspace) ExtractionProgress(ctx context.Context) (Progress, error) {
 	if err != nil {
 		return Progress{}, err
 	}
+	ignored, err := projection.IgnoredFolders(ctx, db)
+	if err != nil {
+		return Progress{}, err
+	}
+	// Notes in an Ignored Folder are not part of the work.
+	current = slices.DeleteFunc(slices.Clone(current), func(n library.NoteFacts) bool { return library.InIgnoredFolder(ignored, n.Path) })
+	pending = slices.DeleteFunc(slices.Clone(pending), func(n library.NoteFacts) bool { return library.InIgnoredFolder(ignored, n.Path) })
 	p := Progress{Enabled: w.queue != nil, Total: len(current), Done: len(current) - len(pending)}
 	if w.queue == nil {
 		return p, nil

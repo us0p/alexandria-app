@@ -121,7 +121,7 @@ func newLangEnv(t *testing.T, perDay int, notes map[string]int, machineLang func
 		var sb strings.Builder
 		fmt.Fprintf(&sb, "---\ntags: [t]\n---\n# %s\n\n", path)
 		for i := range n {
-			fmt.Fprintf(&sb, "O fato %d da nota %s é verdadeiro.\n", i+1, path)
+			fmt.Fprintf(&sb, "O fato %d da nota %s é %s.\n", i+1, path, factAdjectives[i%len(factAdjectives)])
 		}
 		writeNote(t, e.root, path, sb.String())
 	}

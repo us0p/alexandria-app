@@ -11,7 +11,10 @@
   <script src="/static/js/shell.js" defer></script>
   <script src="/static/js/tabs.js" defer></script>
   <script src="/static/js/help.js" defer></script>
+  <script src="/static/js/panel.js" defer></script>
+  <script src="/static/js/chat.js" defer></script>
   <script src="/static/js/shortcuts.js" defer></script>
+  <script src="/static/js/focus.js" defer></script>
 </head>
 <body>
 {{template "app" .}}
@@ -89,6 +92,7 @@ the Note tabs after it. */}}
           <button id="tab-pinned" class="c-apptabs__tab" type="button" role="tab" aria-selected="true" aria-controls="tabpanel-pinned" tabindex="0" data-tab-key="pinned">{{.}}</button>
         </div>
       </div>
+      <p class="u-visually-hidden" role="status" aria-live="polite" data-tabs-live data-label="{{t "tabs.opened_elsewhere" "title" "{title}"}}"></p>
     </div>{{end}}
 
 {{define "noteTab"}}{{with .Reader}}<article class="c-reader c-reader--tab">{{template "reader" .}}</article>{{else}}<div class="c-reader c-reader--tab">{{template "notice" .Notice}}<p class="c-reader__empty">{{t "browser.pick_note"}}</p></div>{{end}}{{end}}
@@ -104,6 +108,7 @@ the Note tabs after it. */}}
     {{if .Browse}}{{template "browser" .Browse}}{{end}}
     {{if .Edits}}{{template "edits" .Edits}}{{end}}
     {{if .Continuity}}{{template "continuity" .Continuity}}{{end}}
+    {{if .Doubts}}{{template "doubts" .Doubts}}{{end}}
   </div>
 </div>{{end}}
 
@@ -113,6 +118,7 @@ the Note tabs after it. */}}
   <li><a class="c-sidenav__link{{if and (eq $a "notes") (not .Topic)}} is-active{{end}}" href="/notes"{{if and (eq $a "notes") (not .Topic)}} aria-current="page"{{end}}>{{t "term.notes"}} <span class="c-count">{{.Notes}}</span></a></li>
   <li><a class="c-sidenav__link{{if eq $a "gaps"}} is-active{{end}}" href="/gaps"{{if eq $a "gaps"}} aria-current="page"{{end}}>{{t "term.gaps"}} <span class="c-chip c-chip--gap c-chip--small">{{.Gaps}}</span></a>{{template "help" "gap"}}</li>
   <li><a class="c-sidenav__link{{if eq $a "warnings"}} is-active{{end}}" href="/warnings"{{if eq $a "warnings"}} aria-current="page"{{end}}>{{t "term.warnings"}} <span class="c-count">{{.Warnings}}</span></a>{{template "help" "warnings"}}</li>
+  <li><a class="c-sidenav__link{{if eq $a "doubts"}} is-active{{end}}" href="/doubts"{{if eq $a "doubts"}} aria-current="page"{{end}}>{{t "term.doubts"}} {{if .Doubts}}<span class="c-chip c-chip--info c-chip--small">{{.Doubts}}</span>{{else}}<span class="c-count">0</span>{{end}}</a></li>
 </ul>
 <div class="c-sidenav__head"><h2 class="c-sidenav__heading">{{t "nav.group_edits"}}</h2>{{template "help" "change_review"}}</div>
 <ul class="c-sidenav__list">
@@ -129,7 +135,7 @@ the Note tabs after it. */}}
 <ul class="c-sidenav__list">
   {{$topic := .Topic}}{{$levels := .TopicLevels}}
   {{range .Topics}}
-  <li><a class="c-sidenav__link{{if and (eq $a "notes") (eq $topic .Name)}} is-active{{end}}" href="{{topicHref .Name}}">{{.Name}} {{with index $levels .Name}}<span class="c-chip c-chip--small c-chip--level c-sidenav__level" title="{{t "browser.topic_level" "level" .}}">{{t "browser.level_short" "level" .}}</span> {{end}}<span class="c-count">{{.Count}}</span></a></li>
+  <li><a class="c-sidenav__link{{if and (eq $a "notes") (eq $topic .Name)}} is-active{{end}}" href="{{topicHref .Name}}"><span class="c-sidenav__name u-truncate" title="{{.Name}}">{{.Name}}</span> {{with index $levels .Name}}<span class="c-chip c-chip--small c-chip--level c-sidenav__level" title="{{t "browser.topic_level" "level" .}}">{{t "browser.level_short" "level" .}}</span> {{end}}<span class="c-count">{{.Count}}</span></a></li>
   {{else}}
   <li class="c-sidenav__empty">{{t "browser.no_topics"}}</li>
   {{end}}
@@ -137,5 +143,5 @@ the Note tabs after it. */}}
 {{end}}
 
 {{define "notice"}}{{if .}}<p class="c-notice c-notice--{{.Level}}" role="{{if eq .Level "error"}}alert{{else}}status{{end}}">
-  <span class="c-notice__label">{{if eq .Level "error"}}{{t "notice.error"}}{{else}}{{t "notice.info"}}{{end}}</span> {{.Text}}
+  <span class="c-notice__label">{{if eq .Level "error"}}{{t "notice.error"}}{{else}}{{t "notice.info"}}{{end}}</span> {{if .Href}}<span>{{.Text}} <a class="c-notice__link" href="{{.Href}}">{{.HrefText}}</a></span>{{else}}{{.Text}}{{end}}
 </p>{{end}}{{end}}

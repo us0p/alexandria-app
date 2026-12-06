@@ -20,6 +20,10 @@ const (
 	KindUpdateLinks Kind = "update-links"
 	// KindCorrection corrects content the user flagged as wrong.
 	KindCorrection Kind = "correction"
+	// KindChat changes a Note as the user and the model concluded in a
+	// conversation about it ("Pedir mudança na nota"). It is not a
+	// correction: it rests on no Claim, so it never counts as one.
+	KindChat Kind = "chat"
 	// KindRevert undoes an applied Note Edit. It is the user's own action,
 	// so it never goes through a Change Review.
 	KindRevert Kind = "revert"
@@ -47,6 +51,9 @@ type Edit struct {
 	// flagged and what they said about it.
 	ClaimID string `json:"claimId,omitempty"`
 	Comment string `json:"comment,omitempty"`
+	// Chat is set on a KindChat edit: the Ref of the conversation it was
+	// proposed from, and Comment is what the user asked for.
+	Chat string `json:"chat,omitempty"`
 	// RevertOf is set on a revert: the id of the Edit it undoes.
 	RevertOf string `json:"revertOf,omitempty"`
 	// Source says what triggered the Edit, when its kind does not: a
@@ -87,12 +94,18 @@ type Conflicted struct {
 type Dismissed struct {
 	EditID string `json:"editId"`
 	Reason string `json:"reason"`
+	// Comment is what the user said when rejecting the Edit
+	// (DismissRejected); empty when they gave no reason.
+	Comment string `json:"comment,omitempty"`
 }
 
 // Why an Edit was dismissed.
 const (
 	DismissSuperseded = "superseded"
 	DismissByUser     = "user"
+	// DismissRejected: the user rejected the Edit in Change Review
+	// ("Recusar…"), with an optional Comment.
+	DismissRejected = "rejected"
 )
 
 // The Note Edit events.

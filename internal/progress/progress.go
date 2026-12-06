@@ -10,11 +10,12 @@ const XPPerBlock = 20
 
 // DayFacts tells the Streak what happened on a day.
 type DayFacts interface {
-	// Completed reports whether the user completed at least one block of
-	// the Daily Review on d. A block holds everything due when fewer than
-	// review.BlockSize were due, so this also covers "answered everything".
+	// Completed reports whether the user completed at least one exercise
+	// on d with at least one real answer: a Daily Review block, a Challenge
+	// run played to its end or a Focus Session.
 	Completed(d review.Day) bool
 	// AnythingDue reports whether the Daily Review of d had anything in it.
+	// The Streak asks it only about today, to warn the user.
 	AnythingDue(d review.Day) bool
 }
 
@@ -37,16 +38,18 @@ type Streak struct {
 	Days int
 	// Today is true when today already counts.
 	Today bool
-	// AtRisk is true when today does not count yet and something is due:
-	// the Streak breaks at midnight unless a block is completed.
+	// AtRisk is true when today does not count yet and there is a Streak to
+	// lose or something is due: the Streak breaks at midnight unless an
+	// exercise is completed.
 	AtRisk bool
 }
 
 // ComputeStreak walks back from today to first (the first day the user
 // ever used the Daily Review) and counts the consecutive days with a
-// completed block. Today never breaks the Streak, since it is not over. A
-// past day with nothing due neither counts nor breaks it, and neither does
-// a missed day a Freezer protects. Any other missed day ends it.
+// completed exercise. Today never breaks the Streak, since it is not over.
+// A missed day a Freezer protects neither counts nor breaks it. Any other
+// missed day ends it, even one with nothing due (since M12 a Challenge is
+// always available).
 func ComputeStreak(today, first review.Day, facts DayFacts, freeze Freezer) Streak {
 	if freeze == nil {
 		freeze = NoFreeze{}
@@ -65,10 +68,11 @@ func ComputeStreak(today, first review.Day, facts DayFacts, freeze Freezer) Stre
 			}
 		case d == today:
 			s.AtRisk = facts.AnythingDue(d)
-		case !facts.AnythingDue(d), freeze.Frozen(d):
+		case freeze.Frozen(d):
 		default:
 			return s
 		}
 	}
+	s.AtRisk = s.AtRisk || (!s.Today && s.Days > 0)
 	return s
 }

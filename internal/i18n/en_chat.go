@@ -1,0 +1,71 @@
+package i18n
+
+// enChat mirrors ptBRChat.
+func enChat() Catalog {
+	return Catalog{
+		"term.conversation": "Conversation",
+
+		"usage.purpose.question_chat": "Talking about Questions",
+
+		"review.chat":    "Talk about it",
+		"panel.tab_chat": "Conversation",
+
+		"chat.label":              "Conversation with the AI",
+		"chat.log":                "Messages",
+		"chat.empty":              "Ask what is still open about this Question or the Note. The AI sees the Question, your answer, the Correction, the Claim and the Note's passage.",
+		"chat.input_label":        "Your message",
+		"chat.input_hint":         "Ask about this Question or the Note…",
+		"chat.send":               "Send",
+		"chat.who_user":           "You",
+		"chat.who_ai":             "AI",
+		"chat.thinking":           "The AI is thinking…",
+		"chat.sources":            "Sources",
+		"chat.no_search":          "This model has no web search; the answer uses only the Note and the Claim.",
+		"chat.answer_no_search":   "No web search: this answer uses only the Note and the Claim.",
+		"chat.error":              "The AI did not answer: {detail}",
+		"chat.unanswered":         "The last message has not been answered yet.",
+		"chat.retry":              "Try again",
+		"chat.unavailable":        "No model is set up, so the conversation can only be read.",
+		"chat.save_doubt":         "Save conversation as a Doubt",
+		"chat.doubt_saved":        "Conversation saved as a Doubt.",
+		"chat.doubt_exists":       "This conversation is already a Doubt.",
+		"chat.doubt_link":         "See it in Doubts",
+		"chat.open":               "Talk about it",
+		"chat.open_doubt":         "Talk about this Doubt",
+		"chat.empty_message":      "Write a message before sending.",
+		"chat.busy":               "The AI has not finished the previous answer.",
+		"chat.write_error":        "The message could not be sent. What you typed is still here.",
+		"chat.gone":               "This conversation no longer exists.",
+		"chat.save_empty":         "Write a message before saving the conversation.",
+		"chat.save_error":         "The conversation could not be saved as a Doubt.",
+		"chat.unavailable_screen": "Conversations are not available in this Library.",
+
+		// A change to the Note proposed from the conversation (T15).
+		"usage.purpose.note_change_from_chat": "Note changes asked in conversations",
+		"edits.kind_chat":                     "Change from the conversation",
+
+		"chat.edit_ask":            "Ask for a change to the Note",
+		"chat.edit_instruction":    "What to change (optional)",
+		"chat.edit_instruction_ph": "Leave it empty and the AI proposes from the conversation.",
+		"chat.edit_ask_submit":     "Ask for the change",
+		"chat.edit_title":          "Change proposed to the Note",
+		"chat.edit_your_request":   "Your request: {text}",
+		"chat.edit_thinking":       "The AI is preparing the change to the Note…",
+		"chat.edit_error":          "The AI did not propose the change: {detail}",
+		"chat.edit_nothing":        "The AI saw nothing to change in the Note from the conversation. Say what to change and try again.",
+		"chat.edit_too_long":       "The Note is too long to propose a change from the conversation.",
+		"chat.edit_retry":          "Try again",
+		"chat.edit_approve":        "Approve",
+		"chat.edit_stays":          "If you do not decide, the change waits in Change Review.",
+		"chat.edit_reject_hint":    "With a reason, the AI proposes another change in its place.",
+		"chat.edit_pending":        "This Note already has a proposed change: approve or reject it before asking for another.",
+		"chat.edit_applied":        "Change applied to the Note.",
+		"chat.edit_conflict":       "The Note changed since the proposal, so the change became a conflict and nothing was written.",
+		"chat.edit_conflict_link":  "See Edit Conflicts",
+		"chat.edit_gone":           "This change is no longer waiting for a decision.",
+		"chat.edit_rejected":       "Change rejected.",
+		"chat.edit_rejected_ask":   "Change rejected; the AI is proposing another.",
+		"chat.edit_no_note":        "This conversation has no Note to change.",
+		"chat.edit_write_error":    "Could not ask for or decide the change to the Note.",
+	}
+}

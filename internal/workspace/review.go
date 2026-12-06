@@ -133,8 +133,23 @@ type ReviewToday struct {
 	LinksMature   int
 }
 
-// plan builds today's Daily Review.
+// plan builds today's Daily Review, limited to the saved Focus when there is
+// one. The queue it returns is the one the plan draws new Claims from.
 func (w *Workspace) plan(ctx context.Context, today review.Day) ([]review.Item, []review.InReview, []string, error) {
+	f, err := projection.CurrentFocus(ctx, w.cache.DB())
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	keep, err := w.focusKeep(ctx, f)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return w.planWith(ctx, today, keep)
+}
+
+// planWith builds the Daily Review of a day over the items keep accepts
+// (nil accepts every item).
+func (w *Workspace) planWith(ctx context.Context, today review.Day, keep func(string) bool) ([]review.Item, []review.InReview, []string, error) {
 	db := w.cache.DB()
 	cards, err := projection.ReviewCards(ctx, db)
 	if err != nil {
@@ -170,7 +185,11 @@ func (w *Workspace) plan(ctx context.Context, today review.Day) ([]review.Item, 
 		LinkQueue:            lp.queue,
 		LinksIntroducedToday: lp.introduced,
 		NewLinksPerDay:       w.rv.newLinksPerDay(),
+		Keep:                 keep,
 	})
+	if keep != nil {
+		queue = slices.DeleteFunc(slices.Clone(queue), func(id string) bool { return !keep(id) })
+	}
 	return plan, cards, queue, nil
 }
 
@@ -250,37 +269,19 @@ func (w *Workspace) ReviewToday(ctx context.Context) (ReviewToday, error) {
 	return t, err
 }
 
-// dayFacts answers the Streak's questions from the cache, loading the item
-// histories (Claims and Link items) only when a past day without a
-// completed block is reached.
+// dayFacts answers the Streak's questions from the cache: the days with a
+// completed exercise, and whether today has anything due.
 type dayFacts struct {
-	ctx       context.Context
-	w         *Workspace
-	today     review.Day
 	dueToday  bool
+	today     review.Day
 	completed map[review.Day]bool
-	histories []review.ClaimHistory
-	loaded    bool
-	err       error
 }
 
 func (f *dayFacts) Completed(d review.Day) bool { return f.completed[d] }
 
-func (f *dayFacts) AnythingDue(d review.Day) bool {
-	if d == f.today {
-		return f.dueToday
-	}
-	if !f.loaded {
-		f.loaded = true
-		f.histories, f.err = projection.ItemHistories(f.ctx, f.w.cache.DB())
-	}
-	if f.err != nil {
-		// Without the history, assume the day had work: never extend a
-		// Streak on a guess.
-		return true
-	}
-	return review.AnythingDue(d, f.w.rv.cfg.Location, f.histories)
-}
+// AnythingDue is asked about today only; a past day is judged by what was
+// done on it.
+func (f *dayFacts) AnythingDue(d review.Day) bool { return d == f.today && f.dueToday }
 
 // streak returns the Streak and the Streak Freezes held.
 func (w *Workspace) streak(ctx context.Context, today review.Day, dueToday bool) (progress.Streak, int, error) {
@@ -288,7 +289,7 @@ func (w *Workspace) streak(ctx context.Context, today review.Day, dueToday bool)
 	if err != nil {
 		return progress.Streak{}, 0, err
 	}
-	facts := &dayFacts{ctx: ctx, w: w, today: today, dueToday: dueToday, completed: completed}
+	facts := &dayFacts{today: today, dueToday: dueToday, completed: completed}
 	freezer, held := w.rv.cfg.Freezer, 0
 	if freezer == nil {
 		set, n, err := w.freezes(ctx, today, facts)
@@ -298,7 +299,7 @@ func (w *Workspace) streak(ctx context.Context, today review.Day, dueToday bool)
 		freezer, held = set, n
 	}
 	s := progress.ComputeStreak(today, first, facts, freezer)
-	return s, held, facts.err
+	return s, held, nil
 }
 
 // ReviewBlock is a block with the Questions and Claims of its items.
@@ -381,13 +382,7 @@ func (w *Workspace) StartBlock(ctx context.Context) (ReviewBlock, error) {
 			return rb, err
 		}
 		// A block opened before the App Language changed is translated now.
-		if terr := w.translateBest(ctx, itemClaims(rb.Block), itemQuestions(rb.Block)); terr != nil {
-			rb, err = w.Block(ctx, rb.ID)
-			rb.TranslationErr = terr
-			return rb, err
-		}
-		rb, err = w.Block(ctx, rb.ID)
-		return rb, err
+		return w.resumeBlock(ctx, rb)
 	}
 	today := w.rv.today()
 	plan, _, _, err := w.plan(ctx, today)
@@ -397,8 +392,15 @@ func (w *Workspace) StartBlock(ctx context.Context) (ReviewBlock, error) {
 	if len(plan) == 0 {
 		return ReviewBlock{}, ErrNothingDue
 	}
+	return w.startBlock(ctx, review.BlockStarted{Day: string(today)}, review.NextBlock(plan))
+}
+
+// startBlock prepares and records a block of the items next: it takes each
+// Question from its Claim's pool or generates it, translates them to the App
+// Language and records the block. started holds the block's day, kind and
+// size; its items are filled here. The caller holds w.rv.mu.
+func (w *Workspace) startBlock(ctx context.Context, started review.BlockStarted, next []review.Item) (ReviewBlock, error) {
 	db := w.cache.DB()
-	next := review.NextBlock(plan)
 	rechecks, err := projection.OpenRechecks(ctx, db)
 	if err != nil {
 		return ReviewBlock{}, err
@@ -415,7 +417,6 @@ func (w *Workspace) StartBlock(ctx context.Context) (ReviewBlock, error) {
 	if err != nil {
 		return ReviewBlock{}, err
 	}
-	started := review.BlockStarted{Day: string(today)}
 	for i, it := range next {
 		if qs[i] == nil {
 			// No usable Question came back for this Claim; it stays due
@@ -487,7 +488,7 @@ type Correction struct {
 
 // Answer corrects the answer to the Question at position pos of a block
 // and records it. Answering the last Question completes the block and earns
-// its XP. Answering a Question already answered returns its Correction.
+// its XP (unless every other position was skipped or reported, see Skip). Answering a Question already answered returns its Correction.
 func (w *Workspace) Answer(ctx context.Context, blockID string, pos int, text string) (Correction, error) {
 	w.rv.mu.Lock()
 	defer w.rv.mu.Unlock()
@@ -537,15 +538,83 @@ func (w *Workspace) Answer(ctx context.Context, blockID string, pos int, text st
 	if err := w.answeredReread(ctx, reread.Source{Kind: reread.SourceReview}, item.ClaimID, item.QuestionID, text, corr.Verdict); err != nil {
 		return Correction{}, err
 	}
-	if rb.Resolved()+1 == len(rb.Items) {
-		if _, err := record(ctx, w, review.BlockCompletedKind, review.BlockCompleted{BlockID: blockID, Day: string(rb.Day), XP: progress.XPPerBlock}); err != nil {
-			return Correction{}, err
-		}
-		if rb.Day == w.rv.today() {
-			if err := w.noteReviewCleared(ctx, rb.Day); err != nil {
-				return Correction{}, err
-			}
-		}
+	if err := w.completeIfResolved(ctx, rb, true); err != nil {
+		return Correction{}, err
+	}
+	return w.Correction(ctx, e.ID)
+}
+
+// completeIfResolved closes the block when the position just resolved was
+// its last one. realAnswer says the position was really answered (not
+// skipped with "Pular"); the block earns its XP, and counts for the Streak
+// and the Missions, only when at least one position was. rb is the block
+// before the position was resolved. The caller holds w.rv.mu.
+func (w *Workspace) completeIfResolved(ctx context.Context, rb ReviewBlock, realAnswer bool) error {
+	if rb.Resolved()+1 != len(rb.Items) {
+		return nil
+	}
+	counts := rb.Real() > 0 || realAnswer
+	xp := 0
+	if counts {
+		xp = blockXP(rb.Block)
+	}
+	if _, err := record(ctx, w, review.BlockCompletedKind, review.BlockCompleted{BlockID: rb.ID, Day: string(rb.Day), XP: xp}); err != nil {
+		return err
+	}
+	if counts && rb.Kind == review.BlockDaily && rb.Day == w.rv.today() {
+		return w.noteReviewCleared(ctx, rb.Day)
+	}
+	return nil
+}
+
+// blockXP is the XP a block earns when it counts: XPPerBlock for a Daily
+// Review block, and for a Focus Session half of it, scaled by how much of
+// the size asked the session held.
+func blockXP(b projection.Block) int {
+	if b.Kind == review.BlockFocus {
+		return review.SessionXP(progress.XPPerBlock, len(b.Items), b.Requested)
+	}
+	return progress.XPPerBlock
+}
+
+// Skip records a skip ("Pular") of the Question at position pos of a block:
+// the user does not know it. It counts as a Wrong answer with an empty
+// response, marked as a skip in the event, and schedules the Claim like any
+// wrong answer. The model is never called: the Correction shows the expected
+// answer and the source passage. The passage is added to the Rereads like
+// the passage of a wrong answer. A skip earns no XP and resolves its
+// position; a block of only skips and Reports closes but earns nothing and
+// does not count for the Streak or the Missions. Skipping a Question already
+// answered returns its Correction.
+func (w *Workspace) Skip(ctx context.Context, blockID string, pos int) (Correction, error) {
+	w.rv.mu.Lock()
+	defer w.rv.mu.Unlock()
+	rb, err := w.Block(ctx, blockID)
+	if err != nil {
+		return Correction{}, err
+	}
+	if pos < 0 || pos >= len(rb.Items) {
+		return Correction{}, fmt.Errorf("block %s position %d: %w", blockID, pos, ErrUnknownBlock)
+	}
+	if a := rb.Answers[pos]; a != nil {
+		return w.Correction(ctx, a.ID)
+	}
+	if rb.IsSkipped(pos) {
+		return Correction{}, ErrReported
+	}
+	item := rb.Items[pos]
+	e, err := record(ctx, w, review.AnsweredKind, review.Answered{
+		BlockID: blockID, Position: pos, ClaimID: item.ClaimID, QuestionID: item.QuestionID, Kind: item.Kind,
+		Skip: true, Verdict: review.Wrong,
+	})
+	if err != nil {
+		return Correction{}, err
+	}
+	if err := w.answeredReread(ctx, reread.Source{Kind: reread.SourceReview}, item.ClaimID, item.QuestionID, "", review.Wrong); err != nil {
+		return Correction{}, err
+	}
+	if err := w.completeIfResolved(ctx, rb, false); err != nil {
+		return Correction{}, err
 	}
 	return w.Correction(ctx, e.ID)
 }
@@ -594,7 +663,7 @@ func (w *Workspace) Dispute(ctx context.Context, answerID string) (Correction, e
 	if err != nil {
 		return c, err
 	}
-	if c.Answer.Disputed || c.Answer.Verdict == review.Correct {
+	if c.Answer.Disputed || c.Answer.Skipped || c.Answer.Verdict == review.Correct {
 		return c, nil
 	}
 	if _, err := record(ctx, w, review.DisputedKind, review.Disputed{AnswerID: answerID}); err != nil {

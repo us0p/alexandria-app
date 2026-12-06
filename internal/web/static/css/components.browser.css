@@ -34,6 +34,11 @@
   text-decoration: none;
 }
 
+/* A long Topic name gives way to the level chip and the count. */
+.c-sidenav__name {
+  flex: 1 1 auto;
+}
+
 .c-sidenav__link:hover {
   background: var(--surface-2);
 }
@@ -267,43 +272,189 @@
   max-width: 100%;
 }
 
-/* The Rereads of the open Note: the Question the user missed and their
-   answer, above the text. The tint is straw mixed into the surface. */
-.c-rereadbar {
-  margin: 0 0 var(--space-4);
+/* The Note's open Rereads sit in a column beside the text that stays in view
+   while the text scrolls; when the reader is narrow they become a bar at the
+   top that opens the list. The layout is the container, so a Note tab and the
+   Notes page switch by the width the reader really has. The tint is straw
+   mixed into the surface. */
+.c-rereadwrap {
+  container-type: inline-size;
 }
 
-.c-rereadbar__item {
+.c-rereadlayout {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-3);
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-2) var(--space-3);
+  align-items: flex-start;
+  gap: var(--space-6);
+  max-width: calc(72ch + 16rem);
+  margin-inline: auto;
+}
+
+.c-rereadlayout__main {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.c-rereadlayout__main .c-prose {
+  margin-inline: 0;
+}
+
+.c-rereadcol-slot {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  flex: 0 0 15rem;
+  min-width: 0;
+}
+
+.c-rereadcol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: calc(100vh - 10rem);
+  padding: var(--space-3);
   border-radius: var(--radius-s);
   background: color-mix(in srgb, var(--straw) 13%, var(--surface-1));
 }
 
-.c-rereadbar__entries {
+.c-rereadcol__title {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.c-rereadcol__bar {
+  display: none;
+}
+
+.c-rereadcol__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.c-rereadcol__item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.c-rereadcol__item.is-selected {
+  border-color: var(--straw);
+  background: var(--surface-1);
+}
+
+.c-rereadcol__ti {
+  font-weight: 600;
+}
+
+.c-rereadcol__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.c-rereadcol__entries {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  flex: 1 1 16rem;
-  min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.c-rereadbar__question,
-.c-rereadbar__answer {
+.c-rereadcol__question,
+.c-rereadcol__answer {
   display: block;
-  font-size: 14px;
-  overflow-wrap: anywhere;
 }
 
-.c-rereadbar__answer {
+.c-rereadcol__answer {
   color: var(--text-muted);
+}
+
+.c-rereadcol__done {
+  align-self: flex-start;
+}
+
+@container (max-width: 559px) {
+  .c-rereadlayout {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
+  }
+
+  .c-rereadcol-slot {
+    flex: none;
+  }
+
+  .c-rereadcol {
+    max-height: none;
+    padding: 0;
+    gap: 0;
+    box-shadow: 0 2px 0 var(--border);
+  }
+
+  .c-rereadcol__title {
+    display: none;
+  }
+
+  .c-rereadcol__bar {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    width: 100%;
+    padding: var(--space-2) var(--space-3);
+    border: 0;
+    border-radius: var(--radius-s);
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .c-rereadcol__barcount {
+    flex: none;
+    font-weight: 600;
+  }
+
+  .c-rereadcol__barsel {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-muted);
+  }
+
+  .c-rereadcol__chevron {
+    margin-left: auto;
+  }
+
+  .c-rereadcol__list {
+    display: none;
+    max-height: 60vh;
+    padding: 0 var(--space-3) var(--space-3);
+  }
+
+  .c-rereadcol.is-open .c-rereadcol__list {
+    display: flex;
+  }
+
+  .c-rereadcol.is-open .c-rereadcol__chevron {
+    transform: rotate(180deg);
+  }
 }
 
 .c-prose__passage {

@@ -56,14 +56,14 @@ func TestItemHistoriesCoverAskableLinkItems(t *testing.T) {
 	}
 }
 
-func TestADayWithOnlyLinkItemsDueIsADueDay(t *testing.T) {
+func TestAMissedDayConsumesAFreezeWhateverWasDue(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		link     func(h *reviewHarness)
-		consumed bool
+		consumed bool // since M12 every missed day is one, due or not
 	}{
-		{"no Link", func(*reviewHarness) {}, false},
-		{"an untyped Link never inferred is never due", func(h *reviewHarness) { linked(h, "a.md", "b.md", library.LinkUntyped) }, false},
+		{"no Link", func(*reviewHarness) {}, true},
+		{"an untyped Link never inferred", func(h *reviewHarness) { linked(h, "a.md", "b.md", library.LinkUntyped) }, true},
 		{"a typed Link waiting to enter review", func(h *reviewHarness) { linked(h, "a.md", "b.md", library.LinkDependsOn) }, true},
 		{"an inferred Link waiting to enter review", func(h *reviewHarness) {
 			id := linked(h, "a.md", "b.md", library.LinkUntyped)
@@ -75,8 +75,8 @@ func TestADayWithOnlyLinkItemsDueIsADueDay(t *testing.T) {
 			linkedNotes(h)
 			tc.link(h)
 			h.block(day1, "a1", "b1") // the Claims are not due on the next days
-			h.fund(100)
-			put(h, economy.FreezeBoughtKind, economy.FreezeBought{Day: day1})
+			h.fund(300)
+			put(h, economy.FreezeBoughtKind, economy.FreezeBought{Day: day1, Price: economy.FreezePrice})
 			// 2026-11-03 is missed; the block of 2026-11-04 closes it.
 			h.at("2026-11-04", 9)
 			h.block("2026-11-04")

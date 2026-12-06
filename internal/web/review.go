@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/us0p/alexandria-app/internal/chat"
 	"github.com/us0p/alexandria-app/internal/i18n"
 	"github.com/us0p/alexandria-app/internal/library"
 	"github.com/us0p/alexandria-app/internal/noteedit"
@@ -26,6 +27,7 @@ type ReviewWorkspace interface {
 	StartBlock(ctx context.Context) (workspace.ReviewBlock, error)
 	Block(ctx context.Context, id string) (workspace.ReviewBlock, error)
 	Answer(ctx context.Context, blockID string, pos int, text string) (workspace.Correction, error)
+	Skip(ctx context.Context, blockID string, pos int) (workspace.Correction, error)
 	Dispute(ctx context.Context, answerID string) (workspace.Correction, error)
 	ReportQuestion(ctx context.Context, blockID string, pos int, reason questions.ReportReason, comment string) (workspace.ReviewBlock, error)
 	RateQuestions(ctx context.Context, blockID string, ratings []questions.Feedback) (int, error)
@@ -42,9 +44,13 @@ func (s *Server) registerReview() {
 	s.mux.HandleFunc("GET /review", s.handleReview)
 	s.mux.HandleFunc("POST /review/start", s.handleStartBlock)
 	s.mux.HandleFunc("POST /review/answer", s.handleAnswer)
+	s.mux.HandleFunc("POST /review/skip", s.handleSkip)
 	s.mux.HandleFunc("POST /review/report", s.handleReport)
 	s.mux.HandleFunc("POST /review/dispute", s.handleDispute)
 	s.mux.HandleFunc("POST /review/note-error", s.handleNoteError)
+	s.registerSidePanel()
+	s.mux.HandleFunc("GET /review/blocks/{id}", s.handleBlockResume)
+	s.mux.HandleFunc("GET /review/blocks/{id}/summary", s.handleSessionSummary)
 	s.mux.HandleFunc("GET /review/blocks/{id}/done", s.handleBlockDone)
 	s.mux.HandleFunc("GET /review/blocks/{id}/feedback", s.handleFeedbackForm)
 	s.mux.HandleFunc("POST /review/blocks/{id}/feedback", s.handleFeedback)
@@ -64,6 +70,9 @@ func (s *Server) noteErrorReporter() NoteErrorReporter {
 type dashboardReview struct {
 	workspace.ReviewToday
 	Problem string
+	// Focus is the Focus and Focus Session part of the card; nil when the
+	// Library has no Focus.
+	Focus *focusCard
 }
 
 func (s *Server) dashboardReview(ctx context.Context) *dashboardReview {
@@ -94,10 +103,14 @@ type reviewView struct {
 	Correction *correctionView
 	XP         int
 	// NoneAnswered is true on the done screen of a block whose every
-	// Question was reported: it earned nothing and does not count.
+	// Question was reported or skipped: it earned nothing and does not
+	// count.
 	NoneAnswered bool
 	Feedback     []feedbackItem
 	Today        *workspace.ReviewToday
+	// Session is true on every screen of a Focus Session, which the
+	// Daily Review's screens are reused for.
+	Session bool
 }
 
 type questionView struct {
@@ -133,12 +146,26 @@ type correctionView struct {
 	SourceHref  string
 	Lines       string
 	Disputed    bool
-	CanDispute  bool
-	Voided      bool
+	// Skipped is true for a skip ("Pular"): the screen says "Pulada" and
+	// shows only the expected answer and the passage.
+	Skipped    bool
+	CanDispute bool
+	Voided     bool
 	// CanReportNote offers "A nota está errada"; NoteReported says a
 	// correction of the Note was just proposed.
 	CanReportNote bool
 	NoteReported  bool
+	// CanDoubt offers "Salvar como dúvida"; DoubtSaved says one was just
+	// saved from this Correction.
+	CanDoubt   bool
+	DoubtSaved bool
+	// EditHref opens the Note's file in the side panel ("Editar nota"); it
+	// is empty when the Question has no single Note or no editor is open.
+	EditHref string
+	// ChatHref opens the side panel on the conversation about this
+	// Question ("Conversar"); ChatCount is how many messages it has.
+	ChatHref  string
+	ChatCount int
 	// Link names both Notes of a Question about a Link (M8), or is nil.
 	Link *linkNotes
 	// NextHref continues the session: the next Question or, after the
@@ -220,6 +247,20 @@ func sourceHref(path string, start, end int) string {
 func (s *Server) showReview(w http.ResponseWriter, r *http.Request, v *reviewView) {
 	if c := v.Correction; c != nil {
 		c.CanReportNote = !c.NoteReported && c.Link == nil && s.noteErrorReporter() != nil
+		c.CanDoubt = !c.DoubtSaved && s.doubtWorkspace() != nil
+		path := ""
+		if c.Link == nil && c.NotePath != "" && s.noteFileEditor() != nil {
+			path = c.NotePath
+		}
+		ref := ""
+		if cw := s.chatWorkspace(); cw != nil && c.AnswerID != "" && !c.Skipped {
+			ref = chat.AnswerRef(c.AnswerID)
+			c.ChatHref = chatPanelHref(ref, path, true)
+			c.ChatCount, _ = cw.ChatMessageCount(r.Context(), ref)
+		}
+		if path != "" {
+			c.EditHref = chatPanelHref(ref, path, false)
+		}
 	}
 	s.show(w, r, appView{Open: true, Screen: "review", Focus: true, Review: v})
 }
@@ -264,10 +305,19 @@ func (s *Server) summary(ctx context.Context, rw ReviewWorkspace, n *notice) *re
 	return v
 }
 
+// blockSummary is the screen after a block that has no Question left to ask:
+// the session summary of a Focus Session, the Daily Review summary otherwise.
+func (s *Server) blockSummary(ctx context.Context, rw ReviewWorkspace, b workspace.ReviewBlock, n *notice) *reviewView {
+	if b.Kind == review.BlockFocus {
+		return s.sessionSummary(ctx, rw, b, n)
+	}
+	return s.summary(ctx, rw, n)
+}
+
 func (s *Server) questionScreen(b workspace.ReviewBlock, pos int, draft string, n *notice) *reviewView {
 	it, q := b.Items[pos], b.Questions[pos]
 	return &reviewView{
-		Screen: "question", Notice: n, BlockID: b.ID, Position: pos + 1, Total: len(b.Items), Draft: draft,
+		Screen: "question", Notice: n, BlockID: b.ID, Session: b.Kind == review.BlockFocus, Position: pos + 1, Total: len(b.Items), Draft: draft,
 		Question: &questionView{
 			Pos: pos, Prompt: q.Prompt, Kind: it.Kind, Recheck: it.Recheck, Tier: q.Tier, Link: pos < len(b.Links) && b.Links[pos] != nil,
 			Origin: s.originOf(b, pos), Reasons: s.reportReasons(),
@@ -367,6 +417,40 @@ func (s *Server) handleAnswer(w http.ResponseWriter, r *http.Request) {
 	s.showReview(w, r, s.correctionScreen(c))
 }
 
+// handleSkip records a skip ("Pular") and shows the Correction at once: the
+// expected answer and the passage, with no model call.
+func (s *Server) handleSkip(w http.ResponseWriter, r *http.Request) {
+	rw := s.reviewWorkspace()
+	if rw == nil {
+		s.reviewUnavailable(w, r)
+		return
+	}
+	blockID := r.PostFormValue("block")
+	pos, err := strconv.Atoi(r.PostFormValue("position"))
+	if err != nil {
+		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.bad_question")))
+		return
+	}
+	c, err := rw.Skip(r.Context(), blockID, pos)
+	switch {
+	case err == nil:
+		s.showReview(w, r, s.correctionScreen(c))
+	case errors.Is(err, workspace.ErrUnknownBlock):
+		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.not_in_block")))
+	default:
+		s.log.Error("skip question", "block", blockID, "position", pos, "err", err)
+		if b, berr := rw.Block(r.Context(), blockID); berr == nil && b.Next() >= 0 {
+			s.showReview(w, r, s.questionScreen(b, b.Next(), "", s.fail("review.skip_error")))
+			return
+		}
+		if b, berr := rw.Block(r.Context(), blockID); berr == nil {
+			s.showReview(w, r, s.blockSummary(r.Context(), rw, b, s.fail("review.skip_error")))
+			return
+		}
+		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.skip_error")))
+	}
+}
+
 func (s *Server) correctionScreen(c workspace.Correction) *reviewView {
 	b := c.Block
 	done := b.Completed || b.Next() < 0
@@ -374,8 +458,8 @@ func (s *Server) correctionScreen(c workspace.Correction) *reviewView {
 		AnswerID: c.Answer.ID, Prompt: c.Question.Prompt, Answer: c.Answer.Answer,
 		Verdict: c.Answer.Effective(), Explanation: c.Answer.Explanation, Expected: c.Question.Answer,
 		Quote: c.Claim.Quote, NotePath: c.Claim.NotePath, SourceHref: sourceHref(c.Claim.NotePath, c.Claim.StartLine, c.Claim.EndLine),
-		Disputed: c.Answer.Disputed, Voided: c.Answer.Voided,
-		CanDispute: !c.Answer.Disputed && c.Answer.Verdict != review.Correct,
+		Disputed: c.Answer.Disputed, Voided: c.Answer.Voided, Skipped: c.Answer.Skipped,
+		CanDispute: !c.Answer.Disputed && !c.Answer.Skipped && c.Answer.Verdict != review.Correct,
 		NextHref:   "/review", BlockDone: done,
 		Link: s.linkNotesOf(c.Link),
 	}
@@ -385,10 +469,14 @@ func (s *Server) correctionScreen(c workspace.Correction) *reviewView {
 			cv.Lines += "–" + strconv.Itoa(c.Claim.EndLine)
 		}
 	}
+	session := b.Kind == review.BlockFocus
+	if session {
+		cv.NextHref = sessionHref(b.ID)
+	}
 	if done {
 		cv.NextHref = "/review/blocks/" + url.PathEscape(b.ID) + "/done"
 	}
-	return &reviewView{Screen: "correction", BlockID: b.ID, Position: c.Answer.Position + 1, Total: len(b.Items), Correction: cv}
+	return &reviewView{Screen: "correction", Session: session, BlockID: b.ID, Position: c.Answer.Position + 1, Total: len(b.Items), Correction: cv}
 }
 
 func (s *Server) handleDispute(w http.ResponseWriter, r *http.Request) {
@@ -459,6 +547,10 @@ func (s *Server) handleBlockDone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !b.Completed {
+		if b.Kind == review.BlockFocus {
+			s.handleBlockResume(w, r)
+			return
+		}
 		s.handleReview(w, r)
 		return
 	}
@@ -470,7 +562,8 @@ func (s *Server) handleBlockDone(w http.ResponseWriter, r *http.Request) {
 func (s *Server) doneScreen(ctx context.Context, rw ReviewWorkspace, b workspace.ReviewBlock, n *notice) *reviewView {
 	v := s.summary(ctx, rw, n)
 	v.Screen, v.BlockID, v.XP, v.Total = "done", b.ID, b.XP, len(b.Items)
-	v.NoneAnswered = b.Answered() == 0
+	v.Session = b.Kind == review.BlockFocus
+	v.NoneAnswered = b.Real() == 0
 	return v
 }
 
@@ -523,7 +616,7 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 		next = pos // stay on the Question being reported
 	}
 	if next < 0 {
-		s.showReview(w, r, s.summary(r.Context(), rw, n))
+		s.showReview(w, r, s.blockSummary(r.Context(), rw, b, n))
 		return
 	}
 	s.showReview(w, r, s.questionScreen(b, next, "", n))
@@ -534,7 +627,7 @@ func (s *Server) handleFeedbackForm(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	v := &reviewView{Screen: "feedback", BlockID: b.ID, Total: len(b.Items)}
+	v := &reviewView{Screen: "feedback", BlockID: b.ID, Total: len(b.Items), Session: b.Kind == review.BlockFocus}
 	for i, q := range b.Questions {
 		item := feedbackItem{Pos: i + 1, QuestionID: q.ID, Prompt: q.Prompt, Expected: q.Answer, Reported: b.IsSkipped(i)}
 		if a := b.Answers[i]; a != nil {
@@ -561,7 +654,7 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("error.invalid_form")))
+		s.showReview(w, r, s.blockSummary(r.Context(), rw, b, s.fail("error.invalid_form")))
 		return
 	}
 	var ratings []questions.Feedback
@@ -575,12 +668,17 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 	n, err := rw.RateQuestions(r.Context(), b.ID, ratings)
 	if err != nil {
 		s.log.Error("rate questions", "err", err)
-		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.rate_error")))
+		s.showReview(w, r, s.blockSummary(r.Context(), rw, b, s.fail("review.rate_error")))
 		return
 	}
 	msg := s.info("review.rated_none")
 	if n > 0 {
 		msg = s.info("review.rated", "count", n)
+	}
+	if b.Kind == review.BlockFocus {
+		w.Header().Set("HX-Push-Url", "/review/blocks/"+url.PathEscape(b.ID)+"/summary")
+		s.showReview(w, r, s.sessionSummary(r.Context(), rw, b, msg))
+		return
 	}
 	w.Header().Set("HX-Push-Url", "/review")
 	s.showReview(w, r, s.summary(r.Context(), rw, msg))

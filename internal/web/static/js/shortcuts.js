@@ -8,6 +8,7 @@
 // Actions:
 //   submit      Ctrl/Cmd+Enter   click the answer button (works from a text field)
 //   next        Enter or ArrowRight
+//   skip        S                "Pular" on a Question of the Daily Review
 //   dispute     C
 //   open-note   N                a link with data-open-tab
 //   note-error  E                a <details>: opens it and focuses its field
@@ -165,6 +166,8 @@
     if (mod && !e.altKey) {
       if (key === "Enter") {
         if (inOpenDetails(t) || !pinnedActive()) return;
+        // The conversation box sends its own message with it.
+        if (t && t.closest && t.closest("[data-chat]")) return;
         var s = find("submit");
         if (s) { e.preventDefault(); activate(s); }
         return;
@@ -182,6 +185,8 @@
 
     // Past this point: plain keys, never while typing or in an open form.
     if (typing(t) || inOpenDetails(t)) return;
+    // The side panel (tabs, close, Salvar) is its own focus area.
+    if (t && t.closest && t.closest("[data-side-panel]")) return;
 
     if (key === "?") {
       if (find("help")) { e.preventDefault(); show("help"); }
@@ -203,6 +208,7 @@
       action = "option-" + k;
     } else if (k === "v") action = "true";
     else if (k === "f") action = "false";
+    else if (k === "s") action = "skip";
     else if (k === "c") action = "dispute";
     else if (k === "n") action = "open-note";
     else if (k === "e") action = "note-error";

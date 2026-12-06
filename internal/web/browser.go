@@ -29,6 +29,10 @@ type browseView struct {
 	Notice      *notice
 	// ListNotice is the result of a Warning fix, shown above the Warnings.
 	ListNotice *notice
+	// IgnoredFolders are the Library's Ignored Folders; Ignored marks the
+	// listed Notes that lie in one.
+	IgnoredFolders []string
+	Ignored        map[string]bool
 }
 
 type browseCounts struct {
@@ -49,12 +53,15 @@ type readerView struct {
 	ClaimsHref string
 	// Excerpt is the passage a Correction pointed at, when asked for.
 	Excerpt *excerptView
-	// Rereads are the Note's open Rereads, shown as a banner above the text.
-	Rereads []rereadNote
+	// Rereads is the column of the Note's open Rereads beside the text; nil
+	// when it has none.
+	Rereads *rereadCol
 	// Passage is true when the text has a highlighted passage to scroll to.
 	Passage bool
 	// Relations are the Note's Link items with their relations (M8).
 	Relations []relationView
+	// Ignored is true when the Note lies in an Ignored Folder.
+	Ignored bool
 }
 
 type typedLinkView struct {
@@ -117,6 +124,9 @@ func (s *Server) browse(section string, q url.Values) (lib *library.Library, v a
 			Warnings: len(lib.Warnings()),
 		},
 	}
+	if f := s.ignoredFoldersOf(); f != nil {
+		b.IgnoredFolders, _ = f.IgnoredFolders(context.Background())
+	}
 	return lib, appView{Open: true, Screen: section, Browse: b}, true
 }
 
@@ -127,6 +137,10 @@ func (s *Server) notesPage(q url.Values) appView {
 	}
 	b := v.Browse
 	b.Notes = lib.Notes(b.Topic)
+	b.Ignored = map[string]bool{}
+	for _, n := range b.Notes {
+		b.Ignored[n.Path] = library.InIgnoredFolder(b.IgnoredFolders, n.Path)
+	}
 	if len(b.Notes) == 0 && b.Topic != "" {
 		b.Notice = s.info("browser.no_notes_in_topic", "topic", b.Topic)
 	}
@@ -137,6 +151,7 @@ func (s *Server) notesPage(q url.Values) appView {
 			b.Reader.ClaimsHref = claimsHref(b.Topic, p)
 			b.Reader.Excerpt = excerpt(b.Reader.Note, q.Get("lines"))
 			s.highlightPassage(lib, b.Reader, q.Get("passage"))
+			s.bannerFor(context.Background(), b.Reader, q.Get("passage"))
 			s.relationsFor(context.Background(), b.Reader)
 			if q.Get("view") == "claims" {
 				b.Reader.View = "claims"
@@ -161,7 +176,7 @@ func (s *Server) selectNote(lib *library.Library, b *browseView, p string) int {
 		b.Notice = s.fail("browser.note_render_error", "path", p)
 		return http.StatusInternalServerError
 	}
-	r := &readerView{Note: n, HTML: html, View: "note", NoteHref: noteHref(n.Path), ClaimsHref: claimsHref("", n.Path)}
+	r := &readerView{Note: n, HTML: html, Ignored: library.InIgnoredFolder(b.IgnoredFolders, n.Path), View: "note", NoteHref: noteHref(n.Path), ClaimsHref: claimsHref("", n.Path)}
 	for _, l := range n.Links {
 		if l.Type == library.LinkUntyped {
 			continue
@@ -179,7 +194,6 @@ func (s *Server) selectNote(lib *library.Library, b *browseView, p string) int {
 	for _, w := range n.Warnings {
 		r.Warnings = append(r.Warnings, warningItem{Path: n.Path, Title: n.DisplayTitle(), Level: w.Severity, Message: s.warningMessage(w)})
 	}
-	s.bannerFor(context.Background(), r)
 	b.Reader = r
 	return http.StatusOK
 }

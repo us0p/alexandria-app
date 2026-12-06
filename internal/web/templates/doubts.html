@@ -1,0 +1,100 @@
+{{define "doubts"}}  <section id="doubts" class="o-panes__detail c-review o-stack c-doubts" aria-label="{{t "doubts.section"}}">
+    {{template "notice" .Notice}}
+    <header class="c-review__header">
+      <div>
+        <h1 class="c-review__title">{{t "term.doubts"}}</h1>
+        <p class="c-review__lede">{{t "doubts.lede"}}</p>
+      </div>
+      {{if not .Form}}<a class="c-button c-button--primary" href="/doubts?new=1&amp;tab={{.Tab}}">{{t "doubts.new"}}</a>{{end}}
+    </header>
+    {{if .Form}}{{template "doubtForm" .}}{{end}}
+    <nav class="c-tabs c-doubts__tabs" aria-label="{{t "doubts.tabs"}}">
+      <a class="c-tabs__tab{{if eq .Tab "open"}} is-active{{end}}" href="/doubts"{{if eq .Tab "open"}} aria-current="page"{{end}}>{{t "doubts.tab_open"}} <span class="c-count">{{.Open}}</span></a>
+      <a class="c-tabs__tab{{if eq .Tab "resolved"}} is-active{{end}}" href="/doubts?tab=resolved"{{if eq .Tab "resolved"}} aria-current="page"{{end}}>{{t "doubts.tab_resolved"}} <span class="c-count">{{.Resolved}}</span></a>
+    </nav>
+    <ul class="c-doubts__list o-stack">
+      {{range .Items}}<li>{{template "doubtItem" .}}</li>
+      {{else}}<li class="c-list__empty">{{if eq .Tab "open"}}{{t "doubts.empty_open"}}{{else}}{{t "doubts.empty_resolved"}}{{end}}</li>{{end}}
+    </ul>
+  </section>{{end}}
+
+{{define "doubtForm"}}<form class="c-doubt c-doubt--form o-stack" method="post" action="/doubts" hx-post="/doubts" hx-disabled-elt="find button[type=submit]">
+  <label class="c-field">
+    <span class="c-field__label">{{t "doubts.text_label"}}</span>
+    <textarea class="c-field__input" name="text" rows="3" placeholder="{{t "doubts.text_hint"}}" autofocus>{{.Form.Text}}</textarea>
+  </label>
+  <label class="c-field">
+    <span class="c-field__label">{{t "doubts.link_label"}}</span>
+    <input class="c-field__input" type="text" name="note" list="doubt-notes" value="{{.Form.Note}}" autocomplete="off">
+    <span class="c-field__hint">{{t "doubts.link_hint"}}</span>
+  </label>
+  <datalist id="doubt-notes">{{range .Notes}}<option value="{{.Path}}">{{.Title}}</option>{{end}}</datalist>
+  <label class="c-field c-field--inline"><input type="checkbox" name="ai" value="1"{{if .Form.AI}} checked{{end}}> <span>{{t "doubts.ai_check"}}</span></label>
+  {{if .NoSearch}}<p class="c-field__hint">{{t "doubts.no_search"}}</p>{{end}}
+  <div class="o-cluster">
+    <button class="c-button c-button--primary" type="submit">{{t "doubts.save"}}</button>
+    <a class="c-button c-button--ghost" href="/doubts?tab={{.Tab}}">{{t "doubts.cancel"}}</a>
+  </div>
+</form>{{end}}
+
+{{define "doubtItem"}}<article id="doubt-{{.ID}}" class="c-doubt o-stack"{{if .Running}} hx-get="/doubts/{{.ID}}?tab={{.Tab}}" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML"{{end}}>
+  {{if eq .Mode "edit"}}
+  <form class="o-stack" hx-post="/doubts/{{.ID}}/edit" hx-target="#doubt-{{.ID}}" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
+    <input type="hidden" name="tab" value="{{.Tab}}">
+    <label class="c-field">
+      <span class="c-field__label">{{t "doubts.text_label"}}</span>
+      <textarea class="c-field__input" name="text" rows="3">{{.Text}}</textarea>
+    </label>
+    <label class="c-field">
+      <span class="c-field__label">{{t "doubts.link_label"}}</span>
+      <input class="c-field__input" type="text" name="note" list="doubt-notes-{{.ID}}" value="{{.NotePath}}" autocomplete="off">
+    </label>
+    <datalist id="doubt-notes-{{.ID}}">{{range .Notes}}<option value="{{.Path}}">{{.Title}}</option>{{end}}</datalist>
+    <div class="o-cluster">
+      <button class="c-button c-button--primary" type="submit">{{t "doubts.save"}}</button>
+      <button class="c-button c-button--ghost" type="button" hx-get="/doubts/{{.ID}}?tab={{.Tab}}" hx-target="#doubt-{{.ID}}" hx-swap="outerHTML">{{t "doubts.cancel"}}</button>
+    </div>
+  </form>
+  {{else}}
+  <p class="c-doubt__text">{{.Text}}</p>
+  <p class="c-doubt__meta">
+    {{if .NotePath}}{{t "doubts.linked_note" "note" .NoteTitle}}{{else if .Question}}{{t "doubts.linked_note" "note" (t "doubts.linked_question" "prompt" .Question)}}{{else}}{{t "doubts.unlinked"}}{{end}}
+    · {{.Date}}
+  </p>
+  {{if .NotePath}}<p class="c-doubt__meta">{{if .NoteHref}}<a class="c-reader__link" href="{{.NoteHref}}">{{.NotePath}}</a>{{else}}{{.NotePath}} ({{t "doubts.note_gone"}}){{end}}{{range .Topics}} <span class="c-chip c-chip--topic c-chip--small">{{.}}</span>{{end}}</p>{{end}}
+  {{if .Question}}<dl class="c-doubt__snap">
+    <div><dt>{{t "doubts.snap_question"}}</dt><dd>{{.Question}}</dd></div>
+    {{if .Answered}}<div><dt>{{t "doubts.snap_answer"}}</dt><dd>{{.Answered}}</dd></div>{{end}}
+    {{if .Correction}}<div><dt>{{t "term.correction"}}</dt><dd>{{.Correction}}</dd></div>{{end}}
+  </dl>{{end}}
+  {{with .Err}}<p class="c-notice c-notice--error" role="alert"><span class="c-notice__label">{{t "notice.error"}}</span> {{.}}</p>{{end}}
+  {{if .Running}}<p class="c-doubt__busy" role="status">{{t "doubts.answering"}}</p>{{end}}
+  {{with .Answer}}<div class="c-doubt__answer">
+    <p class="c-doubt__answer-title">{{if .Searched}}{{t "doubts.answer_search"}}{{else}}{{t "doubts.answer_plain"}}{{end}}</p>
+    {{if not .Searched}}<p class="c-field__hint">{{t "doubts.no_search"}}</p>{{end}}
+    <p class="c-doubt__answer-text">{{.Text}}</p>
+    {{if .Sources}}<p class="c-doubt__answer-title">{{t "doubts.sources"}}</p>
+    <ul class="c-doubt__sources">{{range .Sources}}<li><a class="c-reader__link" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{if .Title}}{{.Title}}{{else}}{{.URL}}{{end}}</a></li>{{end}}</ul>{{end}}
+  </div>{{else}}{{if and .CanAsk .NoSearch (not .Running)}}<p class="c-field__hint">{{t "doubts.no_search"}}</p>{{end}}{{end}}
+  {{if .Chat}}{{template "chat" .Chat}}{{else if .ChatRef}}<div id="doubt-chat-{{.ID}}" class="c-doubt__chat">
+    <button class="c-button c-button--ghost" type="button" hx-get="/chat?ref={{.ChatRef}}" hx-target="#doubt-chat-{{.ID}}" hx-swap="innerHTML">{{t "chat.open_doubt"}}{{if .ChatCount}} <span class="c-count">{{.ChatCount}}</span>{{end}}</button>
+  </div>{{end}}
+  {{if eq .Mode "delete"}}
+  <div class="c-doubt__confirm o-stack" role="alertdialog" aria-label="{{t "doubts.delete_confirm"}}">
+    <p>{{t "doubts.delete_confirm"}}</p>
+    <div class="o-cluster">
+      <button class="c-button c-button--primary" type="button" hx-post="/doubts/{{.ID}}/delete" hx-vals='{"tab":"{{.Tab}}"}' hx-target="#app" hx-swap="outerHTML">{{t "doubts.delete_yes"}}</button>
+      <button class="c-button c-button--ghost" type="button" hx-get="/doubts/{{.ID}}?tab={{.Tab}}" hx-target="#doubt-{{.ID}}" hx-swap="outerHTML">{{t "doubts.cancel"}}</button>
+    </div>
+  </div>
+  {{else}}
+  <div class="o-cluster c-doubt__actions">
+    {{if and .CanAsk (not .Running)}}<button class="c-button c-button--ghost" type="button" hx-post="/doubts/{{.ID}}/ask" hx-vals='{"tab":"{{.Tab}}"}' hx-target="#doubt-{{.ID}}" hx-swap="outerHTML">{{if .Answer}}{{t "doubts.ask_again"}}{{else}}{{t "doubts.ask"}}{{end}}</button>{{end}}
+    <button class="c-button c-button--ghost" type="button" hx-get="/doubts/{{.ID}}?mode=edit&amp;tab={{.Tab}}" hx-target="#doubt-{{.ID}}" hx-swap="outerHTML">{{t "doubts.edit"}}</button>
+    {{if eq .State "resolved"}}<button class="c-button" type="button" hx-post="/doubts/{{.ID}}/reopen" hx-vals='{"tab":"{{.Tab}}"}' hx-target="#app" hx-swap="outerHTML">{{t "doubts.reopen"}}</button>
+    {{else}}<button class="c-button" type="button" hx-post="/doubts/{{.ID}}/resolve" hx-vals='{"tab":"{{.Tab}}"}' hx-target="#app" hx-swap="outerHTML">{{t "doubts.resolve"}}</button>{{end}}
+    <button class="c-button c-button--ghost" type="button" hx-get="/doubts/{{.ID}}?mode=delete&amp;tab={{.Tab}}" hx-target="#doubt-{{.ID}}" hx-swap="outerHTML">{{t "doubts.delete"}}</button>
+  </div>
+  {{end}}
+  {{end}}
+</article>{{end}}

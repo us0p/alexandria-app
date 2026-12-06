@@ -19,3 +19,14 @@ body {
     animation-duration: 1ms !important;
   }
 }
+
+/* An htmx indicator reserves no room while it is hidden; htmx shows it on the
+   element that is running a request, and on the elements inside it. */
+.htmx-indicator {
+  display: none;
+}
+
+.htmx-request .htmx-indicator,
+.htmx-request.htmx-indicator {
+  display: inline;
+}
