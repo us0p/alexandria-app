@@ -95,6 +95,14 @@ var echoedNumber = regexp.MustCompile(`^\s*\d+\| ?`)
 // It runs when the user flags a Claim on the Claims screen and when, on a
 // Daily Review Correction, the user says the Note is wrong.
 func (c Corrector) ProposeCorrection(ctx context.Context, claim claims.Claim, src []byte, userComment string, at time.Time) (Edit, llm.Usage, error) {
+	return c.ProposeCorrectionAgain(ctx, claim, src, userComment, nil, at)
+}
+
+// ProposeCorrectionAgain is ProposeCorrection after the user rejected an
+// earlier proposal: the model also gets the rejected diff and the user's
+// reason, and the call is recorded as an edit regeneration. A nil rejected
+// is a first proposal.
+func (c Corrector) ProposeCorrectionAgain(ctx context.Context, claim claims.Claim, src []byte, userComment string, rejected *Rejection, at time.Time) (Edit, llm.Usage, error) {
 	if Hash(src) != claim.NoteHash {
 		return Edit{}, llm.Usage{}, ErrNoteChanged
 	}
@@ -106,10 +114,14 @@ func (c Corrector) ProposeCorrection(ctx context.Context, claim claims.Claim, sr
 		return Edit{}, llm.Usage{}, fmt.Errorf("noteedit: claim %s points outside the note", claim.ID)
 	}
 
+	system, purpose, extra := CorrectionPrompt, llm.PurposeNoteCorrection, ""
+	if rejected != nil {
+		system, purpose, extra = system+RejectionPrompt, llm.PurposeEditRegeneration, "\n"+rejected.Data()
+	}
 	resp, err := c.LLM.Generate(ctx, llm.Request{
-		System:      CorrectionPrompt,
-		Purpose:     llm.PurposeNoteCorrection,
-		User:        applang.Header(c.Language) + correctionInput(n, lines, offset, first, last, claim, userComment),
+		System:      system,
+		Purpose:     purpose,
+		User:        applang.Header(c.Language) + correctionInput(n, lines, offset, first, last, claim, userComment) + extra,
 		Schema:      CorrectionSchema,
 		SchemaName:  "correction",
 		Temperature: 0,

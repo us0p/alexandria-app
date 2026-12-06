@@ -77,6 +77,7 @@ func ptBRUsage() Catalog {
 		"usage.purpose.note_correction":     "Correção de notas",
 		"usage.purpose.translation":         "Tradução",
 		"usage.purpose.warning_fix":         "Correção de avisos",
+		"usage.purpose.edit_regeneration":   "Mudanças refeitas",
 		"usage.purpose.revalidation":        "Revalidação",
 		"usage.purpose.unknown":             "Outros",
 	}

@@ -141,6 +141,7 @@ func enUsage() Catalog {
 		"usage.purpose.note_correction":     "Note corrections",
 		"usage.purpose.translation":         "Translation",
 		"usage.purpose.warning_fix":         "Warning fixes",
+		"usage.purpose.edit_regeneration":   "Redone changes",
 		"usage.purpose.revalidation":        "Revalidation",
 		"usage.purpose.unknown":             "Other",
 	}

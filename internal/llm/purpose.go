@@ -17,4 +17,5 @@ const (
 	PurposeNoteCorrection     = "note_correction"
 	PurposeTranslation        = "translation"
 	PurposeWarningFix         = "warning_fix"
+	PurposeEditRegeneration   = "edit_regeneration"
 )

@@ -87,6 +87,8 @@ type fixContext struct {
 	taken map[string]bool
 	// topics are the Library's existing Topics.
 	topics []string
+	// rejected is set when the fix replaces one the user rejected.
+	rejected *noteedit.Rejection
 }
 
 func (w *Workspace) fixContext(ctx context.Context) (*fixContext, error) {
@@ -287,7 +289,7 @@ func (w *Workspace) buildFix(ctx context.Context, fc *fixContext, path string, c
 	if err != nil {
 		return noteedit.Edit{}, err
 	}
-	f := noteedit.WarningFixer{LLM: w.recordingLLM(p), Language: w.appLang(ctx)}
+	f := noteedit.WarningFixer{LLM: w.recordingLLM(p), Language: w.appLang(ctx), Rejected: fc.rejected}
 	switch code {
 	case library.WarnMissingTopics:
 		e, _, err := f.ProposeTopics(ctx, path, src, fc.topics, func(topics []string) string {

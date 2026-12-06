@@ -11,6 +11,7 @@ func ptBR() Catalog {
 		ptBRContinuity(),
 		ptBREdits(),
 		ptBRFixes(),
+		ptBRReject(),
 		ptBRReview(),
 		ptBRChallenges(),
 		ptBREconomy(),

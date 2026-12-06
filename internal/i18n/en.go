@@ -12,6 +12,7 @@ func enCatalog() Catalog {
 		enContinuity(),
 		enEdits(),
 		enFixes(),
+		enReject(),
 		enReview(),
 		enChallenges(),
 		enEconomy(),

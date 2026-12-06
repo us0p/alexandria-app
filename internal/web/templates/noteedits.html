@@ -41,6 +41,20 @@
       </header>
       {{with .Comment}}<p class="c-review-edit__comment">{{t "edits.your_comment" "comment" .}}</p>{{end}}
       {{template "sideBySide" .Rows}}
+      <details class="c-review-edit__reject">
+        <summary class="c-button c-button--ghost">{{t "edits.reject"}}</summary>
+        <div class="o-stack c-review-edit__reject-box">
+          <label class="c-field">
+            <span class="c-field__label">{{t "edits.reject_label"}}</span>
+            <textarea class="c-field__input" name="reason_{{.ID}}" rows="2"></textarea>
+          </label>
+          <div class="c-review-edit__reject-actions">
+            {{if .CanAskAgain}}<button class="c-button c-button--primary" type="button" hx-post="/edits/reject?id={{.ID}}&amp;mode=ask" hx-include="closest .c-review-edit__reject" hx-disabled-elt="closest details button">{{t "edits.reject_ask"}}</button>{{end}}
+            <button class="c-button c-button--ghost" type="button" hx-post="/edits/reject?id={{.ID}}&amp;mode=drop" hx-include="closest .c-review-edit__reject" hx-disabled-elt="closest details button">{{t "edits.reject_drop"}}</button>
+          </div>
+          <p class="c-field__hint">{{if .CanAskAgain}}{{t "edits.reject_hint"}}{{else}}{{t "edits.reject_hint_plain"}}{{end}}</p>
+        </div>
+      </details>
     </article>
     {{end}}
   </section>

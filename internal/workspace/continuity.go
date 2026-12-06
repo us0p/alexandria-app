@@ -461,7 +461,7 @@ func (c *continuity) proposeFix(ctx context.Context, p ContradictionPair, j clai
 		wrong, other = other, wrong
 	}
 	comment := fmt.Sprintf("Contradição com «%s» (%s): %s", other.Text, other.NotePath, j.Explanation)
-	if _, err := c.w.proposeCorrection(ctx, wrong.Claim, comment, "Contradição: ", noteedit.SourceContradiction); err != nil {
+	if _, err := c.w.proposeCorrection(ctx, wrong.Claim, comment, contradictionPrefix, noteedit.SourceContradiction, nil); err != nil {
 		c.log.Warn("propose correction for a contradiction", "claim", wrong.ID, "err", err)
 	}
 }
