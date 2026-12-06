@@ -12,14 +12,16 @@ var SessionSizes = []int{10, 20, 30}
 // ValidSessionSize reports whether n is a size a Focus Session can have.
 func ValidSessionSize(n int) bool { return slices.Contains(SessionSizes, n) }
 
-// SessionXP is the XP of a completed Focus Session: half of a Daily Review
-// block's XP (blockXP), scaled by how much of the size asked the session
-// held (a session shorter than its size earns a fraction). Rounded down.
+// SessionXP is the XP of a completed Focus Session: half of what the same
+// number of Questions earn in Daily Review blocks (blockXP per BlockSize
+// Questions), so a full session of 10, 20 or 30 earns 10, 20 or 30 XP when a
+// block earns 20. A session shorter than its size is pro-rated by the items
+// it holds. Rounded down.
 func SessionXP(blockXP, items, size int) int {
 	if size <= 0 || items <= 0 {
 		return 0
 	}
-	return blockXP * min(items, size) / (2 * size)
+	return blockXP * min(items, size) / (2 * BlockSize)
 }
 
 // SessionInput is what a Focus Session is drawn from. Every list is

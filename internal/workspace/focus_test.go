@@ -391,7 +391,7 @@ func TestSessionWrongAndPartialAnswersAddRereads(t *testing.T) {
 	}
 }
 
-func TestSessionXPIsHalfABlock(t *testing.T) {
+func TestSessionXPIsHalfTheDailyReviewRate(t *testing.T) {
 	e := focusEnv(t, 10)
 	s := e.session(focus.Focus{}, 10)
 	if len(s.Items) != 10 {
@@ -406,11 +406,11 @@ func TestSessionXPIsHalfABlock(t *testing.T) {
 		t.Errorf("today = XP %d/%d, blocks %d; want the 10 XP and no Daily Review block", td.XPToday, td.XPTotal, td.BlocksToday)
 	}
 
-	// A shorter session earns a fraction: 4 of the 20 asked.
+	// A shorter session is pro-rated: 4 items of the 20 asked earn 4 XP.
 	e2 := focusEnv(t, 10)
 	s2 := e2.session(focus.Focus{Notes: []string{"c.md"}}, 20)
 	cs = e2.answerAll(s2, allCorrect)
-	if got := cs[len(cs)-1].Block.XP; got != 20*4/(2*20) {
+	if got := cs[len(cs)-1].Block.XP; got != 4 {
 		t.Errorf("4 items of 20 earned %d XP", got)
 	}
 }

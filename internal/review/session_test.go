@@ -108,8 +108,8 @@ func TestSessionSizesAndXP(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct{ items, size, want int }{
-		{10, 10, 10}, {20, 20, 10}, {30, 30, 10}, // half of a block's 20
-		{5, 10, 5}, {15, 30, 5}, {1, 10, 1}, {0, 10, 0}, {10, 0, 0}, {40, 30, 10},
+		{10, 10, 10}, {20, 20, 20}, {30, 30, 30}, // half of the 20 a block of 10 earns
+		{5, 10, 5}, {15, 30, 15}, {1, 10, 1}, {0, 10, 0}, {10, 0, 0}, {40, 30, 30},
 	} {
 		if got := review.SessionXP(20, tc.items, tc.size); got != tc.want {
 			t.Errorf("SessionXP(20, %d, %d) = %d, want %d", tc.items, tc.size, got, tc.want)
