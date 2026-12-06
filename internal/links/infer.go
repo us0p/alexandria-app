@@ -114,7 +114,7 @@ func (in Inferrer) Infer(ctx context.Context, x InferInput) (Inferred, error) {
 		}
 		return out, &llm.Error{Kind: llm.KindInvalidResponse, Message: fmt.Sprintf("a relação não segue o formato pedido: %v", err), Code: llm.CodeBadFormat, Args: []any{"err", err}}
 	}
-	out.Relation, out.Rationale = a.Relation, strings.TrimSpace(a.Rationale)
+	out.Relation, out.Rationale = a.Relation, strings.TrimSpace(llm.DecodeEntities(a.Rationale))
 	return out, nil
 }
 

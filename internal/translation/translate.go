@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"html"
 	"strconv"
 	"strings"
 
@@ -161,7 +160,7 @@ func (t Translator) Translate(ctx context.Context, lang applang.Language, src So
 			continue
 		}
 		if i < len(src.Claims) {
-			text := strings.TrimSpace(html.UnescapeString(it.Text))
+			text := strings.TrimSpace(llm.DecodeEntities(it.Text))
 			if text == "" {
 				continue
 			}
@@ -173,7 +172,7 @@ func (t Translator) Translate(ctx context.Context, lang applang.Language, src So
 			continue
 		}
 		q := src.Questions[i-len(src.Claims)]
-		tr, ok := shapeQuestion(q, strings.TrimSpace(html.UnescapeString(it.Prompt)), strings.TrimSpace(html.UnescapeString(it.Answer)), unescapeAll(it.Options))
+		tr, ok := shapeQuestion(q, strings.TrimSpace(llm.DecodeEntities(it.Prompt)), strings.TrimSpace(llm.DecodeEntities(it.Answer)), unescapeAll(it.Options))
 		if !ok {
 			continue
 		}
@@ -252,7 +251,7 @@ func stripFence(s string) string {
 func unescapeAll(in []string) []string {
 	out := make([]string, len(in))
 	for i, o := range in {
-		out[i] = html.UnescapeString(o)
+		out[i] = llm.DecodeEntities(o)
 	}
 	return out
 }

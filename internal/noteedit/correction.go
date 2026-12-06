@@ -149,7 +149,7 @@ func (c Corrector) ProposeCorrection(ctx context.Context, claim claims.Claim, sr
 	out = append(out, replacement...)
 	out = append(out, lines[last+1:]...)
 
-	reason := strings.TrimSpace(a.Reason)
+	reason := strings.TrimSpace(llm.DecodeEntities(a.Reason))
 	if reason == "" {
 		reason = "Corrige o trecho marcado como errado."
 	}
