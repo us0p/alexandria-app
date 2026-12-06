@@ -153,6 +153,16 @@ func TestSupport(t *testing.T) {
 	}
 }
 
+// Some models answer with HTML entities ("produ&ccedil;&atilde;o"); the
+// stored Claim carries the real characters.
+func TestExtractDecodesHTMLEntitiesInModelText(t *testing.T) {
+	res := extract(t, shortNote(), stmt{"Recursion is when a function calls itself &mdash; it&#39;s &quot;base&quot; &amp; &eacute;.", 3, 3})
+	want := `Recursion is when a function calls itself — it's "base" & é.`
+	if len(res.Claims) != 1 || res.Claims[0].Text != want {
+		t.Fatalf("claims = %+v, want text %q", res.Claims, want)
+	}
+}
+
 func TestExtractKeepsGroundedClaimsAndCountsDropsByReason(t *testing.T) {
 	res := extract(t, shortNote(),
 		stmt{"Recursion is when a function calls itself.", 3, 3},

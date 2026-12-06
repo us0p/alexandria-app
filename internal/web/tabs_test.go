@@ -84,3 +84,14 @@ func TestReviewHasItsOwnTabBar(t *testing.T) {
 	body = post(t, srv, "/review/answer", url.Values{"block": {b.ID}, "position": {"0"}, "answer": {"certo"}}).Body.String()
 	mustContain(t, body, ">Pergunta 1</button>", `href="/notes?lines=3-3&amp;path=recursion.md" data-open-tab>`)
 }
+
+// The Claims panel polls from inside a Note tab. tabs.js sends the links of a
+// Note tab that leave the reader to #app, and must not do the same to a poll,
+// or the bare panel replaces the whole app and the top bar is gone.
+func TestTabsScriptNeverSendsAPollOrAFragmentToTheApp(t *testing.T) {
+	js := do(t, newTestServer(t), http.MethodGet, "/static/js/tabs.js").Body.String()
+	mustContain(t, js,
+		`elt.tagName === "A" || elt.tagName === "FORM"`, // only navigations are redirected to #app
+		`resp.indexOf('id="app"') < 0`,                  // a response without the shell never replaces it
+		`e.detail.shouldSwap = false`)
+}
