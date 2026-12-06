@@ -125,3 +125,42 @@ These stages are mostly backend. Each one changes at most a few templates.
 | **S17. Reread opens in a tab** | Clicking a Reread item opens its Note in a main-app tab. [6] | S9, S13 |
 
 Demo for M11: on a real Library, at 1200px and at 320px, answer a Question wrong, see it under Reread, open it in a tab and mark it as reread. Report a bad Question and see its rewrite. Switch to English and see the same Question translated with its history. Check today's AI Cost in reais.
+
+## M12. Study tools and fixes from use (December 2026)
+
+Fifteen improvements found while using v0.2.1, settled with the user on 2026-12-06. The decisions are recorded in these places:
+- `CONTEXT.md`: Skip, Focus, Focus Session, Doubt and Ignored Folder, plus the new Streak, Change Review and Timed Challenge definitions.
+- ADR 0009 (manual edits inside the app), ADR 0010 (Ignored Folders) and ADR 0011 (web search).
+- `docs/economy-rules.md` (Streak, Freeze at 300 Coins) and `docs/challenge-rules.md` (flawless unlock, shuffled options, cloze choices).
+
+Each stage ships its copy in both catalogs (pt-BR and en) and ends with `make check` green. Stages in the same wave do not depend on each other.
+
+### Wave 1: no dependencies
+
+| Stage | Slice | Item |
+|---|---|---|
+| **T1. Reject a Note Edit** | "Recusar" on each edit in Change Review, with an optional reason. An edit written by the model is regenerated with the reason. Other edits, and rejections without a reason, are dropped. | 1 |
+| **T2. Ignored Folders** | Events that set the ignored folders. The Scan skips their Notes for Claims, their Claims are retired, and including a folder again restores them. Settings shows the Library's folder tree with checkboxes and how many Notes each folder holds. | 12 |
+| **T3. Challenge rules** | Only a flawless run completes a level; the level shows the best score. Options are shuffled per draw. Cloze Questions get four word choices, with keys 1–4. | 6, 7, 8 |
+| **T4. Streak and Freeze** | The Streak counts any exercise completed with a real answer (a block, a Challenge played to its end, a Focus Session), and the "nothing due" exception goes. The Freeze costs 300 Coins. | 9 |
+| **T5. Lenient Correction** | The Correction prompt and rubric: extra true or deducible information is fine, adding something false makes the answer Partial, and Wrong means the main points are missing or contradicted. Tested on table cases. | 10 |
+| **T6. Skip** | Daily Review only, with key `S`. A skip counts as Wrong, makes no model call, shows the expected answer and the passage, and adds a Reread. A block of only skips does not count. | 11 |
+| **T7. Doubts** | Events, projection, and Notes › Dúvidas (open and resolved, edit, delete). A Doubt can be created from a Correction, from the Note reader or with no link. "Pedir para a IA responder" records the answer on the Doubt. | 14 |
+| **T8. Focus domain** | The saved Focus (Topics and Notes), a filtered Daily Review with a count of due items outside the Focus, and the Focus Session draw: due items first, then the weakest seen, then new ones outside the daily limit. Focus Sessions are scheduled and earn half a block's XP. | 15 |
+| **T9. Visual fixes** | Standard chips that never wrap (the text beside them truncates instead), one Topic per row in Desafios, and a wider, responsive rating page that stacks at narrow widths. | 4, 5 |
+| **T10. Reread side column** | In the reader, the Note's Rereads sit in a sticky left column (a sticky top bar when narrow). Clicking an item scrolls to its passage and highlights only that one. | 2, 3 |
+| **T11. Background Note tabs** | In the Daily Review, opening a Note creates its tab without leaving the Question tab. | 13 |
+
+### Wave 2
+
+| Stage | Slice | Needs |
+|---|---|---|
+| **T12. Talk about a Question** | After a Correction, a conversation with the model, kept per Question. It uses the provider's own web search with sources when available, and says when the model cannot search (ADR 0011). The conversation can be saved as a Doubt. | T7 |
+| **T13. Edit the Note in a side panel** | A Markdown editor beside the session that saves straight to the file, with an on-disk change check (ADR 0009). | T11 |
+| **T14. Focus UI** | The Focus picker on the Daily Review card, and the Focus Session button, setup (size 10/20/30, new-item count) and screens. | T8, T9 |
+
+### Wave 3
+
+| Stage | Slice | Needs |
+|---|---|---|
+| **T15. Model-proposed Note changes in the session** | From the conversation, ask the model to change the Note. The proposal shows in the panel as a diff with Approve and Reject (with a reason, as in T1). If left alone, it waits in Change Review. | T1, T12, T13 |

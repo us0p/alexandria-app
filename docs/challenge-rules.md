@@ -14,6 +14,8 @@ The rules of the Timed Challenge and the Connection Challenge (M5, M8), implemen
   | 3     | 20        | 90      | 70%                   |
 
 - Level 2 unlocks when level 1 is completed for the Topic, and level 3 when level 2 is completed. Each Kind keeps its own Progress.
+- **A level is completed only by a flawless run** (M12): every Question answered correctly before time runs out. A run that ends in time with mistakes earns its XP (with the Combo) and may set the Personal Record, but it does not complete the level, unlock the next one or earn the first-completion Coins. The level shows the best score so far ("Melhor: 8/10").
+- **Options are shuffled every time a Question is drawn**, for multiple choice and cloze alike, and the order stays fixed for the rest of the run. Cloze Questions offer four words (the answer and three close distractors) instead of a text field.
 
 ## Drawing Questions
 

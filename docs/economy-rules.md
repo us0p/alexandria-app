@@ -62,11 +62,16 @@ One-time, tiered where listed, and none is secret. None rewards volume. Each is 
 | Contradição resolvida | 50 | an applied correction whose Source is `contradiction`: M7 proposes it for a judged Contradiction, and the user approves it |
 | Nota corrigida | 25 | an applied Note Edit of kind `correction` that the user flagged (not one for a Contradiction) |
 
+## Streak
+
+- A day counts for the Streak when the user completed at least one exercise with at least one real answer: a Daily Review block, a Challenge played to its end (completed or timed out), or a Focus Session. A block whose positions were all skipped or reported does not count.
+- A day with nothing done breaks the Streak unless a Streak Freeze covers it. (Before M12, a day with nothing due did not break it.)
+
 ## Shop and Streak Freeze
 
-- The Shop sells only the **Streak Freeze**, at **100 Coins**. A user holds **at most 2**.
-- **A purchase is decided at its place in the log.** It is valid when the balance as of that event is at least 100 and fewer than 2 Freezes are held. Otherwise it is recorded as refused (`coins` or `limit`) and costs nothing. When two devices buy the last allowed Freeze offline, the purchase that sorts first is valid and the other is refused.
-- **Consumption is automatic.** A local day is closed once an event of a later day is applied. A closed day is missed when the Daily Review had something due (a Claim or a Link item: a day where only Link items were due counts) and no block was completed. A missed day with a Streak to protect consumes the oldest held Freeze, and the Streak survives (the day neither counts nor breaks it). With no Freeze, the Streak breaks. With no Streak, nothing is consumed. The days the log has not closed yet (no event since) are settled the same way when the dashboard is read, without recording anything. The Streak (`progress.ComputeStreak`) gets these days through the `progress.Freezer` seam.
+- The Shop sells only the **Streak Freeze**, at **300 Coins** (raised from 100 in M12: Freezes were too easy to earn). A user holds **at most 2**.
+- **A purchase is decided at its place in the log.** It is valid when the balance as of that event is at least the price and fewer than 2 Freezes are held. Otherwise it is recorded as refused (`coins` or `limit`) and costs nothing. When two devices buy the last allowed Freeze offline, the purchase that sorts first is valid and the other is refused.
+- **Consumption is automatic.** A local day is closed once an event of a later day is applied. A closed day is missed when no exercise was completed that day (see Streak below). Since M12 a day with nothing due is no exception: a Challenge or a Focus Session is always available. A missed day with a Streak to protect consumes the oldest held Freeze, and the Streak survives (the day neither counts nor breaks it). With no Freeze, the Streak breaks. With no Streak, nothing is consumed. The days the log has not closed yet (no event since) are settled the same way when the dashboard is read, without recording anything. The Streak (`progress.ComputeStreak`) gets these days through the `progress.Freezer` seam.
 
 ## Topic Level
 
