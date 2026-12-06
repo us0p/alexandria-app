@@ -47,6 +47,7 @@ func (s *Server) registerReview() {
 	s.mux.HandleFunc("POST /review/report", s.handleReport)
 	s.mux.HandleFunc("POST /review/dispute", s.handleDispute)
 	s.mux.HandleFunc("POST /review/note-error", s.handleNoteError)
+	s.registerSidePanel()
 	s.mux.HandleFunc("GET /review/blocks/{id}/done", s.handleBlockDone)
 	s.mux.HandleFunc("GET /review/blocks/{id}/feedback", s.handleFeedbackForm)
 	s.mux.HandleFunc("POST /review/blocks/{id}/feedback", s.handleFeedback)
@@ -149,6 +150,9 @@ type correctionView struct {
 	// saved from this Correction.
 	CanDoubt   bool
 	DoubtSaved bool
+	// EditHref opens the Note's file in the side panel ("Editar nota"); it
+	// is empty when the Question has no single Note or no editor is open.
+	EditHref string
 	// Link names both Notes of a Question about a Link (M8), or is nil.
 	Link *linkNotes
 	// NextHref continues the session: the next Question or, after the
@@ -231,6 +235,9 @@ func (s *Server) showReview(w http.ResponseWriter, r *http.Request, v *reviewVie
 	if c := v.Correction; c != nil {
 		c.CanReportNote = !c.NoteReported && c.Link == nil && s.noteErrorReporter() != nil
 		c.CanDoubt = !c.DoubtSaved && s.doubtWorkspace() != nil
+		if c.Link == nil && c.NotePath != "" && s.noteFileEditor() != nil {
+			c.EditHref = "/review/panel?" + url.Values{"path": {c.NotePath}}.Encode()
+		}
 	}
 	s.show(w, r, appView{Open: true, Screen: "review", Focus: true, Review: v})
 }

@@ -44,7 +44,10 @@
         <div class="c-focus__body o-stack{{if eq .Screen "feedback"}} c-focus__body--wide{{end}}">
           {{template "notice" .Notice}}
           {{if eq .Screen "question"}}{{template "reviewQuestion" .}}{{end}}
-          {{if eq .Screen "correction"}}{{template "reviewCorrection" .Correction}}{{end}}
+          {{if eq .Screen "correction"}}<div class="c-split">
+            <div class="c-split__main">{{template "reviewCorrection" .Correction}}</div>
+            <aside id="side-panel" class="c-split__side"></aside>
+          </div>{{end}}
           {{if eq .Screen "done"}}{{template "reviewDone" .}}{{end}}
           {{if eq .Screen "feedback"}}{{template "reviewFeedback" .}}{{end}}
           {{if eq .Screen "summary"}}{{template "reviewSummary" .}}{{end}}
@@ -131,6 +134,7 @@
       <button class="c-button c-button--ghost" type="submit" data-shortcut="dispute" aria-keyshortcuts="C">{{t "review.dispute"}} {{template "kbdHint" "C"}}</button>{{template "help" "dispute"}}
     </form>
     {{end}}
+    {{if .EditHref}}<button class="c-button c-button--ghost" type="button" hx-get="{{.EditHref}}" hx-target="#side-panel" hx-swap="innerHTML" aria-controls="side-panel" data-panel-open>{{t "review.edit_note"}}</button>{{end}}
     {{if .NoteReported}}<span class="c-chip c-chip--small c-chip--info">{{t "review.note_reported"}}</span>{{end}}
   </div>
   {{if .DoubtSaved}}<p class="c-correction__doubt"><span class="c-chip c-chip--small c-chip--info">{{t "doubts.saved_chip"}}</span> <a class="c-correction__link" href="/doubts">{{t "doubts.saved_where"}}</a></p>
