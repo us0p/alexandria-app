@@ -26,6 +26,7 @@ type ReviewWorkspace interface {
 	StartBlock(ctx context.Context) (workspace.ReviewBlock, error)
 	Block(ctx context.Context, id string) (workspace.ReviewBlock, error)
 	Answer(ctx context.Context, blockID string, pos int, text string) (workspace.Correction, error)
+	Skip(ctx context.Context, blockID string, pos int) (workspace.Correction, error)
 	Dispute(ctx context.Context, answerID string) (workspace.Correction, error)
 	ReportQuestion(ctx context.Context, blockID string, pos int, reason questions.ReportReason, comment string) (workspace.ReviewBlock, error)
 	RateQuestions(ctx context.Context, blockID string, ratings []questions.Feedback) (int, error)
@@ -42,6 +43,7 @@ func (s *Server) registerReview() {
 	s.mux.HandleFunc("GET /review", s.handleReview)
 	s.mux.HandleFunc("POST /review/start", s.handleStartBlock)
 	s.mux.HandleFunc("POST /review/answer", s.handleAnswer)
+	s.mux.HandleFunc("POST /review/skip", s.handleSkip)
 	s.mux.HandleFunc("POST /review/report", s.handleReport)
 	s.mux.HandleFunc("POST /review/dispute", s.handleDispute)
 	s.mux.HandleFunc("POST /review/note-error", s.handleNoteError)
@@ -94,7 +96,8 @@ type reviewView struct {
 	Correction *correctionView
 	XP         int
 	// NoneAnswered is true on the done screen of a block whose every
-	// Question was reported: it earned nothing and does not count.
+	// Question was reported or skipped: it earned nothing and does not
+	// count.
 	NoneAnswered bool
 	Feedback     []feedbackItem
 	Today        *workspace.ReviewToday
@@ -133,8 +136,11 @@ type correctionView struct {
 	SourceHref  string
 	Lines       string
 	Disputed    bool
-	CanDispute  bool
-	Voided      bool
+	// Skipped is true for a skip ("Pular"): the screen says "Pulada" and
+	// shows only the expected answer and the passage.
+	Skipped    bool
+	CanDispute bool
+	Voided     bool
 	// CanReportNote offers "A nota está errada"; NoteReported says a
 	// correction of the Note was just proposed.
 	CanReportNote bool
@@ -367,6 +373,36 @@ func (s *Server) handleAnswer(w http.ResponseWriter, r *http.Request) {
 	s.showReview(w, r, s.correctionScreen(c))
 }
 
+// handleSkip records a skip ("Pular") and shows the Correction at once: the
+// expected answer and the passage, with no model call.
+func (s *Server) handleSkip(w http.ResponseWriter, r *http.Request) {
+	rw := s.reviewWorkspace()
+	if rw == nil {
+		s.reviewUnavailable(w, r)
+		return
+	}
+	blockID := r.PostFormValue("block")
+	pos, err := strconv.Atoi(r.PostFormValue("position"))
+	if err != nil {
+		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.bad_question")))
+		return
+	}
+	c, err := rw.Skip(r.Context(), blockID, pos)
+	switch {
+	case err == nil:
+		s.showReview(w, r, s.correctionScreen(c))
+	case errors.Is(err, workspace.ErrUnknownBlock):
+		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.not_in_block")))
+	default:
+		s.log.Error("skip question", "block", blockID, "position", pos, "err", err)
+		if b, berr := rw.Block(r.Context(), blockID); berr == nil && b.Next() >= 0 {
+			s.showReview(w, r, s.questionScreen(b, b.Next(), "", s.fail("review.skip_error")))
+			return
+		}
+		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.skip_error")))
+	}
+}
+
 func (s *Server) correctionScreen(c workspace.Correction) *reviewView {
 	b := c.Block
 	done := b.Completed || b.Next() < 0
@@ -374,8 +410,8 @@ func (s *Server) correctionScreen(c workspace.Correction) *reviewView {
 		AnswerID: c.Answer.ID, Prompt: c.Question.Prompt, Answer: c.Answer.Answer,
 		Verdict: c.Answer.Effective(), Explanation: c.Answer.Explanation, Expected: c.Question.Answer,
 		Quote: c.Claim.Quote, NotePath: c.Claim.NotePath, SourceHref: sourceHref(c.Claim.NotePath, c.Claim.StartLine, c.Claim.EndLine),
-		Disputed: c.Answer.Disputed, Voided: c.Answer.Voided,
-		CanDispute: !c.Answer.Disputed && c.Answer.Verdict != review.Correct,
+		Disputed: c.Answer.Disputed, Voided: c.Answer.Voided, Skipped: c.Answer.Skipped,
+		CanDispute: !c.Answer.Disputed && !c.Answer.Skipped && c.Answer.Verdict != review.Correct,
 		NextHref:   "/review", BlockDone: done,
 		Link: s.linkNotesOf(c.Link),
 	}
@@ -470,7 +506,7 @@ func (s *Server) handleBlockDone(w http.ResponseWriter, r *http.Request) {
 func (s *Server) doneScreen(ctx context.Context, rw ReviewWorkspace, b workspace.ReviewBlock, n *notice) *reviewView {
 	v := s.summary(ctx, rw, n)
 	v.Screen, v.BlockID, v.XP, v.Total = "done", b.ID, b.XP, len(b.Items)
-	v.NoneAnswered = b.Answered() == 0
+	v.NoneAnswered = b.Real() == 0
 	return v
 }
 

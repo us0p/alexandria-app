@@ -12,6 +12,7 @@ func ptBRShortcuts() Catalog {
 		"shortcuts.leave":           "Sair da sessão (pede confirmação)",
 		"shortcuts.next":            "Próxima pergunta",
 		"shortcuts.dispute":         "Contestar a correção",
+		"shortcuts.skip":            "Pular a pergunta (conta como errada)",
 		"shortcuts.open_note":       "Abrir a nota numa aba",
 		"shortcuts.goto_tab":        "Ir para a aba",
 		"shortcuts.rate":            "Dar a nota ao critério em foco",

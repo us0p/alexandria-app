@@ -75,6 +75,14 @@
       <span class="htmx-indicator c-focus__busy">{{t "review.correcting"}}</span>
     </div>
   </form>
+  <form class="o-stack c-question__skip" method="post" action="/review/skip">
+    <input type="hidden" name="block" value="{{$.BlockID}}">
+    <input type="hidden" name="position" value="{{.Pos}}">
+    <div class="o-cluster">
+      <button class="c-button c-button--ghost" type="submit" data-shortcut="skip" aria-keyshortcuts="S">{{t "review.skip"}} {{template "kbdHint" "S"}}</button>
+      <span class="c-field__hint">{{t "review.skip_hint"}}</span>
+    </div>
+  </form>
   <details class="c-question__report">
     <summary>{{t "review.bad_question_open"}}</summary>
     <form class="o-stack c-question__report-form" method="post" action="/review/report">
@@ -96,14 +104,14 @@
 
 {{define "reviewCorrection"}}<article class="c-correction c-correction--{{.Verdict}} o-stack" aria-live="polite">
   <p class="o-cluster">
-    <span class="c-chip c-chip--{{.Verdict}}"><span aria-hidden="true">{{verdictIcon .Verdict}}</span> {{verdictLabel .Verdict}}</span>
+    <span class="c-chip c-chip--{{.Verdict}}"><span aria-hidden="true">{{verdictIcon .Verdict}}</span> {{if .Skipped}}{{t "review.skipped"}}{{else}}{{verdictLabel .Verdict}}{{end}}</span>
     {{if .Disputed}}<span class="c-chip c-chip--small c-chip--info">{{t "review.disputed"}}</span>{{end}}
     {{if .Voided}}<span class="c-chip c-chip--small c-chip--pending">{{t "review.voided"}}</span>{{end}}
   </p>
   <h1 class="c-question__prompt">{{.Prompt}}</h1>
   <dl class="c-correction__parts">
-    <div><dt>{{t "review.your_answer"}}</dt><dd>{{if .Answer}}{{.Answer}}{{else}}<em>{{t "review.blank"}}</em>{{end}}</dd></div>
-    <div><dt>{{t "term.correction"}}</dt><dd>{{.Explanation}}</dd></div>
+    {{if not .Skipped}}<div><dt>{{t "review.your_answer"}}</dt><dd>{{if .Answer}}{{.Answer}}{{else}}<em>{{t "review.blank"}}</em>{{end}}</dd></div>
+    <div><dt>{{t "term.correction"}}</dt><dd>{{.Explanation}}</dd></div>{{end}}
     <div><dt>{{t "review.expected"}}</dt><dd>{{.Expected}}</dd></div>
   </dl>
   {{with .Link}}<figure class="c-correction__source">

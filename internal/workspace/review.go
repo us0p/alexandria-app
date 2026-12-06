@@ -487,7 +487,7 @@ type Correction struct {
 
 // Answer corrects the answer to the Question at position pos of a block
 // and records it. Answering the last Question completes the block and earns
-// its XP. Answering a Question already answered returns its Correction.
+// its XP (unless every other position was skipped or reported, see Skip). Answering a Question already answered returns its Correction.
 func (w *Workspace) Answer(ctx context.Context, blockID string, pos int, text string) (Correction, error) {
 	w.rv.mu.Lock()
 	defer w.rv.mu.Unlock()
@@ -537,15 +537,73 @@ func (w *Workspace) Answer(ctx context.Context, blockID string, pos int, text st
 	if err := w.answeredReread(ctx, reread.Source{Kind: reread.SourceReview}, item.ClaimID, item.QuestionID, text, corr.Verdict); err != nil {
 		return Correction{}, err
 	}
-	if rb.Resolved()+1 == len(rb.Items) {
-		if _, err := record(ctx, w, review.BlockCompletedKind, review.BlockCompleted{BlockID: blockID, Day: string(rb.Day), XP: progress.XPPerBlock}); err != nil {
-			return Correction{}, err
-		}
-		if rb.Day == w.rv.today() {
-			if err := w.noteReviewCleared(ctx, rb.Day); err != nil {
-				return Correction{}, err
-			}
-		}
+	if err := w.completeIfResolved(ctx, rb, true); err != nil {
+		return Correction{}, err
+	}
+	return w.Correction(ctx, e.ID)
+}
+
+// completeIfResolved closes the block when the position just resolved was
+// its last one. realAnswer says the position was really answered (not
+// skipped with "Pular"); the block earns its XP, and counts for the Streak
+// and the Missions, only when at least one position was. rb is the block
+// before the position was resolved. The caller holds w.rv.mu.
+func (w *Workspace) completeIfResolved(ctx context.Context, rb ReviewBlock, realAnswer bool) error {
+	if rb.Resolved()+1 != len(rb.Items) {
+		return nil
+	}
+	counts := rb.Real() > 0 || realAnswer
+	xp := 0
+	if counts {
+		xp = progress.XPPerBlock
+	}
+	if _, err := record(ctx, w, review.BlockCompletedKind, review.BlockCompleted{BlockID: rb.ID, Day: string(rb.Day), XP: xp}); err != nil {
+		return err
+	}
+	if counts && rb.Day == w.rv.today() {
+		return w.noteReviewCleared(ctx, rb.Day)
+	}
+	return nil
+}
+
+// Skip records a skip ("Pular") of the Question at position pos of a block:
+// the user does not know it. It counts as a Wrong answer with an empty
+// response, marked as a skip in the event, and schedules the Claim like any
+// wrong answer. The model is never called: the Correction shows the expected
+// answer and the source passage. The passage is added to the Rereads like
+// the passage of a wrong answer. A skip earns no XP and resolves its
+// position; a block of only skips and Reports closes but earns nothing and
+// does not count for the Streak or the Missions. Skipping a Question already
+// answered returns its Correction.
+func (w *Workspace) Skip(ctx context.Context, blockID string, pos int) (Correction, error) {
+	w.rv.mu.Lock()
+	defer w.rv.mu.Unlock()
+	rb, err := w.Block(ctx, blockID)
+	if err != nil {
+		return Correction{}, err
+	}
+	if pos < 0 || pos >= len(rb.Items) {
+		return Correction{}, fmt.Errorf("block %s position %d: %w", blockID, pos, ErrUnknownBlock)
+	}
+	if a := rb.Answers[pos]; a != nil {
+		return w.Correction(ctx, a.ID)
+	}
+	if rb.IsSkipped(pos) {
+		return Correction{}, ErrReported
+	}
+	item := rb.Items[pos]
+	e, err := record(ctx, w, review.AnsweredKind, review.Answered{
+		BlockID: blockID, Position: pos, ClaimID: item.ClaimID, QuestionID: item.QuestionID, Kind: item.Kind,
+		Skip: true, Verdict: review.Wrong,
+	})
+	if err != nil {
+		return Correction{}, err
+	}
+	if err := w.answeredReread(ctx, reread.Source{Kind: reread.SourceReview}, item.ClaimID, item.QuestionID, "", review.Wrong); err != nil {
+		return Correction{}, err
+	}
+	if err := w.completeIfResolved(ctx, rb, false); err != nil {
+		return Correction{}, err
 	}
 	return w.Correction(ctx, e.ID)
 }
@@ -594,7 +652,7 @@ func (w *Workspace) Dispute(ctx context.Context, answerID string) (Correction, e
 	if err != nil {
 		return c, err
 	}
-	if c.Answer.Disputed || c.Answer.Verdict == review.Correct {
+	if c.Answer.Disputed || c.Answer.Skipped || c.Answer.Verdict == review.Correct {
 		return c, nil
 	}
 	if _, err := record(ctx, w, review.DisputedKind, review.Disputed{AnswerID: answerID}); err != nil {

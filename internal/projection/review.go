@@ -39,7 +39,7 @@ type Review struct{}
 func (Review) Name() string { return "review" }
 
 // Version implements cache.Projector.
-func (Review) Version() int { return 4 }
+func (Review) Version() int { return 5 }
 
 // Migrate implements cache.Projector.
 func (Review) Migrate(ctx context.Context, tx *sql.Tx) error {
@@ -130,7 +130,8 @@ func (Review) Migrate(ctx context.Context, tx *sql.Tx) error {
 		at_ns          INTEGER NOT NULL,
 		seq            INTEGER NOT NULL,
 		disputed_at_ns INTEGER,
-		voided_at_ns   INTEGER
+		voided_at_ns   INTEGER,
+		skipped        INTEGER NOT NULL DEFAULT 0
 	);
 	CREATE INDEX review_answers_by_claim ON review_answers (claim_id, seq);
 	CREATE INDEX review_answers_by_block ON review_answers (block_id, position);
@@ -216,10 +217,10 @@ func (Review) Apply(ctx context.Context, tx *sql.Tx, e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
-		// A block with no answer closes but awards no XP, whatever the
-		// event says.
+		// A block with no real answer (every position reported or skipped)
+		// closes but awards no XP, whatever the event says.
 		_, err = tx.ExecContext(ctx, `UPDATE review_blocks SET completed_at_ns = ?,
-			xp = CASE WHEN EXISTS (SELECT 1 FROM review_answers a WHERE a.block_id = review_blocks.id) THEN ? ELSE 0 END
+			xp = CASE WHEN EXISTS (SELECT 1 FROM review_answers a WHERE a.block_id = review_blocks.id AND a.skipped = 0) THEN ? ELSE 0 END
 			WHERE id = ? AND completed_at_ns IS NULL`,
 			e.At.UnixNano(), c.XP, c.BlockID)
 		return err
@@ -366,11 +367,11 @@ func applyAnswered(ctx context.Context, tx *sql.Tx, e eventlog.Event, a review.A
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO review_answers
-		(id, block_id, position, claim_id, question_id, kind, answer, verdict, explanation, prompt_version, model, input_tokens, output_tokens, total_tokens, day, at_ns, seq)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COUNT(*) FROM review_answers))
+		(id, block_id, position, claim_id, question_id, kind, answer, verdict, explanation, prompt_version, model, input_tokens, output_tokens, total_tokens, day, at_ns, skipped, seq)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COUNT(*) FROM review_answers))
 		ON CONFLICT (id) DO NOTHING`,
 		e.ID, a.BlockID, a.Position, a.ClaimID, a.QuestionID, a.Kind, a.Answer, a.Verdict, a.Explanation, a.PromptVersion, a.Model,
-		a.Usage.Input, a.Usage.Output, a.Usage.Total, day, e.At.UnixNano())
+		a.Usage.Input, a.Usage.Output, a.Usage.Total, day, e.At.UnixNano(), a.Skip)
 	if err != nil {
 		return err
 	}

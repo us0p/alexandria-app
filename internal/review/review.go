@@ -77,7 +77,11 @@ type Answered struct {
 	QuestionID string   `json:"questionId"`
 	Kind       ItemKind `json:"kind"`
 	Answer     string   `json:"answer"`
-	Verdict    Verdict  `json:"verdict"`
+	// Skip is true when the user skipped the Question ("Pular"): the answer
+	// is empty, the verdict is Wrong and no model corrected it. It tells a
+	// skip from a real wrong answer in the statistics.
+	Skip    bool    `json:"skip,omitempty"`
+	Verdict Verdict `json:"verdict"`
 	// Explanation says what is wrong and why, in Portuguese.
 	Explanation   string    `json:"explanation"`
 	PromptVersion int       `json:"promptVersion"`

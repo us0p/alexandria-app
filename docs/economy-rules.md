@@ -65,6 +65,7 @@ One-time, tiered where listed, and none is secret. None rewards volume. Each is 
 ## Streak
 
 - A day counts for the Streak when the user completed at least one exercise with at least one real answer: a Daily Review block, a Challenge played to its end (completed or timed out), or a Focus Session. A block whose positions were all skipped or reported does not count.
+- A skip ("Pular") is a Wrong answer with no response, recorded with `skip: true` and never sent to the model. It earns no XP of its own and closes its position. A block earns its XP, and counts for the Streak and the Missions, only when at least one position was really answered, neither skipped nor reported.
 - A day with nothing done breaks the Streak unless a Streak Freeze covers it. (Before M12, a day with nothing due did not break it.)
 
 ## Shop and Streak Freeze

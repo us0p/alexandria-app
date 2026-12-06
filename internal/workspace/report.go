@@ -34,7 +34,7 @@ var ErrReported = errors.New("workspace: the Question was reported and skipped")
 // is excluded from the Claim's pool at once). The block advances to the next
 // position, a skipped position counting as resolved; when the last position
 // is resolved the block completes, earning XP only if at least one Question
-// was answered. The Report counts as Question Feedback evidence (Clarity for
+// was really answered (a skip does not count). The Report counts as Question Feedback evidence (Clarity for
 // ambiguous, gives_answer_away and missing_context; Relevance for
 // irrelevant), and starts the rewrite of the Question in the background.
 //
@@ -76,13 +76,13 @@ func (w *Workspace) reportQuestion(ctx context.Context, blockID string, pos int,
 	}
 	if rb.Resolved()+1 == len(rb.Items) {
 		xp := 0
-		if rb.Answered() > 0 {
+		if rb.Real() > 0 {
 			xp = progress.XPPerBlock
 		}
 		if _, err := record(ctx, w, review.BlockCompletedKind, review.BlockCompleted{BlockID: blockID, Day: string(rb.Day), XP: xp}); err != nil {
 			return rb, err
 		}
-		if rb.Day == w.rv.today() && rb.Answered() > 0 {
+		if rb.Day == w.rv.today() && rb.Real() > 0 {
 			if err := w.noteReviewCleared(ctx, rb.Day); err != nil {
 				return rb, err
 			}

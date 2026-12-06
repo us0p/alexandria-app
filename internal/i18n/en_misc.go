@@ -158,6 +158,7 @@ func enShortcuts() Catalog {
 		"shortcuts.leave":           "Leave the session (asks for confirmation)",
 		"shortcuts.next":            "Next Question",
 		"shortcuts.dispute":         "Dispute the Correction",
+		"shortcuts.skip":            "Skip the Question (counts as wrong)",
 		"shortcuts.open_note":       "Open the Note in a tab",
 		"shortcuts.goto_tab":        "Go to the tab",
 		"shortcuts.rate":            "Score the focused criterion",
