@@ -121,16 +121,15 @@
   white-space: nowrap;
 }
 
-/* The criterion that holds the focus on the rating page. */
+/* The criterion that holds the focus on the rating page. Focus moves on
+   mousedown, so this state must not move anything: the room the highlight
+   needs is reserved at all times on .c-rate__criterion, and only paint
+   changes here (never padding, border, margin or font-weight). */
 .c-rate__criterion:focus-within {
-  padding: var(--space-2) var(--space-3);
-  margin: calc(var(--space-2) * -1) calc(var(--space-3) * -1);
   background: var(--surface-2);
-  border-left: 3px solid var(--maya-blue);
-  border-radius: var(--radius-s);
+  box-shadow: inset 3px 0 0 var(--accent-info-text);
 }
 
 .c-rate__criterion:focus-within .c-rate__label {
   color: var(--text);
-  font-weight: 600;
 }
