@@ -178,7 +178,7 @@ func (g Generator) Generate(ctx context.Context, needs []Need) (Result, error) {
 		n := needs[i]
 		q := Question{
 			ClaimID: n.Claim.ID, Format: n.Format, Tier: n.Tier,
-			Prompt: strings.TrimSpace(item.Prompt), Answer: strings.TrimSpace(item.Answer),
+			Prompt: strings.TrimSpace(llm.DecodeEntities(item.Prompt)), Answer: strings.TrimSpace(llm.DecodeEntities(item.Answer)),
 			PromptVersion: PromptVersion, Model: res.Model, Usage: share, Language: g.Language.OrDefault(),
 		}
 		if !shape(&q, n, item.Options, item.CorrectIndex) {
@@ -202,7 +202,7 @@ func shape(q *Question, n Need, options []string, correct int) bool {
 	case FormatMultipleChoice:
 		seen := map[string]bool{}
 		for _, o := range options {
-			o = strings.TrimSpace(o)
+			o = strings.TrimSpace(llm.DecodeEntities(o))
 			if o == "" || seen[normalize(o)] {
 				return false
 			}

@@ -137,7 +137,7 @@ func (j Judge) Judge(ctx context.Context, a, b Claim, titleA, titleB string, sim
 	if err := json.Unmarshal([]byte(stripFence(resp.Text)), &ans); err != nil {
 		return out, &llm.Error{Kind: llm.KindInvalidResponse, Message: fmt.Sprintf("a resposta não segue o formato pedido: %v", err), Code: llm.CodeBadFormat, Args: []any{"err", err}}
 	}
-	out.Contradicts, out.Explanation = ans.Contradicts, strings.TrimSpace(ans.Explanation)
+	out.Contradicts, out.Explanation = ans.Contradicts, strings.TrimSpace(llm.DecodeEntities(ans.Explanation))
 	if ans.Contradicts && (ans.Wrong == "a" || ans.Wrong == "b") {
 		out.Wrong = ans.Wrong
 	}

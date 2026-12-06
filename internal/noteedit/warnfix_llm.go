@@ -132,7 +132,7 @@ func excerpt(n library.Note) string {
 }
 
 func orFallback(reason, fallback string) string {
-	if r := strings.TrimSpace(reason); r != "" {
+	if r := strings.TrimSpace(llm.DecodeEntities(reason)); r != "" {
 		return r
 	}
 	return fallback

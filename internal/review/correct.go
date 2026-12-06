@@ -119,7 +119,7 @@ func (c Corrector) Correct(ctx context.Context, in CorrectionInput) (Correction,
 		}
 		return out, &llm.Error{Kind: llm.KindInvalidResponse, Message: fmt.Sprintf("a correção não segue o formato pedido: %v", err), Code: llm.CodeBadFormat, Args: []any{"err", err}}
 	}
-	out.Verdict, out.Explanation = a.Verdict, strings.TrimSpace(a.Explanation)
+	out.Verdict, out.Explanation = a.Verdict, strings.TrimSpace(llm.DecodeEntities(a.Explanation))
 	return out, nil
 }
 

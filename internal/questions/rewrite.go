@@ -119,7 +119,7 @@ func (g Generator) Rewrite(ctx context.Context, claim claims.Claim, old Question
 	}
 	q := Question{
 		ClaimID: old.ClaimID, Format: old.Format, Tier: old.Tier,
-		Prompt: strings.TrimSpace(a.Prompt), Answer: strings.TrimSpace(a.Answer),
+		Prompt: strings.TrimSpace(llm.DecodeEntities(a.Prompt)), Answer: strings.TrimSpace(llm.DecodeEntities(a.Answer)),
 		PromptVersion: RewritePromptVersion, Model: model, Usage: resp.Usage, Language: g.Language.OrDefault(),
 	}
 	need := Need{Claim: claim, Format: old.Format, Tier: old.Tier, False: old.Format == FormatTrueFalse}
