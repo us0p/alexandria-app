@@ -41,7 +41,7 @@ their actions with data-shortcut; static/js/shortcuts.js reads them. */}}
 {{/* reviewShortcuts lists the shortcuts of the current Daily Review screen. */}}
 {{define "reviewShortcuts"}}{{template "shortcutsLeave" (t "shortcuts.leave_review")}}
 {{template "shortcutsOpen"}}
-    <h3 class="c-shortcuts__group">{{t "term.daily_review"}}</h3>
+    <h3 class="c-shortcuts__group">{{if .Session}}{{t "term.focus_session"}}{{else}}{{t "term.daily_review"}}{{end}}</h3>
     <table class="c-shortcuts__table"><tbody>
       {{if eq .Screen "question"}}
       <tr><td>{{template "kbd" "Ctrl"}} {{template "kbd" "↵"}}</td><td>{{t "review.answer"}}</td></tr>

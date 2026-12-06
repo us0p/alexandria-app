@@ -141,13 +141,13 @@
   <a class="c-tabs__tab{{if eq .View "claims"}} is-active{{end}}" href="{{.ClaimsHref}}"{{if eq .View "claims"}} aria-current="page"{{end}}>{{t "term.claims"}}</a>
 </nav>
 {{if eq .View "claims"}}{{template "claims" .Claims}}{{else}}
-<div class="c-rereadlayout">
+<div class="c-rereadwrap"><div class="c-rereadlayout">
 {{with .Rereads}}{{template "rereadCol" .}}{{end}}
 <div class="c-rereadlayout__main">
 {{with .Excerpt}}<aside class="c-excerpt" aria-label="{{t "browser.excerpt"}}"><p class="c-excerpt__label">{{t "browser.excerpt_lines" "lines" .Lines}}</p><p class="c-excerpt__text">{{.Text}}</p></aside>{{end}}
 <div class="c-prose">{{.HTML}}</div>
 </div>
-</div>
+</div></div>
 {{if .Passage}}<script src="/static/js/passage.js"></script>{{end}}
 {{if or .Relations .Typed}}
 <footer class="c-reader__relations">

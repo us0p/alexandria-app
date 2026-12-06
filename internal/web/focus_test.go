@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/us0p/alexandria-app/internal/focus"
+	"github.com/us0p/alexandria-app/internal/review"
 	"github.com/us0p/alexandria-app/internal/workspace"
 )
 
@@ -177,4 +178,36 @@ func TestFocusSetByTheDomainShowsOnHoje(t *testing.T) {
 	var _ workspace.FocusCounts
 	body := do(t, srv, http.MethodGet, "/").Body.String()
 	mustContain(t, body, "recursao", "outro", "No foco", "Fora do foco")
+}
+
+func TestFocusSessionShortcutsDialogUsesTheSessionTitle(t *testing.T) {
+	srv, _ := reviewServer(t, 3)
+	body := post(t, srv, "/focus/session/start", url.Values{"topic": {"recursao"}, "size": {"10"}}).Body.String()
+	mustContain(t, body, `data-shortcut-dialog="help"`, `c-shortcuts__group">Sessão de foco<`)
+	mustNotContain(t, body, `c-shortcuts__group">Revisão diária<`)
+
+	// The Daily Review keeps its own title.
+	srv, _ = reviewServer(t, 3)
+	body = post(t, srv, "/review/start", nil).Body.String()
+	mustContain(t, body, `c-shortcuts__group">Revisão diária<`)
+}
+
+func TestBlockSummaryRoutesASessionToItsOwnSummary(t *testing.T) {
+	srv, ws := reviewServer(t, 3)
+	post(t, srv, "/focus/session/start", url.Values{"topic": {"recursao"}, "size": {"10"}})
+	session, ok, err := ws.OpenFocusSession(t.Context())
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+
+	v := srv.blockSummary(t.Context(), ws, session, nil)
+	if !v.Session || v.Screen != "summary" || v.BlockID != session.ID {
+		t.Errorf("session summary = %+v", v)
+	}
+
+	daily := session
+	daily.Kind = review.BlockDaily
+	if v := srv.blockSummary(t.Context(), ws, daily, nil); v.Session || v.BlockID != "" {
+		t.Errorf("daily summary = %+v", v)
+	}
 }

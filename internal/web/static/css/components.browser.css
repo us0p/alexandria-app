@@ -277,8 +277,11 @@
    top that opens the list. The layout is the container, so a Note tab and the
    Notes page switch by the width the reader really has. The tint is straw
    mixed into the surface. */
-.c-rereadlayout {
+.c-rereadwrap {
   container-type: inline-size;
+}
+
+.c-rereadlayout {
   display: flex;
   align-items: flex-start;
   gap: var(--space-6);
