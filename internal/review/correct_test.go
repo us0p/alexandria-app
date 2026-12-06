@@ -73,3 +73,39 @@ func TestCorrectPassesProviderErrors(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// rubricCases are the edge rules of the Correction rubric. The model cannot
+// be called in tests, so each case checks that the prompt states its rule and
+// shows its example.
+var rubricCases = []struct {
+	name    string
+	verdict string
+	rule    string // text the prompt must contain
+	example string // the example answer the prompt must show
+}{
+	{"extra but true", "correct", "NEVER lowers the verdict", "Mutual exclusion"},
+	{"extra but false", "partial", "adds something false. In the second case the explanation must name what was false", "also makes the program run faster"},
+	{"half covered", "partial", "covers some of the essential points but misses others", `"TCP is reliable"`},
+	{"mostly missing or contradicted", "wrong", "misses most of the essential points, contradicts the claim", "TCP is connectionless and unreliable"},
+	{"paraphrase and language", "correct", "Accept any language, paraphrases, synonyms", "Accept any language"},
+}
+
+func TestCorrectionPromptStatesTheRubric(t *testing.T) {
+	prompt := review.CorrectionPrompt
+	if review.CorrectionPromptVersion < 3 {
+		t.Fatalf("CorrectionPromptVersion = %d, want >= 3 after the lenient rubric", review.CorrectionPromptVersion)
+	}
+	for _, c := range rubricCases {
+		t.Run(c.name, func(t *testing.T) {
+			if !strings.Contains(prompt, c.rule) {
+				t.Errorf("prompt lacks the rule %q", c.rule)
+			}
+			if !strings.Contains(prompt, c.example) {
+				t.Errorf("prompt lacks the example %q", c.example)
+			}
+			if !strings.Contains(prompt, `Verdict "`+c.verdict+`"`) && c.name != "paraphrase and language" {
+				t.Errorf("prompt lacks the verdict %q for the example", c.verdict)
+			}
+		})
+	}
+}
