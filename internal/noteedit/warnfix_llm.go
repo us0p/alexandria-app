@@ -100,11 +100,18 @@ type WarningFixer struct {
 	LLM llm.Provider
 	// Language is the App Language the reasons are written in.
 	Language applang.Language
+	// Rejected, when set, is an earlier fix the user rejected: the model
+	// is shown it with the user's reason and asked for another.
+	Rejected *Rejection
 }
 
 func (f WarningFixer) ask(ctx context.Context, system, user, schemaName string, schema map[string]any, into any) (llm.Usage, error) {
+	purpose := llm.PurposeWarningFix
+	if f.Rejected != nil {
+		system, purpose, user = system+RejectionPrompt, llm.PurposeEditRegeneration, user+"\n"+f.Rejected.Data()
+	}
 	resp, err := f.LLM.Generate(ctx, llm.Request{
-		System: system, Purpose: llm.PurposeWarningFix, User: applang.Header(f.Language) + user,
+		System: system, Purpose: purpose, User: applang.Header(f.Language) + user,
 		Schema: schema, SchemaName: schemaName, Temperature: 0, MaxTokens: 2048,
 	})
 	if err != nil {

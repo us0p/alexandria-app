@@ -407,3 +407,29 @@
   font-size: 13px;
   color: var(--text-muted);
 }
+
+/* "Recusar…" on an edit of the Change Review */
+.c-review-edit__reject summary {
+  display: inline-block;
+  cursor: pointer;
+  list-style: none;
+}
+
+.c-review-edit__reject summary::-webkit-details-marker {
+  display: none;
+}
+
+.c-review-edit__reject-box {
+  margin-top: var(--space-2);
+  padding: var(--space-3);
+  gap: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface-1);
+}
+
+.c-review-edit__reject-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

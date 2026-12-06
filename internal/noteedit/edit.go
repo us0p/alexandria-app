@@ -87,12 +87,18 @@ type Conflicted struct {
 type Dismissed struct {
 	EditID string `json:"editId"`
 	Reason string `json:"reason"`
+	// Comment is what the user said when rejecting the Edit
+	// (DismissRejected); empty when they gave no reason.
+	Comment string `json:"comment,omitempty"`
 }
 
 // Why an Edit was dismissed.
 const (
 	DismissSuperseded = "superseded"
 	DismissByUser     = "user"
+	// DismissRejected: the user rejected the Edit in Change Review
+	// ("Recusar…"), with an optional Comment.
+	DismissRejected = "rejected"
 )
 
 // The Note Edit events.
