@@ -43,6 +43,13 @@ func (c *testClock) advance(d time.Duration) {
 // fakeLLM answers the three prompts: extraction quotes each line, generation
 // echoes the statement, and correction grades by the answer's first word
 // ("certo", "meio", anything else is wrong).
+// factAdjectives vary the vocabulary of the Claims of a test Note, so a
+// cloze finds other words of the Topic to offer beside its answer.
+var factAdjectives = []string{
+	"verdadeiro", "comprovado", "documentado", "confirmado", "observado", "validado", "registrado", "demonstrado",
+	"conhecido", "estudado", "revisado", "testado",
+}
+
 type fakeLLM struct {
 	mu          sync.Mutex
 	generations int
@@ -184,7 +191,7 @@ func newReviewEnv(t *testing.T, perDay int, notes map[string]int) *reviewEnv {
 		var sb strings.Builder
 		fmt.Fprintf(&sb, "---\ntags: [t]\n---\n# %s\n\n", path)
 		for i := range n {
-			fmt.Fprintf(&sb, "O fato %d da nota %s é verdadeiro.\n", i+1, path)
+			fmt.Fprintf(&sb, "O fato %d da nota %s é %s.\n", i+1, path, factAdjectives[i%len(factAdjectives)])
 		}
 		writeNote(t, e.root, path, sb.String())
 	}

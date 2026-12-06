@@ -146,16 +146,21 @@ func TestDailyMissionsPayEachDoneMissionAndTheBonus(t *testing.T) {
 	if m := h.missions(day1); !m.Done[economy.MissionDailyReview] || m.Rewards.Coins() != 2*economy.MissionCoins || m.Rewards.Bonus {
 		t.Fatalf("after the Daily Review: %+v", m)
 	}
-	run := startRun(h, level1("go"), 10)
-	finish(t, h, run, 3) // completed, Combo 6
+	// A run in time with a mistake (Combo 6) completes no level: only the
+	// "combo of half" mission counts it.
+	finish(t, h, startRun(h, level1("go"), 10), 3)
+	if m := h.missions(day1); m.Done[economy.MissionAnyLevel] || !m.Done[economy.MissionComboLevel] || m.Rewards.Bonus {
+		t.Fatalf("after a run with a mistake: %+v", m)
+	}
+	finish(t, h, startRun(h, level1("go"), 10)) // flawless
 	m := h.missions(day1)
 	if !m.Done[economy.MissionAnyLevel] || !m.Done[economy.MissionComboLevel] || !m.Rewards.Bonus || m.Rewards.Coins() != 40 {
 		t.Fatalf("after a level: %+v", m)
 	}
 	h.checkEconomyRebuild("all three missions")
 	// 40 from the missions, 50 from the level's first completion, 25
-	// from the first level Achievement.
-	if got := h.balance(); got != 40+challenge.FirstCompletionCoins+25 {
+	// from the first level Achievement and 50 from the flawless one.
+	if got := h.balance(); got != 40+challenge.FirstCompletionCoins+25+50 {
 		t.Errorf("balance = %d", got)
 	}
 	// A mission met on another day pays nothing on this one.
@@ -193,8 +198,8 @@ func TestEachMissionIsDetected(t *testing.T) {
 		},
 		{
 			"any level", economy.MissionAnyLevel,
-			func(h *reviewHarness) { timeout(t, h) },
-			func(h *reviewHarness) { finish(t, h, startRun(h, level1("go"), 10), 0) },
+			func(h *reviewHarness) { timeout(t, h); finish(t, h, startRun(h, level1("go"), 10), 0) }, // in time, with a mistake
+			func(h *reviewHarness) { finish(t, h, startRun(h, level1("go"), 10)) },
 		},
 		{
 			"combo of half", economy.MissionComboLevel,
@@ -338,8 +343,8 @@ func TestAchievementsUnlockOnceAndCreditTheirCoins(t *testing.T) {
 		t.Fatalf("unlocked at the start: %v", got)
 	}
 	finish(t, h, startRun(h, level1("go"), 10), 2)
-	if got := h.unlocked(); !slices.Equal(got, ach("first_level")) {
-		t.Fatalf("after a level with a mistake: %v", got)
+	if got := h.unlocked(); len(got) != 0 {
+		t.Fatalf("after a run with a mistake: %v", got)
 	}
 	finish(t, h, startRun(h, level1("go"), 10))
 	if got := h.unlocked(); !slices.Equal(got, ach("first_level", "first_flawless")) {
@@ -347,13 +352,13 @@ func TestAchievementsUnlockOnceAndCreditTheirCoins(t *testing.T) {
 	}
 	for _, l := range []challenge.Level{challenge.Level2, challenge.Level3} {
 		n := challenge.Levels[l-1].Questions
-		finish(t, h, startRun(h, challenge.Challenge{Kind: challenge.KindTimed, Topic: "go", Level: l}, n), 0)
+		finish(t, h, startRun(h, challenge.Challenge{Kind: challenge.KindTimed, Topic: "go", Level: l}, n))
 	}
 	if got := h.unlocked(); !slices.Equal(got, ach("first_level", "first_flawless", "topic_levels")) {
 		t.Fatalf("after the three levels: %v", got)
 	}
 	put(h, challenge.ImpecavelMetKind, challenge.ImpecavelMet{RunID: "r", Challenge: level1("go")})
-	finish(t, h, startRun(h, challenge.Challenge{Kind: challenge.KindConnection, Topic: "go", Level: challenge.Level1}, 10), 1)
+	finish(t, h, startRun(h, challenge.Challenge{Kind: challenge.KindConnection, Topic: "go", Level: challenge.Level1}, 10))
 	fix := proposal(noteedit.KindCorrection, "b.md", "wrong\n", "right\n")
 	put(h, noteedit.AppliedKind, noteedit.ApplyEdits([]byte("wrong\n"), []noteedit.Edit{fix}).Applied[0])
 	put(h, noteedit.AppliedKind, noteedit.Applied{EditID: "e2", Path: "b.md", Kind: noteedit.KindCorrection, Source: noteedit.SourceContradiction})

@@ -320,8 +320,16 @@ func connectionRun(t *testing.T, seed uint64) map[linkQuestionKind]int {
 	if gens, _, _ := e.llm.counts(); gens != gensBefore {
 		t.Errorf("Link Questions called the generator %d times; they are derived", gens-gensBefore)
 	}
+	// A run in time with a mistake completes nothing: no Coins, no unlock.
 	r = e.play(r, time.Second, 4)
-	if r.Outcome == nil || !r.Outcome.Completed || r.Reward == nil || r.Reward.Coins != challenge.FirstCompletionCoins {
+	if r.Outcome == nil || !r.Outcome.Completed || r.Outcome.Clears() || r.Reward == nil || r.Reward.Coins != 0 || r.Levels[1].Unlocked {
+		t.Fatalf("run with a mistake: outcome = %+v reward %+v levels %+v", r.Outcome, r.Reward, r.Levels)
+	}
+	if r, err = e.w.StartConnectionChallenge(t.Context(), "t", challenge.Level1); err != nil {
+		t.Fatal(err)
+	}
+	r = e.play(r, time.Second)
+	if r.Outcome == nil || !r.Outcome.Clears() || r.Reward == nil || r.Reward.Coins != challenge.FirstCompletionCoins {
 		t.Fatalf("outcome = %+v reward %+v", r.Outcome, r.Reward)
 	}
 	if r.Levels[1].Unlocked != true {

@@ -34,8 +34,9 @@ type Challenges struct{}
 func (Challenges) Name() string { return "challenges" }
 
 // Version implements cache.Projector. Version 3 derives the Rewards under
-// challenge.PartialXPUntilCompleted, so older caches rebuild.
-func (Challenges) Version() int { return 3 }
+// challenge.PartialXPUntilCompleted. Version 4 adds the flawless rule and the
+// best score of each level (M12). Older caches rebuild.
+func (Challenges) Version() int { return 4 }
 
 // Migrate implements cache.Projector.
 func (Challenges) Migrate(ctx context.Context, tx *sql.Tx) error {
@@ -58,7 +59,8 @@ func (Challenges) Migrate(ctx context.Context, tx *sql.Tx) error {
 		outcome          TEXT,
 		reward           TEXT,
 		xp               INTEGER NOT NULL DEFAULT 0,
-		coins            INTEGER NOT NULL DEFAULT 0
+		coins            INTEGER NOT NULL DEFAULT 0,
+		cleared          INTEGER NOT NULL DEFAULT 0
 	);
 	CREATE INDEX challenge_runs_by_status ON challenge_runs (status);
 	CREATE INDEX challenge_runs_by_day ON challenge_runs (day);
@@ -89,6 +91,8 @@ func (Challenges) Migrate(ctx context.Context, tx *sql.Tx) error {
 		record_questions    INTEGER,
 		record_multiplier   REAL,
 		record_time_left_ns INTEGER,
+		best_correct        INTEGER NOT NULL DEFAULT 0,
+		best_questions      INTEGER NOT NULL DEFAULT 0,
 		PRIMARY KEY (kind, topic, level)
 	);
 	CREATE TABLE challenge_impecavel (
@@ -213,9 +217,9 @@ func applyChallengeFinished(ctx context.Context, tx *sql.Tx, e eventlog.Event, f
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE challenge_runs SET status = ?, finished_event = ?, finished_at_ns = ?, day = ?, abandoned = ?,
-			outcome = ?, reward = ?, xp = ?, coins = ?
+			outcome = ?, reward = ?, xp = ?, coins = ?, cleared = ?
 		WHERE id = ?`,
-		status, e.ID, e.At.UnixNano(), f.Day, f.Abandoned, outcome, rewardText, reward.XP, reward.Coins, f.RunID); err != nil {
+		status, e.ID, e.At.UnixNano(), f.Day, f.Abandoned, outcome, rewardText, reward.XP, reward.Coins, o.Clears(), f.RunID); err != nil {
 		return err
 	}
 	return saveProgress(ctx, tx, next)
@@ -223,19 +227,20 @@ func applyChallengeFinished(ctx context.Context, tx *sql.Tx, e eventlog.Event, f
 
 func saveProgress(ctx context.Context, tx *sql.Tx, p challenge.Progress) error {
 	for i, lp := range p.Levels {
-		if lp.Completions == 0 && lp.Record == nil {
+		if lp.Completions == 0 && lp.Record == nil && lp.BestQuestions == 0 {
 			continue
 		}
 		var combo, questions, timeLeft, mult any
 		if r := lp.Record; r != nil {
 			combo, questions, timeLeft, mult = r.Combo, r.Questions, int64(r.TimeLeft), r.Multiplier
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO challenge_progress (kind, topic, level, completions, record_combo, record_questions, record_multiplier, record_time_left_ns)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		_, err := tx.ExecContext(ctx, `INSERT INTO challenge_progress (kind, topic, level, completions, record_combo, record_questions, record_multiplier, record_time_left_ns, best_correct, best_questions)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (kind, topic, level) DO UPDATE SET completions = excluded.completions, record_combo = excluded.record_combo,
 				record_questions = excluded.record_questions, record_multiplier = excluded.record_multiplier,
-				record_time_left_ns = excluded.record_time_left_ns`,
-			p.Kind, p.Topic, i+1, lp.Completions, combo, questions, mult, timeLeft)
+				record_time_left_ns = excluded.record_time_left_ns, best_correct = excluded.best_correct,
+				best_questions = excluded.best_questions`,
+			p.Kind, p.Topic, i+1, lp.Completions, combo, questions, mult, timeLeft, lp.BestCorrect, lp.BestQuestions)
 		if err != nil {
 			return err
 		}
@@ -262,7 +267,7 @@ func AllChallengeProgress(ctx context.Context, q Querier, k challenge.Kind) (map
 }
 
 func challengeProgressWhere(ctx context.Context, q Querier, where string, args ...any) (map[string]challenge.Progress, error) {
-	rows, err := q.QueryContext(ctx, `SELECT kind, topic, level, completions, record_combo, record_questions, record_multiplier, record_time_left_ns
+	rows, err := q.QueryContext(ctx, `SELECT kind, topic, level, completions, record_combo, record_questions, record_multiplier, record_time_left_ns, best_correct, best_questions
 		FROM challenge_progress `+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read challenge progress: %w", err)
@@ -275,8 +280,9 @@ func challengeProgressWhere(ctx context.Context, q Querier, where string, args .
 			level, completions   int
 			combo, n, timeLeftNs sql.NullInt64
 			mult                 sql.NullFloat64
+			bestCorrect, bestOf  int
 		)
-		if err := rows.Scan(&kind, &topic, &level, &completions, &combo, &n, &mult, &timeLeftNs); err != nil {
+		if err := rows.Scan(&kind, &topic, &level, &completions, &combo, &n, &mult, &timeLeftNs, &bestCorrect, &bestOf); err != nil {
 			return nil, fmt.Errorf("read challenge progress: %w", err)
 		}
 		if !challenge.Level(level).Valid() {
@@ -287,7 +293,7 @@ func challengeProgressWhere(ctx context.Context, q Querier, where string, args .
 			p = challenge.NewProgress(challenge.Kind(kind), topic)
 		}
 		lp := &p.Levels[level-1]
-		lp.Completions = completions
+		lp.Completions, lp.BestCorrect, lp.BestQuestions = completions, bestCorrect, bestOf
 		if combo.Valid {
 			lp.Record = &challenge.Record{Combo: int(combo.Int64), Questions: int(n.Int64), Multiplier: mult.Float64, TimeLeft: time.Duration(timeLeftNs.Int64)}
 		}

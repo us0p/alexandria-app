@@ -138,6 +138,19 @@ type Outcome struct {
 	Rechecks []string `json:"rechecks,omitempty"`
 	// Flawless is a completed run with every answer correct.
 	Flawless bool `json:"flawless"`
+	// FlawlessRule is set on every Outcome written under the M12 rule:
+	// only a flawless run completes a level. An Outcome without it comes
+	// from an older event, under the old rule, where any run that ended in
+	// time completed the level (see Clears).
+	FlawlessRule bool `json:"flawlessRule,omitempty"`
+}
+
+// Clears reports whether the run completes its level: it unlocks the next
+// level and earns the first-completion Coins. Under the M12 rule only a
+// flawless run clears. A run recorded under the old rule keeps its
+// completion, because the rule is not retroactive.
+func (o Outcome) Clears() bool {
+	return o.Completed && (o.Flawless || !o.FlawlessRule)
 }
 
 // Outcome returns the result of a finished run, or ErrRunNotOver while it
@@ -147,11 +160,12 @@ func (r *Run) Outcome() (Outcome, error) {
 		return Outcome{}, ErrRunNotOver
 	}
 	o := Outcome{
-		Challenge:  r.Challenge,
-		Completed:  r.Status == StatusCompleted,
-		Questions:  len(r.QuestionIDs),
-		Answered:   len(r.Answers),
-		Multiplier: 1,
+		Challenge:    r.Challenge,
+		Completed:    r.Status == StatusCompleted,
+		Questions:    len(r.QuestionIDs),
+		Answered:     len(r.Answers),
+		Multiplier:   1,
+		FlawlessRule: true,
 	}
 	for _, a := range r.Answers {
 		if a.Correct {

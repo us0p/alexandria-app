@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -40,11 +41,16 @@ func challengeLLM(ctx context.Context, req llm.Request) (llm.Response, error) {
 	return llm.Response{Text: string(data), Usage: llm.Usage{Total: 10}}, nil
 }
 
+var seenWords = []string{"pilha", "fila", "árvore", "grafo", "lista", "vetor", "heap", "tabela", "conjunto", "anel", "fatorial", "pivô"}
+
 // seenServer is a Library of n Claims in Topic "recursao", all answered
 // once in the Daily Review.
 func seenServer(t *testing.T, n int) (*Server, *workspace.Workspace) {
 	t.Helper()
-	srv, ws := reviewServerWith(t, n, llm.ProviderFunc(challengeLLM))
+	srv, ws := reviewServerLines(t, n, llm.ProviderFunc(challengeLLM), func(i int) string {
+		// Other words in each Claim, so a cloze has words to offer.
+		return fmt.Sprintf("A recursão tem a propriedade %s.", seenWords[i%len(seenWords)])
+	})
 	for answered := 0; answered < n; {
 		b, err := ws.StartBlock(t.Context())
 		if err != nil {
@@ -72,6 +78,16 @@ func answerForm(q questions.Stored, pos int, right bool) url.Values {
 		f.Set("choice", strconv.Itoa(c))
 	case questions.FormatTrueFalse:
 		f.Set("truth", strconv.FormatBool(*q.Truth == right))
+	case questions.FormatCloze:
+		if len(q.Options) > 0 {
+			c := q.Correct
+			if !right {
+				c = (c + 1) % len(q.Options)
+			}
+			f.Set("choice", strconv.Itoa(c))
+			break
+		}
+		fallthrough
 	default:
 		f.Set("text", q.Answer)
 		if !right {
@@ -152,7 +168,8 @@ func TestChallengeRunInFocusMode(t *testing.T) {
 		case questions.FormatTrueFalse:
 			mustContain(t, body, "Verdadeiro ou falso?", `name="truth" value="true"`, `name="truth" value="false"`)
 		case questions.FormatCloze:
-			mustContain(t, body, "Complete a lacuna.", `name="text"`, questions.Blank)
+			mustContain(t, body, "Complete a lacuna.", `name="choice" value="3"`, `c-option__key" aria-hidden="true">4`, questions.Blank)
+			mustNotContain(t, body, `name="text"`)
 		}
 		// The 3rd answer is wrong; the next screen says so.
 		body = post(t, srv, "/challenges/runs/"+open.ID+"/answer", answerForm(q, pos, pos != 2)).Body.String()
@@ -166,20 +183,40 @@ func TestChallengeRunInFocusMode(t *testing.T) {
 	if len(formats) != 3 {
 		t.Errorf("formats = %v", formats)
 	}
-	mustContain(t, body, "c-celebration c-celebration--level", "Nível concluído!", "+51 XP", "+50 Moedas", "Novo recorde!",
-		"Nível 2 desbloqueado", "primeira conclusão do nível", "Combo final", "1,70×", "Perguntas erradas", "1 Reconferir na próxima Revisão diária",
-		"Sua resposta", "Esperada",
+	// A run in time with a mistake earns XP and a record, and completes
+	// nothing: no celebration, no Coins, no unlock.
+	mustContain(t, body, "Dentro do tempo, mas com erros", "O nível só é concluído sem nenhum erro.", "+51 XP", "Novo recorde!",
+		"novo recorde, mas o nível só conta como concluído sem erros", "Combo final", "1,70×", "Perguntas erradas",
+		"1 Reconferir na próxima Revisão diária", "Sua resposta", "Esperada",
+		`c-button c-button--primary" href="/challenges/prepare?level=1&amp;topic=recursao">Jogar de novo`)
+	mustNotContain(t, body, "c-celebration", "Nível concluído!", "Moedas", "desbloqueado", "Jogar o nível 2")
+	body = do(t, srv, http.MethodGet, "/challenges").Body.String()
+	mustContain(t, body, "Melhor: 9/10", "Recorde <strong>1,70×</strong>", "Jogar")
+	mustNotContain(t, body, "Concluído", "Jogar de novo")
+
+	// A flawless run completes the level.
+	post(t, srv, "/challenges/start", url.Values{"topic": {"recursao"}, "level": {"1"}})
+	open, _, err = ws.OpenChallenge(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for pos, q := range open.Questions {
+		body = post(t, srv, "/challenges/runs/"+open.ID+"/answer", answerForm(q, pos, true)).Body.String()
+	}
+	mustContain(t, body, "c-celebration c-celebration--level", "Nível concluído!", "+60 XP", "+50 Moedas", "Novo recorde!",
+		"Nível 2 desbloqueado", "primeira conclusão do nível", "2,00×",
 		// Level 2 is unlocked but needs 15 seen Claims: no link to play it.
 		"Nível 2 bloqueado</span> faltam 5 perguntas vistas",
 		`c-button c-button--primary" href="/challenges/prepare?level=1&amp;topic=recursao">Jogar de novo`)
-	mustNotContain(t, body, "c-celebration--impecavel", "data-countdown", "Jogar o nível 2")
+	mustNotContain(t, body, "c-celebration--impecavel", "data-countdown", "Jogar o nível 2", "Perguntas erradas")
 
 	// The dashboard shows the Coins (50 for the level, 25 for the "first
-	// level" Achievement) and counts the Challenge XP today.
+	// level" Achievement and 50 for the flawless one) and counts the
+	// Challenge XP today.
 	body = do(t, srv, http.MethodGet, "/").Body.String()
-	mustContain(t, body, `c-chip c-chip--coins"><span aria-hidden="true">●</span> 75`, "+71 XP")
+	mustContain(t, body, `c-chip c-chip--coins"><span aria-hidden="true">●</span> 125`, "+131 XP")
 	body = do(t, srv, http.MethodGet, "/challenges").Body.String()
-	mustContain(t, body, "Concluído", "Recorde <strong>1,70×</strong>", "Jogar de novo")
+	mustContain(t, body, "Concluído", "Melhor: 10/10", "Recorde <strong>2,00×</strong>", "Jogar de novo")
 }
 
 func TestLeavingAChallengeEndsItAsATimeout(t *testing.T) {
@@ -267,6 +304,17 @@ func TestOutcomeScreens(t *testing.T) {
 	body = render(run(challenge.Level3, false, true))
 	mustContain(t, body, "c-celebration--level", "Nível concluído!", "sem XP: o recorde não foi superado", "Go tem GC.", "Falso", "Esperada</span> Verdadeiro")
 	mustNotContain(t, body, "impecavel")
+
+	// Under the flawless rule a run in time with mistakes completes nothing.
+	mistaken := run(challenge.Level2, false, true)
+	mistaken.Outcome.FlawlessRule = true
+	mistaken.Reward = &challenge.Reward{XP: 40, NewRecord: true}
+	body = render(mistaken)
+	mustContain(t, body, "Dentro do tempo, mas com erros", "O nível só é concluído sem nenhum erro.", "+40 XP",
+		"novo recorde, mas o nível só conta como concluído sem erros")
+	mustNotContain(t, body, "c-celebration", "Nível concluído!", "Moedas", "Todas as perguntas respondidas a tempo.")
+	mistaken.Reward = &challenge.Reward{}
+	mustContain(t, render(mistaken), "sem XP: o recorde não foi superado, e o nível só conta como concluído sem erros")
 
 	body = render(run(challenge.Level1, true, false))
 	mustContain(t, body, "Tempo esgotado", "O tempo acabou antes da última pergunta.", "XP parcial")
@@ -357,6 +405,12 @@ func TestChallengeRunRendersAfterItsClaimsArePurged(t *testing.T) {
 	post(t, srv, "/challenges/start", url.Values{"topic": {"recursao"}, "level": {"1"}})
 	open, _, _ := ws.OpenChallenge(t.Context())
 	for pos, q := range open.Questions {
+		post(t, srv, "/challenges/runs/"+open.ID+"/answer", answerForm(q, pos, true))
+	}
+	// A second run with a mistake leaves wrong answers to render.
+	post(t, srv, "/challenges/start", url.Values{"topic": {"recursao"}, "level": {"1"}})
+	open, _, _ = ws.OpenChallenge(t.Context())
+	for pos, q := range open.Questions {
 		post(t, srv, "/challenges/runs/"+open.ID+"/answer", answerForm(q, pos, pos != 2))
 	}
 
@@ -376,14 +430,14 @@ func TestChallengeRunRendersAfterItsClaimsArePurged(t *testing.T) {
 	}
 
 	r, err := ws.ChallengeRun(t.Context(), open.ID)
-	if err != nil || len(r.Items) != 10 || len(r.Answers) != 10 || r.Reward == nil || r.Reward.Coins != challenge.FirstCompletionCoins {
+	if err != nil || len(r.Items) != 10 || len(r.Answers) != 10 || r.Reward == nil || r.Outcome.Clears() {
 		t.Fatalf("run after the purge = %+v, %v", r.ChallengeRun, err)
 	}
 	if _, err := r.Run(); err != nil {
 		t.Errorf("the run no longer replays: %v", err)
 	}
 	body := do(t, srv, http.MethodGet, "/challenges/runs/"+open.ID).Body.String()
-	mustContain(t, body, "Nível concluído!", "9 de 10", "Perguntas erradas", "Pergunta apagada junto com a Afirmação (Aposentadas).", "Esperada</span> —")
+	mustContain(t, body, "Dentro do tempo, mas com erros", "9 de 10", "Perguntas erradas", "Pergunta apagada junto com a Afirmação (Aposentadas).", "Esperada</span> —")
 	mustContain(t, do(t, srv, http.MethodGet, "/challenges").Body.String(), "Desafios")
 	mustContain(t, do(t, srv, http.MethodGet, "/retired").Body.String(), "Aposentadas")
 	if td, err := ws.ReviewToday(t.Context()); err != nil || td.Rechecks != 0 {

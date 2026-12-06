@@ -26,8 +26,26 @@ func (r Record) beats(combo, questions int, timeLeft time.Duration) bool {
 
 // LevelProgress is what the user has done at one level of a Topic.
 type LevelProgress struct {
-	Completions int     `json:"completions"`
-	Record      *Record `json:"record,omitempty"`
+	// Completions counts the runs that completed the level (Outcome.Clears).
+	Completions int `json:"completions"`
+	// Record is the best run that ended in time, flawless or not.
+	Record *Record `json:"record,omitempty"`
+	// BestCorrect and BestQuestions are the best score at the level: the
+	// most Questions answered right in one run ("Melhor: 8/10"), whether
+	// or not the run ended in time. BestQuestions is 0 before any score.
+	BestCorrect   int `json:"bestCorrect,omitempty"`
+	BestQuestions int `json:"bestQuestions,omitempty"`
+}
+
+// noteScore keeps the best score. Scores compare as fractions, since a
+// level can be drawn with a different number of Questions.
+func (lp *LevelProgress) noteScore(o Outcome) {
+	if o.Correct <= 0 || o.Questions <= 0 {
+		return
+	}
+	if lp.BestQuestions == 0 || o.Correct*lp.BestQuestions > lp.BestCorrect*o.Questions {
+		lp.BestCorrect, lp.BestQuestions = o.Correct, o.Questions
+	}
 }
 
 // Progress is the user's Challenge progress for one Kind and Topic.
@@ -98,10 +116,13 @@ func (p Progress) Apply(o Outcome) (Progress, Reward, error) {
 
 // ApplyWith is Apply under an explicit partial-XP policy.
 //
-// A completed run earns its full XP on the first completion of the level or
-// when it sets a new Personal Record, and 0 otherwise; Coins only on the
-// first completion. A timed-out run earns its partial XP as the policy
-// says, no Coins, unlocks nothing and changes no record.
+// A run that ended in time earns its full XP (with the Combo) when it sets
+// a new Personal Record or is the first completion of the level, and 0
+// otherwise. Only a clearing run (Outcome.Clears: flawless, or recorded
+// under the old rule) counts as a completion: it alone unlocks the next
+// level and earns the Coins, on the first completion. A run with mistakes
+// may set the record but completes nothing. A timed-out run earns its
+// partial XP as the policy says, no Coins, unlocks nothing and changes no record.
 func (p Progress) ApplyWith(o Outcome, policy PartialXPPolicy) (Progress, Reward, error) {
 	ch := o.Challenge
 	if err := ch.Validate(); err != nil {
@@ -114,6 +135,7 @@ func (p Progress) ApplyWith(o Outcome, policy PartialXPPolicy) (Progress, Reward
 		return p, Reward{}, fmt.Errorf("%w: level %d", ErrLevelLocked, ch.Level)
 	}
 	lp := &p.Levels[ch.Level-1]
+	lp.noteScore(o)
 	if !o.Completed {
 		var r Reward
 		if policy == PartialXPEveryRun || lp.Completions == 0 {
@@ -125,7 +147,8 @@ func (p Progress) ApplyWith(o Outcome, policy PartialXPPolicy) (Progress, Reward
 	}
 
 	var r Reward
-	r.FirstCompletion = lp.Completions == 0
+	clears := o.Clears()
+	r.FirstCompletion = clears && lp.Completions == 0
 	r.NewRecord = lp.Record == nil || lp.Record.beats(o.Combo, o.Questions, o.TimeLeft)
 	if r.FirstCompletion || r.NewRecord {
 		r.XP = o.RunXP
@@ -136,7 +159,9 @@ func (p Progress) ApplyWith(o Outcome, policy PartialXPPolicy) (Progress, Reward
 			r.Unlocked = ch.Level + 1
 		}
 	}
-	lp.Completions++
+	if clears {
+		lp.Completions++
+	}
 	if r.NewRecord {
 		lp.Record = &Record{
 			Combo:      o.Combo,

@@ -74,6 +74,10 @@ func right(q questions.Stored) questions.Response {
 		return questions.Response{Choice: q.Correct}
 	case questions.FormatTrueFalse:
 		return questions.Response{True: *q.Truth}
+	case questions.FormatCloze:
+		if len(q.Options) > 0 {
+			return questions.Response{Choice: q.Correct}
+		}
 	}
 	return questions.Response{Text: q.Answer}
 }
@@ -84,6 +88,10 @@ func wrong(q questions.Stored) questions.Response {
 		return questions.Response{Choice: (q.Correct + 1) % len(q.Options)}
 	case questions.FormatTrueFalse:
 		return questions.Response{True: !*q.Truth}
+	case questions.FormatCloze:
+		if len(q.Options) > 0 {
+			return questions.Response{Choice: (q.Correct + 1) % len(q.Options)}
+		}
 	}
 	return questions.Response{Text: "nada disso"}
 }
@@ -312,46 +320,62 @@ func TestChallengeRewardsAcrossReplays(t *testing.T) {
 	e.review(10, allCorrect)
 	before := e.today()
 
-	// First completion, the 4th answer wrong: Combo 6.
+	// A run in time with the 4th answer wrong (Combo 6) earns its XP and
+	// sets the record, but completes nothing: no Coins, no unlock.
 	r := e.play(e.startChallenge(challenge.Level1), time.Second, 3)
-	if r.Status != challenge.StatusCompleted || r.Outcome.Combo != 6 || r.Outcome.TimeLeft != r.Budget-10*time.Second {
+	if r.Status != challenge.StatusCompleted || r.Outcome.Combo != 6 || r.Outcome.TimeLeft != r.Budget-10*time.Second || r.Outcome.Clears() {
 		t.Fatalf("first run = %+v", r.Outcome)
 	}
+	mistaken := *r.Reward
+	if mistaken.FirstCompletion || !mistaken.NewRecord || mistaken.XP != challenge.CompletionXP(30, 6, 10) || mistaken.Coins != 0 || mistaken.Unlocked != 0 {
+		t.Errorf("reward of the run with a mistake = %+v", mistaken)
+	}
+	if l := r.Levels[0]; l.Completed() || l.BestCorrect != 9 || l.BestQuestions != 10 || r.Levels[1].Unlocked {
+		t.Errorf("levels after the run with a mistake = %+v", r.Levels)
+	}
+	if td := e.today(); td.Coins != 0 || td.XPToday != before.XPToday+mistaken.XP || td.Rechecks != 1 {
+		t.Errorf("today after the run with a mistake = %+v", td)
+	}
+
+	// The first flawless run is the first completion: full XP, 50 Coins,
+	// and the next level unlocks.
+	r = e.play(e.startChallenge(challenge.Level1), time.Second)
 	first := *r.Reward
-	if !first.FirstCompletion || !first.NewRecord || first.XP != challenge.CompletionXP(30, 6, 10) || first.Coins != 50 || first.Unlocked != challenge.Level2 {
-		t.Errorf("first reward = %+v", first)
+	if !r.Outcome.Flawless || !first.FirstCompletion || !first.NewRecord || first.XP != challenge.CompletionXP(30, 10, 10) || first.Coins != 50 || first.Unlocked != challenge.Level2 {
+		t.Errorf("first completion = %+v %+v", r.Outcome, first)
 	}
 	// The ended run says where the Topic's levels stand now: level 2 is
 	// unlocked but 10 seen Claims are short of its 15.
-	if l2 := r.Levels[1]; !l2.Unlocked || l2.Playable() || l2.Missing != 5 || !r.Levels[0].Playable() {
+	if l2 := r.Levels[1]; !l2.Unlocked || l2.Playable() || l2.Missing != 5 || !r.Levels[0].Playable() || r.Levels[0].BestCorrect != 10 {
 		t.Errorf("levels after the run = %+v", r.Levels)
 	}
 	tc := e.topic()
-	if !tc.Levels[1].Unlocked || tc.Levels[0].Completions != 1 || tc.Levels[0].Record.Combo != 6 {
+	if !tc.Levels[1].Unlocked || tc.Levels[0].Completions != 1 || tc.Levels[0].Record.Combo != 10 {
 		t.Errorf("after the first completion: %+v", tc.Levels)
 	}
 	td := e.today()
-	// 50 Coins for the level, 25 for the "first level" Achievement.
-	if td.Coins != 75 || td.XPToday != before.XPToday+first.XP || td.XPTotal != before.XPTotal+first.XP || td.Rechecks != 1 {
+	// 50 Coins for the level, 25 for the "first level" Achievement and 50
+	// for the flawless one.
+	if td.Coins != 125 || td.XPToday != before.XPToday+mistaken.XP+first.XP || td.XPTotal != before.XPTotal+mistaken.XP+first.XP || td.Rechecks != 1 {
 		t.Errorf("today = %+v", td)
 	}
 
-	// A replay below the record earns nothing.
+	// A replay with mistakes earns nothing.
 	r = e.play(e.startChallenge(challenge.Level1), time.Second, 6)
 	if *r.Reward != (challenge.Reward{}) {
 		t.Errorf("replay below the record = %+v", r.Reward)
 	}
 	// The same multiplier with more time left is a new record: full XP, no
 	// Coins.
-	r = e.play(e.startChallenge(challenge.Level1), time.Second/2, 3)
+	r = e.play(e.startChallenge(challenge.Level1), time.Second/2)
 	if !r.Reward.NewRecord || r.Reward.XP != first.XP || r.Reward.Coins != 0 || r.Reward.FirstCompletion {
 		t.Errorf("faster replay = %+v", r.Reward)
 	}
-	if td := e.today(); td.Coins != 75 || td.XPToday != before.XPToday+2*first.XP {
+	if td := e.today(); td.Coins != 125 || td.XPToday != before.XPToday+mistaken.XP+2*first.XP {
 		t.Errorf("today after replays = %+v", td)
 	}
 	tc = e.topic()
-	if tc.Levels[0].Completions != 3 || tc.Levels[0].Record.TimeLeft != r.Budget-5*time.Second {
+	if tc.Levels[0].Completions != 2 || tc.Levels[0].Record.TimeLeft != r.Budget-5*time.Second {
 		t.Errorf("record = %+v", tc.Levels[0].Record)
 	}
 
@@ -365,7 +389,7 @@ func TestChallengeRewardsAcrossReplays(t *testing.T) {
 	for _, ev := range b.Events {
 		types[ev.Type]++
 	}
-	if types[challenge.FinishedKind.Type()] != 3 || types[challenge.StartedKind.Type()] != 3 || types[progresspkg.CoinsEarnedKind.Type()] != 0 {
+	if types[challenge.FinishedKind.Type()] != 4 || types[challenge.StartedKind.Type()] != 4 || types[progresspkg.CoinsEarnedKind.Type()] != 0 {
 		t.Errorf("events = %v", types)
 	}
 

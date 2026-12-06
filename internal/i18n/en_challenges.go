@@ -4,7 +4,7 @@ package i18n
 func enChallenges() Catalog {
 	return Catalog{
 		"challenges.open_library":               "Open a Library to play the Challenges.",
-		"challenges.lede":                       "Answer the Questions of a Topic before time runs out. Only Claims you have already answered in the Daily Review take part; a mistake becomes a Recheck in the next Daily Review. Connection Challenges follow the same rules, with Questions about the links between the Notes of the Topic, and have their own progress.",
+		"challenges.lede":                       "Answer the Questions of a Topic before time runs out; a level is completed only with no mistakes, and the options change order on every Question. Only Claims you have already answered in the Daily Review take part; a mistake becomes a Recheck in the next Daily Review. Connection Challenges follow the same rules, with Questions about the links between the Notes of the Topic, and have their own progress.",
 		"challenges.in_progress":                "Challenge in progress: {topic}, level {level}.",
 		"challenges.continue":                   "Continue",
 		"challenges.topic_level_hint":           "Topic Level: the share of the Topic's Claims that are Mature Claims",
@@ -21,6 +21,11 @@ func enChallenges() Catalog {
 		"challenges.finish_previous":            "Complete the previous level.",
 		"challenges.finish_previous_connection": "Complete the previous level of the Connection Challenge.",
 		"challenges.record":                     "Record <strong>{multiplier}</strong> · {time} left",
+		"challenges.best":                       "Best: {correct}/{total}",
+		"challenges.not_flawless":               "In time, but with mistakes",
+		"challenges.not_flawless_text":          "A level is completed only with no mistakes. Try again to unlock the next one.",
+		"challenges.xp_mistakes_record":         "new record, but the level counts as completed only without mistakes",
+		"challenges.xp_mistakes":                "no XP: the record was not beaten, and the level counts as completed only without mistakes",
 		"challenges.play":                       "Play",
 		"challenges.play_again":                 "Play again",
 		"challenges.connections":                "Connections",
