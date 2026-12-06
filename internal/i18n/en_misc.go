@@ -10,10 +10,11 @@ func enLayout() Catalog {
 		"nav.notes_nav":     "Notes navigation",
 		"nav.group_edits":   "Edits to Notes",
 
-		"tabs.label":          "Open tabs",
-		"tabs.close":          "Close tab",
-		"tabs.open":           "Open in a tab",
-		"review.tab_question": "Question {n}",
+		"tabs.label":            "Open tabs",
+		"tabs.close":            "Close tab",
+		"tabs.open":             "Open in a tab",
+		"tabs.opened_elsewhere": "Note opened in another tab: {title}",
+		"review.tab_question":   "Question {n}",
 
 		"browser.back_to_list":  "List",
 		"browser.warnings_lede": "Places where a Note does not follow the format the app expects. The suggested correction goes to Change Review; you approve it before the file changes.",

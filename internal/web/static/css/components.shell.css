@@ -511,3 +511,13 @@
   margin-left: var(--space-2);
   font-size: 12px;
 }
+
+/* A Note tab opened in the background flashes once. */
+@media (prefers-reduced-motion: no-preference) {
+  .c-apptabs__item.is-new { animation: apptab-new 1.6s ease-out 1; }
+}
+
+@keyframes apptab-new {
+  0%, 30% { background: var(--surface-2); box-shadow: inset 0 -2px 0 var(--orange); }
+  100% { background: transparent; box-shadow: inset 0 -2px 0 transparent; }
+}
