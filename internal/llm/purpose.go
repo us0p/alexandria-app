@@ -20,4 +20,5 @@ const (
 	PurposeEditRegeneration   = "edit_regeneration"
 	PurposeDoubtAnswer        = "doubt_answer"
 	PurposeQuestionChat       = "question_chat"
+	PurposeChatNoteEdit       = "note_change_from_chat"
 )

@@ -19,7 +19,7 @@ A single Markdown file in the Library describing one piece of knowledge, written
 _Avoid_: Document, page, card
 
 **Note Edit**:
-A change the app wants to make to a file in the Library: adding a missing id, updating Links after a Note is renamed, or correcting content the user flagged as wrong or that is part of a Contradiction. It is written only after the user approves it in a Change Review.
+A change the app wants to make to a file in the Library: adding a missing id, updating Links after a Note is renamed, correcting content the user flagged as wrong or that is part of a Contradiction, or changing a Note as a Conversation about it concluded (the user may approve it right there in the Conversation; if left alone it waits in the Change Review). It is written only after the user approves it in a Change Review.
 _Avoid_: Patch, suggestion, fix
 
 **Change Review**:

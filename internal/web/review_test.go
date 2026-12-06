@@ -63,6 +63,10 @@ func reviewLLM(_ context.Context, req llm.Request) (llm.Response, error) {
 		data = []byte(fmt.Sprintf(`{"verdict":%q,"explanation":"Faltou o caso base."}`, v))
 	case noteedit.CorrectionPrompt:
 		data = []byte(`{"changed": true, "lines": ["A recursão tem a propriedade corrigida."], "reason": "A propriedade estava errada."}`)
+	case noteedit.ChatEditPrompt:
+		data = []byte(`{"changed":true,"changes":[{"from":3,"to":3,"lines":["A recursão tem a propriedade revisada na conversa."]}],"reason":"Atualiza a propriedade."}`)
+	case noteedit.ChatEditPrompt + noteedit.RejectionPrompt:
+		data = []byte(`{"changed":true,"changes":[{"from":3,"to":3,"lines":["A recursão tem outra propriedade, com fonte."]}],"reason":"Segunda proposta."}`)
 	}
 	return llm.Response{Text: string(data), Usage: llm.Usage{Total: 10}}, nil
 }

@@ -16,6 +16,8 @@ import (
 type notice struct {
 	Level string // "info" or "error"
 	Text  string
+	// Href and HrefText add a link after the text, when both are set.
+	Href, HrefText string
 }
 
 // todayView is the opening screen.

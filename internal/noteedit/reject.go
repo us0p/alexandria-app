@@ -61,7 +61,7 @@ func (r Rejection) Data() string {
 // so a rejection with a reason can ask for another.
 func WrittenByModel(k Kind) bool {
 	switch k {
-	case KindCorrection, KindAddTopics, KindFixType, KindFixFrontmatter:
+	case KindCorrection, KindChat, KindAddTopics, KindFixType, KindFixFrontmatter:
 		return true
 	}
 	return false

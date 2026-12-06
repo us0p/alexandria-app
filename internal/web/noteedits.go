@@ -169,6 +169,7 @@ var kindKeys = map[noteedit.Kind]string{
 	noteedit.KindUpdateLinks: "edits.kind_update_links",
 	noteedit.KindCorrection:  "edits.kind_correction",
 	noteedit.KindRevert:      "edits.kind_revert",
+	noteedit.KindChat:        "edits.kind_chat",
 
 	noteedit.KindFixDuplicateID: "edits.kind_fix_duplicate_id",
 	noteedit.KindAddTitle:       "edits.kind_add_title",
