@@ -130,7 +130,7 @@ the Note tabs after it. */}}
 <ul class="c-sidenav__list">
   {{$topic := .Topic}}{{$levels := .TopicLevels}}
   {{range .Topics}}
-  <li><a class="c-sidenav__link{{if and (eq $a "notes") (eq $topic .Name)}} is-active{{end}}" href="{{topicHref .Name}}">{{.Name}} {{with index $levels .Name}}<span class="c-chip c-chip--small c-chip--level c-sidenav__level" title="{{t "browser.topic_level" "level" .}}">{{t "browser.level_short" "level" .}}</span> {{end}}<span class="c-count">{{.Count}}</span></a></li>
+  <li><a class="c-sidenav__link{{if and (eq $a "notes") (eq $topic .Name)}} is-active{{end}}" href="{{topicHref .Name}}"><span class="c-sidenav__name u-truncate" title="{{.Name}}">{{.Name}}</span> {{with index $levels .Name}}<span class="c-chip c-chip--small c-chip--level c-sidenav__level" title="{{t "browser.topic_level" "level" .}}">{{t "browser.level_short" "level" .}}</span> {{end}}<span class="c-count">{{.Count}}</span></a></li>
   {{else}}
   <li class="c-sidenav__empty">{{t "browser.no_topics"}}</li>
   {{end}}

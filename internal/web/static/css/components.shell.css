@@ -297,17 +297,18 @@
   }
 }
 
-/* Desafios: Topic cards in an auto-fill grid. */
+/* Desafios: one Topic per row, at full width. The grid is a size container
+   so each row reflows with the room the screen gives it, not the window. */
 .c-challenges__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  display: flex;
+  flex-direction: column;
   gap: var(--space-4);
-  align-items: start;
+  container-type: inline-size;
+  container-name: challenges;
 }
 
-/* A lede inside the grid spans the row and keeps the page lede's measure. */
+/* A lede inside the grid keeps the page lede's measure. */
 .c-challenges__grid > .c-challenges__lede {
-  grid-column: 1 / -1;
   max-width: 65ch;
   margin: 0;
 }

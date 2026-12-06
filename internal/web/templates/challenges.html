@@ -13,12 +13,14 @@
   {{end}}
   <div class="c-challenges__grid">
   {{range .Topics}}{{$topic := .Topic}}
-  <section class="c-challenge-topic o-stack" aria-labelledby="topic-{{.Topic}}">
+  <section class="c-challenge-topic" aria-labelledby="topic-{{.Topic}}">
     <header class="c-challenge-topic__head">
       <h2 id="topic-{{.Topic}}" class="c-challenge-topic__name">{{.Topic}}</h2>
       {{with index $.TopicLevels .Topic}}<span class="c-chip c-chip--small c-chip--level" title="{{t "challenges.topic_level_hint"}}">{{t "challenges.topic_level" "level" .}}</span>{{template "help" "topic_level"}}{{end}}
       <span class="c-challenge-topic__seen">{{t "challenges.seen" "seen" .Seen "count" .Claims}}</span>
     </header>
+    <div class="c-challenge-topic__levels">
+    <p class="c-levels__kind">{{t "challenges.timed"}}</p>
     <ol class="c-levels">
       {{range .Levels}}
       <li class="c-level{{if not .Unlocked}} c-level--locked{{else if .Completed}} c-level--completed{{end}}">
@@ -59,6 +61,7 @@
       {{end}}
     </ol>
     {{end}}
+    </div>
   </section>
   {{else}}
   <p class="c-challenges__lede">{{t "challenges.no_topics"}}</p>

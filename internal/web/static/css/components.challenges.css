@@ -29,38 +29,82 @@
   color: var(--text-muted);
 }
 
+/* A Topic row: the Topic on the left (name, Topic Level, Claims seen), the
+   levels on the right. Medium widths put the Topic on top and keep the levels
+   side by side; narrow widths stack the levels. */
 .c-challenge-topic {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
   padding: var(--space-6);
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-m);
 }
 
+@container challenges (min-width: 820px) {
+  .c-challenge-topic {
+    grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+}
+
 .c-challenge-topic__head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-4);
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
 }
 
 .c-challenge-topic__name {
+  flex: 1 0 100%;
+  min-width: 0;
   margin: 0;
   font-size: 1.125rem;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .c-challenge-topic__seen {
+  flex: 1 0 100%;
   color: var(--text-muted);
   font-size: 13px;
 }
 
+/* The timed levels, then the Connections below them, in the same row. */
+.c-challenge-topic__levels {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  container-type: inline-size;
+  container-name: levels;
+}
+
+.c-challenge-topic__levels > .c-levels__kind {
+  margin: 0;
+}
+
+.c-levels__kind {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
 .c-levels {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+@container levels (min-width: 520px) {
+  .c-levels {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .c-level {
@@ -68,10 +112,12 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-2);
+  min-width: 0;
   padding: var(--space-4);
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-m);
+  overflow-wrap: break-word;
 }
 
 .c-level p {
@@ -96,8 +142,13 @@
   color: var(--text-muted);
 }
 
-.c-level__record {
+.c-level__record,
+.c-level__best {
   font-size: 13px;
+}
+
+.c-level__best {
+  color: var(--text-muted);
 }
 
 .c-level__record strong {

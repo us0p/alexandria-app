@@ -34,6 +34,11 @@
   text-decoration: none;
 }
 
+/* A long Topic name gives way to the level chip and the count. */
+.c-sidenav__name {
+  flex: 1 1 auto;
+}
+
 .c-sidenav__link:hover {
   background: var(--surface-2);
 }
