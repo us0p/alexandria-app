@@ -43,7 +43,7 @@ func TestCorrectionOffersTheSidePanel(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := post(t, srv, "/review/answer", url.Values{"block": {b.ID}, "position": {"0"}, "answer": {"não lembro"}}).Body.String()
-	mustContain(t, body, `class="c-split"`, `id="side-panel"`, `hx-get="/review/panel?path=recursion.md"`,
+	mustContain(t, body, `class="c-split"`, `id="side-panel"`, `hx-get="/review/panel?chat=answer%3A`,
 		`hx-target="#side-panel"`, "Editar nota", "data-panel-open")
 	mustContain(t, do(t, srv, http.MethodGet, "/").Body.String(), "/static/js/panel.js")
 	// The panel starts closed: the template does not include it.

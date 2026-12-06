@@ -76,6 +76,9 @@
     {{if .Sources}}<p class="c-doubt__answer-title">{{t "doubts.sources"}}</p>
     <ul class="c-doubt__sources">{{range .Sources}}<li><a class="c-reader__link" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{if .Title}}{{.Title}}{{else}}{{.URL}}{{end}}</a></li>{{end}}</ul>{{end}}
   </div>{{else}}{{if and .CanAsk .NoSearch (not .Running)}}<p class="c-field__hint">{{t "doubts.no_search"}}</p>{{end}}{{end}}
+  {{if .Chat}}{{template "chat" .Chat}}{{else if .ChatRef}}<div id="doubt-chat-{{.ID}}" class="c-doubt__chat">
+    <button class="c-button c-button--ghost" type="button" hx-get="/chat?ref={{.ChatRef}}" hx-target="#doubt-chat-{{.ID}}" hx-swap="innerHTML">{{t "chat.open_doubt"}}{{if .ChatCount}} <span class="c-count">{{.ChatCount}}</span>{{end}}</button>
+  </div>{{end}}
   {{if eq .Mode "delete"}}
   <div class="c-doubt__confirm o-stack" role="alertdialog" aria-label="{{t "doubts.delete_confirm"}}">
     <p>{{t "doubts.delete_confirm"}}</p>

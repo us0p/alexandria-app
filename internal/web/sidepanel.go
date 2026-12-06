@@ -114,10 +114,29 @@ func (s *Server) renderPanel(w http.ResponseWriter, p sidePanel) {
 	s.render(w, http.StatusOK, "sidePanel", p)
 }
 
-// handlePanel opens the side panel for the Note at ?path=.
+// handlePanel opens the side panel of a Correction: the "Conversa" tab for
+// the conversation at ?chat= (a Ref), first, and the "Nota" tab for the Note
+// at ?path=. ?tab=chat opens on the conversation ("Conversar"); otherwise the
+// Note shows first, as "Editar nota" asks. A panel with neither a Ref nor a
+// path is the editor of an empty path, which says it cannot open it.
 func (s *Server) handlePanel(w http.ResponseWriter, r *http.Request) {
-	p := s.notePaneFor(r.Context(), r.URL.Query().Get("path"))
-	s.renderPanel(w, sidePanel{Active: "note", Tabs: []panelTab{s.notePanelTab(p)}})
+	q := r.URL.Query()
+	path, ref := q.Get("path"), q.Get("chat")
+	var p sidePanel
+	if ref != "" {
+		if tab, ok := s.chatTab(r.Context(), ref); ok {
+			p.Tabs = append(p.Tabs, tab)
+			p.Active = tab.Key
+		}
+	}
+	if path != "" || len(p.Tabs) == 0 {
+		note := s.notePanelTab(s.notePaneFor(r.Context(), path))
+		p.Tabs = append(p.Tabs, note)
+		if q.Get("tab") != "chat" || len(p.Tabs) == 1 {
+			p.Active = note.Key
+		}
+	}
+	s.renderPanel(w, p)
 }
 
 // handleNotePane reloads the editor from disk ("Recarregar").

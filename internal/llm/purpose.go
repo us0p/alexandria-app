@@ -19,4 +19,5 @@ const (
 	PurposeWarningFix         = "warning_fix"
 	PurposeEditRegeneration   = "edit_regeneration"
 	PurposeDoubtAnswer        = "doubt_answer"
+	PurposeQuestionChat       = "question_chat"
 )

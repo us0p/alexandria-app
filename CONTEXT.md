@@ -129,6 +129,10 @@ _Avoid_: Practice, drill
 A question or open point the user writes down to come back to later, optionally linked to a Note or a Question. It is not part of the knowledge base, is never asked or corrected, and the model answers it only when the user asks.
 _Avoid_: Note, flag, bookmark
 
+**Conversation**:
+The thread of messages between the user and the model about a Question, opened from its Correction ("Conversar") and kept per Question, so it is the same whenever the Question comes up again. The model sees the Question, the expected answer, the user's answer, the Correction, the Claim and the Note's passage, answers in the App Language and searches the web when its provider can. A Conversation can be saved as a Doubt, which then shows the same thread and goes on with it.
+_Avoid_: Chat, session
+
 **Dispute**:
 The user's objection to a specific Correction. It overturns that Correction and counts as evidence against the Question's Correctness.
 _Avoid_: Appeal, contest
@@ -231,6 +235,6 @@ The interface in Portuguese uses these names. Code, docs and the English interfa
 | Coin / Daily Mission / Achievement / Shop | Moeda / Missão do dia / Conquista / Loja |
 | Topic Level / Knowledge Level | Nível do Tópico / Nível de conhecimento |
 | App Language / Translation / AI Cost | Idioma / Tradução / Consumo de IA |
-| Skip / Doubt | Pular / Dúvida |
+| Skip / Doubt / Conversation | Pular / Dúvida / Conversa |
 | Focus / Focus Session | Foco / Sessão de foco |
 | Ignored Folder | Pasta ignorada |

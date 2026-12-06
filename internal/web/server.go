@@ -184,6 +184,7 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 	s.registerFocus()
 	s.registerRereads()
 	s.registerDoubts()
+	s.registerChat()
 	s.registerNoteEdits()
 	s.registerChallenges()
 	s.registerContinuity()

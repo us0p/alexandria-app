@@ -26,7 +26,7 @@ type Doubts struct{}
 func (Doubts) Name() string { return "doubts" }
 
 // Version implements cache.Projector.
-func (Doubts) Version() int { return 1 }
+func (Doubts) Version() int { return 2 }
 
 // Migrate implements cache.Projector.
 func (Doubts) Migrate(ctx context.Context, tx *sql.Tx) error {
@@ -38,6 +38,7 @@ func (Doubts) Migrate(ctx context.Context, tx *sql.Tx) error {
 		note_path        TEXT NOT NULL,
 		topics           TEXT NOT NULL,
 		question_id      TEXT NOT NULL,
+		thread           TEXT NOT NULL DEFAULT '',
 		snap_prompt      TEXT NOT NULL,
 		snap_answer      TEXT NOT NULL,
 		snap_correction  TEXT NOT NULL,
@@ -125,10 +126,10 @@ func applyDoubtCreated(ctx context.Context, tx *sql.Tx, e eventlog.Event, c doub
 		snap = *c.Snapshot
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO doubts
-		(id, text, state, note_path, topics, question_id, snap_prompt, snap_answer, snap_correction, at_ns)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		(id, text, state, note_path, topics, question_id, thread, snap_prompt, snap_answer, snap_correction, at_ns)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO NOTHING`,
-		e.ID, text, doubt.Open, c.NotePath, topics, c.QuestionID, snap.Prompt, snap.Answer, snap.Correction, e.At.UnixNano())
+		e.ID, text, doubt.Open, c.NotePath, topics, c.QuestionID, c.Thread, snap.Prompt, snap.Answer, snap.Correction, e.At.UnixNano())
 	return err
 }
 
@@ -168,7 +169,7 @@ func applyDoubtAnswer(ctx context.Context, tx *sql.Tx, a doubt.AnswerRecorded) e
 	return err
 }
 
-const doubtColumns = `id, text, state, note_path, topics, question_id, snap_prompt, snap_answer, snap_correction, at_ns,
+const doubtColumns = `id, text, state, note_path, topics, question_id, thread, snap_prompt, snap_answer, snap_correction, at_ns,
 	answer_text, answer_searched, answer_sources, answer_model`
 
 func scanDoubts(rows *sql.Rows) ([]doubt.Doubt, error) {
@@ -183,7 +184,7 @@ func scanDoubts(rows *sql.Rows) ([]doubt.Doubt, error) {
 			sources  string
 			model    string
 		)
-		if err := rows.Scan(&d.ID, &d.Text, &d.State, &d.NotePath, &topics, &d.QuestionID,
+		if err := rows.Scan(&d.ID, &d.Text, &d.State, &d.NotePath, &topics, &d.QuestionID, &d.Thread,
 			&d.Snapshot.Prompt, &d.Snapshot.Answer, &d.Snapshot.Correction, &d.CreatedAtNS,
 			&answer, &searched, &sources, &model); err != nil {
 			return nil, fmt.Errorf("read doubts: %w", err)
@@ -215,6 +216,20 @@ func DoubtsIn(ctx context.Context, q Querier, st doubt.State) ([]doubt.Doubt, er
 // DoubtByID returns one Doubt.
 func DoubtByID(ctx context.Context, q Querier, id string) (doubt.Doubt, bool, error) {
 	rows, err := q.QueryContext(ctx, `SELECT `+doubtColumns+` FROM doubts WHERE id = ?`, id)
+	if err != nil {
+		return doubt.Doubt{}, false, fmt.Errorf("read doubt: %w", err)
+	}
+	ds, err := scanDoubts(rows)
+	if err != nil || len(ds) == 0 {
+		return doubt.Doubt{}, false, err
+	}
+	return ds[0], true, nil
+}
+
+// DoubtByThread returns the Doubt saved from a conversation, or false when
+// none was. The oldest wins when two devices saved the same thread.
+func DoubtByThread(ctx context.Context, q Querier, thread string) (doubt.Doubt, bool, error) {
+	rows, err := q.QueryContext(ctx, `SELECT `+doubtColumns+` FROM doubts WHERE thread = ? AND thread <> '' ORDER BY at_ns, id LIMIT 1`, thread)
 	if err != nil {
 		return doubt.Doubt{}, false, fmt.Errorf("read doubt: %w", err)
 	}

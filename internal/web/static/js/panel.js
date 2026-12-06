@@ -38,7 +38,7 @@
   document.addEventListener("htmx:afterSwap", function (e) {
     var t = e.detail && e.detail.target;
     if (!t || t.id !== "side-panel") return;
-    var f = t.querySelector("textarea");
+    var f = t.querySelector(".c-sidepanel__pane:not([hidden]) textarea:not([disabled])");
     if (f) f.focus({ preventScroll: false });
   });
 })();

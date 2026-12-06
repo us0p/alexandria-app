@@ -1,0 +1,123 @@
+/* Conversation with the model: the "Conversa" tab of the side panel and the
+   thread of a Doubt. */
+.c-chat {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.c-chat__log {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-height: 26rem;
+  overflow-y: auto;
+  padding-right: var(--space-1);
+}
+
+.c-chat__empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.c-chat__msg {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: 92%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+}
+
+.c-chat__msg--user {
+  align-self: flex-end;
+  background: var(--surface-3);
+}
+
+.c-chat__msg--ai {
+  align-self: flex-start;
+  background: var(--surface-2);
+}
+
+.c-chat__who {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.c-chat__time {
+  font-weight: 400;
+}
+
+.c-chat__text {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.c-chat__sources {
+  font-size: 13px;
+}
+
+.c-chat__sources-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.c-chat__sources ul {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.c-chat__warn {
+  margin: 0;
+  font-size: 12px;
+  color: var(--accent-partial-text);
+}
+
+.c-chat__warn--box {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  font-size: 13px;
+}
+
+.c-chat__busy {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.c-chat__failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-chat__failed .c-notice {
+  margin: 0;
+  flex: 1 1 12rem;
+}
+
+.c-chat__actions {
+  flex-wrap: wrap;
+}
+
+.c-chat__actions:empty {
+  display: none;
+}
+
+.c-chat__input {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+}
+
+.c-doubt__chat {
+  display: flex;
+}

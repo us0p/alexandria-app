@@ -369,7 +369,7 @@ func TestUsageCatalogKeysExist(t *testing.T) {
 	for _, p := range []string{
 		llm.PurposeUnknown, llm.PurposeClaimExtraction, llm.PurposeRevalidation, llm.PurposeQuestionGeneration,
 		llm.PurposeQuestionRewrite, llm.PurposeCorrection, llm.PurposeLinkInference, llm.PurposeContradiction,
-		llm.PurposeNoteCorrection, llm.PurposeTranslation, llm.PurposeWarningFix,
+		llm.PurposeNoteCorrection, llm.PurposeTranslation, llm.PurposeWarningFix, llm.PurposeQuestionChat,
 	} {
 		if !i18n.Exists(i18n.PTBR, "usage.purpose."+p) {
 			t.Errorf("purpose %q has no label", p)

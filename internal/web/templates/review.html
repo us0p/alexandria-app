@@ -144,6 +144,7 @@
       <button class="c-button c-button--ghost" type="submit" data-shortcut="dispute" aria-keyshortcuts="C">{{t "review.dispute"}} {{template "kbdHint" "C"}}</button>{{template "help" "dispute"}}
     </form>
     {{end}}
+    {{if .ChatHref}}<button class="c-button c-button--ghost" type="button" hx-get="{{.ChatHref}}" hx-target="#side-panel" hx-swap="innerHTML" aria-controls="side-panel" data-panel-open>{{t "review.chat"}}{{if .ChatCount}} <span class="c-count">{{.ChatCount}}</span>{{end}}</button>{{end}}
     {{if .EditHref}}<button class="c-button c-button--ghost" type="button" hx-get="{{.EditHref}}" hx-target="#side-panel" hx-swap="innerHTML" aria-controls="side-panel" data-panel-open>{{t "review.edit_note"}}</button>{{end}}
     {{if .NoteReported}}<span class="c-chip c-chip--small c-chip--info">{{t "review.note_reported"}}</span>{{end}}
   </div>

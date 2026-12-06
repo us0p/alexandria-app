@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/us0p/alexandria-app/internal/chat"
 	"github.com/us0p/alexandria-app/internal/doubt"
 	"github.com/us0p/alexandria-app/internal/workspace"
 )
@@ -119,6 +120,11 @@ type doubtItem struct {
 	NoSearch bool
 	// Err is why the last answer failed, said once.
 	Err string
+	// Chat is the conversation of a Doubt saved from one, shown open;
+	// ChatRef and ChatCount offer to open the others.
+	Chat      *chatView
+	ChatRef   string
+	ChatCount int
 	// Notes feed the Note picker of the edit form.
 	Notes []noteOption
 }
@@ -186,6 +192,7 @@ func (s *Server) doubtItemFor(dw DoubtWorkspace, d doubt.Doubt, ai workspace.Dou
 	if mode == "edit" {
 		it.Notes = s.noteOptions()
 	}
+	s.doubtChat(&it, d)
 	return it
 }
 
@@ -407,4 +414,24 @@ func (s *Server) handleReviewDoubt(w http.ResponseWriter, r *http.Request) {
 		v.Notice = s.doubtNotice(err)
 	}
 	s.showReview(w, r, v)
+}
+
+// doubtChat gives a Doubt its conversation: open when the Doubt was saved
+// from one, a button to start one otherwise.
+func (s *Server) doubtChat(it *doubtItem, d doubt.Doubt) {
+	cw := s.chatWorkspace()
+	if cw == nil || it.Mode != "" {
+		return
+	}
+	ref := chat.DoubtRef(d.ID)
+	if d.Thread != "" {
+		if v, err := s.chatViewFor(context.Background(), cw, ref); err == nil {
+			it.Chat = &v
+		}
+		return
+	}
+	it.ChatCount, _ = cw.ChatMessageCount(context.Background(), ref)
+	if it.CanAsk || it.ChatCount > 0 {
+		it.ChatRef = ref
+	}
 }

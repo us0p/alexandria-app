@@ -1,0 +1,51 @@
+{{/* The conversation with the model about a Question or a Doubt (see chat.go).
+     Used by the "Conversa" tab of the side panel and by the Doubts list. */}}
+{{define "chat"}}<section id="{{.DomID}}" class="c-chat o-stack" data-chat aria-label="{{t "chat.label"}}"{{if .Running}} hx-get="{{.PollHref}}" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML"{{end}}>
+  {{template "notice" .Notice}}
+  <div class="c-chat__log" role="log" aria-live="polite" aria-label="{{t "chat.log"}}" data-chat-log>
+    {{range .Messages}}<article class="c-chat__msg {{if .User}}c-chat__msg--user{{else}}c-chat__msg--ai{{end}}">
+      <p class="c-chat__who">{{if .User}}{{t "chat.who_user"}}{{else}}{{t "chat.who_ai"}}{{end}} <time class="c-chat__time">{{.Time}}</time></p>
+      <p class="c-chat__text">{{.Text}}</p>
+      {{if .Sources}}<div class="c-chat__sources">
+        <p class="c-chat__sources-title">{{t "chat.sources"}}</p>
+        <ul>{{range .Sources}}<li><a class="c-reader__link" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{if .Title}}{{.Title}}{{else}}{{.URL}}{{end}}</a></li>{{end}}</ul>
+      </div>{{end}}
+      {{if .NoSearch}}<p class="c-chat__warn">{{t "chat.answer_no_search"}}</p>{{end}}
+    </article>
+    {{else}}<p class="c-chat__empty">{{t "chat.empty"}}</p>{{end}}
+    {{if .Running}}<p class="c-chat__busy" role="status">{{t "chat.thinking"}}</p>{{end}}
+  </div>
+  {{with .Failed}}<div class="c-chat__failed" role="alert">
+    <p class="c-notice c-notice--error"><span class="c-notice__label">{{t "notice.error"}}</span> {{.}}</p>
+    <form method="post" action="/chat/retry" hx-post="/chat/retry" hx-target="closest [data-chat]" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <input type="hidden" name="ref" value="{{$.Ref}}">
+      <button class="c-button c-button--ghost" type="submit">{{t "chat.retry"}}</button>
+    </form>
+  </div>{{end}}
+  {{/* The action row: what the conversation can do besides talking. */}}
+  <div class="c-chat__actions o-cluster" data-chat-actions>
+    {{if .DoubtSaved}}<span class="c-chip c-chip--small c-chip--info">{{t "chat.doubt_saved"}}</span> <a class="c-correction__link" href="{{.DoubtHref}}">{{t "chat.doubt_link"}}</a>
+    {{else if .CanSaveDoubt}}<form method="post" action="/chat/doubt" hx-post="/chat/doubt" hx-target="closest [data-chat]" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <input type="hidden" name="ref" value="{{.Ref}}">
+      <button class="c-button c-button--ghost c-button--small" type="submit">{{t "chat.save_doubt"}}</button>
+    </form>{{end}}
+    {{range .Actions}}<form method="post" action="{{.Post}}" hx-post="{{.Post}}" hx-target="closest [data-chat]" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <input type="hidden" name="ref" value="{{$.Ref}}">
+      <button class="c-button c-button--ghost c-button--small" type="submit">{{.Label}}</button>
+    </form>{{end}}
+  </div>
+  {{with .Inline}}<div class="c-chat__inline" data-chat-inline>{{.}}</div>{{end}}
+  {{if .CanSend}}
+  {{if .NoSearch}}<p class="c-chat__warn c-chat__warn--box" role="note">{{t "chat.no_search"}}</p>{{end}}
+  <form class="c-chat__form o-stack" method="post" action="/chat/send" hx-post="/chat/send" hx-target="closest [data-chat]" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
+    <input type="hidden" name="ref" value="{{.Ref}}">
+    <label class="u-visually-hidden" for="{{.DomID}}-text">{{t "chat.input_label"}}</label>
+    <textarea id="{{.DomID}}-text" class="c-field__input c-chat__input" name="text" rows="2" placeholder="{{t "chat.input_hint"}}" data-chat-input autocomplete="off"{{if .Running}} disabled{{end}}>{{.Draft}}</textarea>
+    <div class="o-cluster">
+      <button class="c-button c-button--primary" type="submit"{{if .Running}} disabled{{end}}>{{t "chat.send"}}</button>
+    </div>
+  </form>
+  {{else}}<p class="c-field__hint">{{t "chat.unavailable"}}</p>{{end}}
+</section>{{end}}
+
+{{define "chatGone"}}<section id="{{.DomID}}" class="c-chat o-stack" data-chat>{{template "notice" .Notice}}</section>{{end}}
