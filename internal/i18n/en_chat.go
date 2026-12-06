@@ -39,5 +39,33 @@ func enChat() Catalog {
 		"chat.save_empty":         "Write a message before saving the conversation.",
 		"chat.save_error":         "The conversation could not be saved as a Doubt.",
 		"chat.unavailable_screen": "Conversations are not available in this Library.",
+
+		// A change to the Note proposed from the conversation (T15).
+		"usage.purpose.note_change_from_chat": "Note changes asked in conversations",
+		"edits.kind_chat":                     "Change from the conversation",
+
+		"chat.edit_ask":            "Ask for a change to the Note",
+		"chat.edit_instruction":    "What to change (optional)",
+		"chat.edit_instruction_ph": "Leave it empty and the AI proposes from the conversation.",
+		"chat.edit_ask_submit":     "Ask for the change",
+		"chat.edit_title":          "Change proposed to the Note",
+		"chat.edit_your_request":   "Your request: {text}",
+		"chat.edit_thinking":       "The AI is preparing the change to the Note…",
+		"chat.edit_error":          "The AI did not propose the change: {detail}",
+		"chat.edit_nothing":        "The AI saw nothing to change in the Note from the conversation. Say what to change and try again.",
+		"chat.edit_too_long":       "The Note is too long to propose a change from the conversation.",
+		"chat.edit_retry":          "Try again",
+		"chat.edit_approve":        "Approve",
+		"chat.edit_stays":          "If you do not decide, the change waits in Change Review.",
+		"chat.edit_reject_hint":    "With a reason, the AI proposes another change in its place.",
+		"chat.edit_pending":        "This Note already has a proposed change: approve or reject it before asking for another.",
+		"chat.edit_applied":        "Change applied to the Note.",
+		"chat.edit_conflict":       "The Note changed since the proposal, so the change became a conflict and nothing was written.",
+		"chat.edit_conflict_link":  "See Edit Conflicts",
+		"chat.edit_gone":           "This change is no longer waiting for a decision.",
+		"chat.edit_rejected":       "Change rejected.",
+		"chat.edit_rejected_ask":   "Change rejected; the AI is proposing another.",
+		"chat.edit_no_note":        "This conversation has no Note to change.",
+		"chat.edit_write_error":    "Could not ask for or decide the change to the Note.",
 	}
 }

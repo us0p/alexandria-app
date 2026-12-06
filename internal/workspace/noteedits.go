@@ -586,6 +586,9 @@ func (w *Workspace) recordRejection(ctx context.Context, id, reason string) (pro
 
 // regenerate asks the model for another edit for the target of old.
 func (w *Workspace) regenerate(ctx context.Context, old projection.EditRow, rej *noteedit.Rejection) (noteedit.Edit, error) {
+	if old.Kind == noteedit.KindChat {
+		return w.regenerateChatEdit(ctx, old, rej)
+	}
 	if old.Kind == noteedit.KindCorrection {
 		row, ok, err := projection.ClaimByID(ctx, w.cache.DB(), old.ClaimID)
 		if err != nil {

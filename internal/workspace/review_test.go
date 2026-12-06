@@ -79,6 +79,9 @@ type fakeLLM struct {
 	// chat answers the conversation about a Question (T12); the fake
 	// reports the web search capability of this provider.
 	chat llm.Provider
+	// change answers the proposal of a change to a Note from a
+	// conversation (T15).
+	change llm.Provider
 }
 
 // SupportsWebSearch implements llm.WebSearcher with the chat provider's.
@@ -144,6 +147,11 @@ func (f *fakeLLM) Generate(_ context.Context, req llm.Request) (llm.Response, er
 			return llm.Response{}, errors.New("no chat provider")
 		}
 		return f.chat.Generate(context.Background(), req)
+	case noteedit.ChatEditPrompt, noteedit.ChatEditPrompt + noteedit.RejectionPrompt:
+		if f.change == nil {
+			return llm.Response{}, errors.New("no note change provider")
+		}
+		return f.change.Generate(context.Background(), req)
 	case questions.RewritePrompt:
 		if f.rewrite == nil {
 			return llm.Response{}, errors.New("no rewrite provider")

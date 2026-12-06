@@ -1,6 +1,6 @@
 {{/* The conversation with the model about a Question or a Doubt (see chat.go).
      Used by the "Conversa" tab of the side panel and by the Doubts list. */}}
-{{define "chat"}}<section id="{{.DomID}}" class="c-chat o-stack" data-chat aria-label="{{t "chat.label"}}"{{if .Running}} hx-get="{{.PollHref}}" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML"{{end}}>
+{{define "chat"}}<section id="{{.DomID}}" class="c-chat o-stack" data-chat aria-label="{{t "chat.label"}}"{{if .Polling}} hx-get="{{.PollHref}}" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML"{{end}}>
   {{template "notice" .Notice}}
   <div class="c-chat__log" role="log" aria-live="polite" aria-label="{{t "chat.log"}}" data-chat-log>
     {{range .Messages}}<article class="c-chat__msg {{if .User}}c-chat__msg--user{{else}}c-chat__msg--ai{{end}}">
@@ -29,10 +29,20 @@
       <input type="hidden" name="ref" value="{{.Ref}}">
       <button class="c-button c-button--ghost c-button--small" type="submit">{{t "chat.save_doubt"}}</button>
     </form>{{end}}
-    {{range .Actions}}<form method="post" action="{{.Post}}" hx-post="{{.Post}}" hx-target="closest [data-chat]" hx-swap="outerHTML" hx-disabled-elt="find button">
+    {{range .Actions}}{{if .Field}}<details class="c-chat__ask">
+      <summary class="c-button c-button--ghost c-button--small">{{.Label}}</summary>
+      <form class="c-chat__ask-form o-stack" method="post" action="{{.Post}}" hx-post="{{.Post}}" hx-target="closest [data-chat]" hx-swap="outerHTML" hx-disabled-elt="find button">
+        <input type="hidden" name="ref" value="{{$.Ref}}">
+        <label class="c-field">
+          <span class="c-field__label">{{.FieldLabel}}</span>
+          <textarea class="c-field__input" name="{{.Field}}" rows="2" placeholder="{{.Placeholder}}" autocomplete="off"></textarea>
+        </label>
+        <div class="o-cluster"><button class="c-button c-button--primary c-button--small" type="submit">{{.Submit}}</button></div>
+      </form>
+    </details>{{else}}<form method="post" action="{{.Post}}" hx-post="{{.Post}}" hx-target="closest [data-chat]" hx-swap="outerHTML" hx-disabled-elt="find button">
       <input type="hidden" name="ref" value="{{$.Ref}}">
       <button class="c-button c-button--ghost c-button--small" type="submit">{{.Label}}</button>
-    </form>{{end}}
+    </form>{{end}}{{end}}
   </div>
   {{with .Inline}}<div class="c-chat__inline" data-chat-inline>{{.}}</div>{{end}}
   {{if .CanSend}}

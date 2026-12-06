@@ -1,0 +1,43 @@
+{{/* The change to the Note a conversation proposes (see chatedit.go): shown under
+     the thread, inside the component, which replaces itself on every call. */}}
+{{define "chatEdit"}}<div class="c-chatedit o-stack">
+  {{if .Running}}<p class="c-chat__busy" role="status">{{t "chat.edit_thinking"}}</p>{{end}}
+  {{with .Failed}}<div class="c-chat__failed" role="alert">
+    <p class="c-notice c-notice--error"><span class="c-notice__label">{{t "notice.error"}}</span> {{.}}</p>
+    <form method="post" action="/chat/edit/retry" hx-post="/chat/edit/retry" hx-target="closest [data-chat]" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <input type="hidden" name="ref" value="{{$.Ref}}">
+      <button class="c-button c-button--ghost" type="submit">{{t "chat.edit_retry"}}</button>
+    </form>
+  </div>{{end}}
+  {{with .Pending}}<article class="c-chatedit__box o-stack" aria-label="{{t "chat.edit_title"}}" data-chat-edit>
+    <header class="c-chatedit__header">
+      <h3 class="c-chatedit__title">{{t "chat.edit_title"}}</h3>
+      <span class="c-diffstat"><span class="c-diffstat__del">−{{.Removed}}</span> <span class="c-diffstat__add">+{{.Added}}</span></span>
+    </header>
+    <p class="c-chatedit__reason">{{.Reason}}</p>
+    {{with .Instruction}}<p class="c-review-edit__comment">{{t "chat.edit_your_request" "text" .}}</p>{{end}}
+    <div class="c-chatedit__diff">{{template "sideBySide" .Rows}}</div>
+    <form class="c-chatedit__decide o-cluster" method="post" action="/chat/edit/approve" hx-post="/chat/edit/approve" hx-target="closest [data-chat]" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <input type="hidden" name="ref" value="{{$.Ref}}">
+      <input type="hidden" name="id" value="{{.ID}}">
+      <button class="c-button c-button--primary c-button--small" type="submit">{{t "chat.edit_approve"}}</button>
+    </form>
+    <details class="c-review-edit__reject">
+      <summary class="c-button c-button--ghost c-button--small">{{t "edits.reject"}}</summary>
+      <form class="o-stack c-review-edit__reject-box" method="post" action="/chat/edit/reject" hx-post="/chat/edit/reject" hx-target="closest [data-chat]" hx-swap="outerHTML" hx-disabled-elt="find button">
+        <input type="hidden" name="ref" value="{{$.Ref}}">
+        <input type="hidden" name="id" value="{{.ID}}">
+        <label class="c-field">
+          <span class="c-field__label">{{t "edits.reject_label"}}</span>
+          <textarea class="c-field__input" name="reason" rows="2" autocomplete="off"></textarea>
+        </label>
+        <div class="c-review-edit__reject-actions">
+          <button class="c-button c-button--primary c-button--small" type="submit" name="mode" value="ask">{{t "edits.reject_ask"}}</button>
+          <button class="c-button c-button--ghost c-button--small" type="submit" name="mode" value="drop" formnovalidate>{{t "edits.reject_drop"}}</button>
+        </div>
+        <p class="c-field__hint">{{t "chat.edit_reject_hint"}}</p>
+      </form>
+    </details>
+    <p class="c-field__hint">{{t "chat.edit_stays"}}</p>
+  </article>{{end}}
+</div>{{end}}

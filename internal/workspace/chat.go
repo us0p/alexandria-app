@@ -165,10 +165,14 @@ type chatRuns struct {
 	mu      sync.Mutex
 	running map[string]bool
 	failed  map[string]error
-	wg      sync.WaitGroup
-	cancel  context.CancelFunc
-	ctx     context.Context
-	closed  bool
+	// edits and editFailed track the proposals of a change to a Note from
+	// a conversation (chatedit.go), by Note path.
+	edits      map[string]bool
+	editFailed map[string]chatEditFailure
+	wg         sync.WaitGroup
+	cancel     context.CancelFunc
+	ctx        context.Context
+	closed     bool
 }
 
 func (c *chatRuns) context() (context.Context, bool) {

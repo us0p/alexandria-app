@@ -196,7 +196,14 @@ func Cap(text string, limit int) string {
 
 // History writes the thread for the model, keeping the newest messages that
 // fit in MaxHistory characters (and always the last one).
-func History(msgs []Message) string {
+func History(msgs []Message) string { return history(msgs, false) }
+
+// HistoryWithSources is History with the web pages an answer cited listed
+// after it, for the model that proposes a change to the Note from the
+// conversation.
+func HistoryWithSources(msgs []Message) string { return history(msgs, true) }
+
+func history(msgs []Message, sources bool) string {
 	var lines []string
 	size := 0
 	for i := len(msgs) - 1; i >= 0; i-- {
@@ -205,6 +212,13 @@ func History(msgs []Message) string {
 			who = "Tutor"
 		}
 		l := who + ": " + msgs[i].Text
+		if sources && len(msgs[i].Sources) > 0 {
+			var urls []string
+			for _, src := range msgs[i].Sources {
+				urls = append(urls, strings.TrimSpace(src.Title+" "+src.URL))
+			}
+			l += "\n[sources: " + strings.Join(urls, "; ") + "]"
+		}
 		size += utf8.RuneCountInString(l)
 		if size > MaxHistory && len(lines) > 0 {
 			break

@@ -121,3 +121,53 @@
 .c-doubt__chat {
   display: flex;
 }
+
+/* "Pedir mudança na nota": the button opens a small form, and the proposed
+   change shows under the thread with its diff. */
+.c-chat__ask[open] {
+  flex-basis: 100%;
+}
+
+.c-chat__ask-form {
+  margin-top: var(--space-2);
+}
+
+.c-chatedit__box {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--surface-1);
+  padding: var(--space-3);
+  min-width: 0;
+}
+
+.c-chatedit__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.c-chatedit__title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.c-chatedit__reason {
+  margin: 0;
+}
+
+/* The diff is compact: smaller type, and it scrolls sideways on a narrow
+   panel rather than squeezing the lines. */
+.c-chatedit__diff {
+  overflow-x: auto;
+}
+
+.c-chatedit__diff .c-diff {
+  font-size: 12px;
+  min-width: 28rem;
+}
+
+.c-chatedit__diff .c-diff__col-no {
+  width: 2.5em;
+}

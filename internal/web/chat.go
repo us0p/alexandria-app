@@ -82,6 +82,9 @@ type chatView struct {
 	CanSaveDoubt bool
 	DoubtSaved   bool
 	DoubtHref    string
+	// Polling is true while the model works on anything of the component, an
+	// answer or a change to the Note: it polls itself until it is done.
+	Polling bool
 	// Actions are the extra buttons of the action row (see the hook above).
 	Actions []chatAction
 	// Inline is HTML shown under the thread (see the hook above).
@@ -103,10 +106,11 @@ type chatMessage struct {
 type chatAction struct {
 	Label string
 	Post  string
+	// Field, when set, makes the button open a small form with an optional
+	// text field of that name (FieldLabel, Placeholder) and Submit as the
+	// button that posts.
+	Field, FieldLabel, Placeholder, Submit string
 }
-
-// chatActions returns the extra buttons of the action row: none yet.
-func (s *Server) chatActions(_ string) []chatAction { return nil }
 
 // chatDomID is the id of the component of a Ref: it is unique on a page that
 // lists several (the Doubts).
@@ -153,6 +157,7 @@ func (s *Server) chatViewFor(ctx context.Context, cw ChatWorkspace, ref string) 
 	}
 	run := cw.ChatRun(sub.Thread)
 	v.Running = run.Running
+	v.Polling = run.Running
 	if !run.Running && len(msgs) > 0 && msgs[len(msgs)-1].Role == chat.User {
 		if run.Err != nil {
 			s.log.Warn("chat answer", "ref", ref, "err", run.Err)
@@ -167,7 +172,7 @@ func (s *Server) chatViewFor(ctx context.Context, cw ChatWorkspace, ref string) 
 	if sub.DoubtID != "" {
 		v.DoubtSaved, v.DoubtHref = true, "/doubts"
 	}
-	v.Actions = s.chatActions(ref)
+	s.chatEditState(ctx, &v, sub)
 	return v, nil
 }
 
@@ -184,6 +189,8 @@ func (s *Server) chatNotice(err error) *notice {
 		return s.fail("chat.gone")
 	case errors.Is(err, workspace.ErrCorrectionOff):
 		return s.fail("chat.unavailable")
+	case errors.Is(err, workspace.ErrChatNoNote):
+		return s.fail("chat.edit_no_note")
 	}
 	s.log.Error("chat", "err", err)
 	return s.fail("chat.write_error")
