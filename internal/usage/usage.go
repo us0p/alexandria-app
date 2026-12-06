@@ -113,7 +113,7 @@ func Recording(p llm.Provider, r Recorder) llm.Provider {
 	if p == nil {
 		return nil
 	}
-	return llm.ProviderFunc(func(ctx context.Context, req llm.Request) (llm.Response, error) {
+	return llm.Wrap(p, func(ctx context.Context, req llm.Request) (llm.Response, error) {
 		resp, err := p.Generate(ctx, req)
 		if err == nil {
 			_ = r.Record(context.WithoutCancel(ctx), req, resp)
