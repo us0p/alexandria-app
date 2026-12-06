@@ -59,6 +59,8 @@ type settingsView struct {
 	Models *modelsView
 	// Usage is the AI Cost card; nil when no Library is open.
 	Usage *usageView
+	// Folders is the "Pastas estudadas" card; nil when no Library is open.
+	Folders *foldersView
 }
 
 func (s *Server) settingsPage(q url.Values) appView {
@@ -70,6 +72,7 @@ func (s *Server) settingsScreen(n *notice, provider string) appView {
 	s.mu.Lock()
 	open := s.current != nil
 	s.mu.Unlock()
+	v.Folders = s.savedFoldersCard()
 	if s.settings == nil {
 		v.Notice = s.fail("settings.unavailable")
 		return appView{Open: open, Screen: "settings", Settings: &v}
@@ -407,4 +410,19 @@ func (s *Server) describeLLMError(err error) string {
 	default:
 		return s.t("llm.unexpected", "err", err.Error())
 	}
+}
+
+// savedFoldersCard is the "Pastas estudadas" card as saved, or nil.
+func (s *Server) savedFoldersCard() *foldersView {
+	f := s.ignoredFoldersOf()
+	if f == nil {
+		return nil
+	}
+	ignored, err := f.IgnoredFolders(context.Background())
+	if err != nil {
+		s.log.Error("read ignored folders", "err", err)
+		return nil
+	}
+	v, _ := s.foldersCard(context.Background(), ignored)
+	return v
 }

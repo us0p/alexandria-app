@@ -20,6 +20,7 @@ func enCatalog() Catalog {
 		enUsage(),
 		enHelp(),
 		enShortcuts(),
+		enFolders(),
 	)
 }
 

@@ -68,6 +68,10 @@ func (s *Server) claimsFor(ctx context.Context, path string) (*claimsView, int) 
 		v.Problem, v.ProblemLevel = s.t("claims.read_status_error"), "error"
 		return v, http.StatusInternalServerError
 	}
+	if x.Ignored {
+		v.Problem, v.ProblemLevel = s.t("claims.ignored"), "info"
+		return v, http.StatusOK
+	}
 	v.Status, v.StatusLabel = x.Status, s.statusLabel(x.Status)
 	v.Excluded = x.Excluded
 	switch x.Status {

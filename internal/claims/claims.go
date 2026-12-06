@@ -67,7 +67,18 @@ const (
 	// ReasonFailedRevalidation: the Note changed and its new text no
 	// longer supports the Claim.
 	ReasonFailedRevalidation = "failed-revalidation"
+	// ReasonIgnoredFolder: the Note lies in an Ignored Folder (ADR 0010).
+	// Unlike the others, it is undone when the folder is included again:
+	// see Restored.
+	ReasonIgnoredFolder = "ignored-folder"
 )
+
+// Restored records that Claims retired with ReasonIgnoredFolder take part
+// in sessions again, with their history, because their Note is no longer in
+// an Ignored Folder. Claims retired for any other reason are not touched.
+type Restored struct {
+	ClaimIDs []string `json:"claimIds"`
+}
 
 // SupersededDuplicate says why a Claim never became active: two devices
 // extracted the same Note version before their logs synced, and the other
@@ -111,6 +122,7 @@ type NoteExtracted struct {
 var (
 	ExtractedKind = eventlog.NewKind[Claim]("claim.extracted", 1)
 	RetiredKind   = eventlog.NewKind[Retired]("claim.retired", 1)
+	RestoredKind  = eventlog.NewKind[Restored]("claim.restored", 1)
 	// NoteExtractedKind v2 adds Kept and Retired (Revalidation).
 	NoteExtractedKind = eventlog.NewKind[NoteExtracted]("claim.note_extracted", 2)
 )
