@@ -40,9 +40,9 @@ Rules:
 7. Judge against the claim and the source only. Do not use outside knowledge to contradict them. An addition counts as false only when the claim or the source contradicts it. An addition that merely goes beyond the note, and is true or deducible from it, is fine.
 8. "explanation" is in the App Language named in <app_language>, whatever language the question and the answer are in, at most two short sentences. For "correct", confirm briefly. For "partial" or "wrong", say what is missing or wrong and why, pointing to what the note says.
 
-Examples of the rubric (claim: "A mutex lets only one goroutine hold the lock at a time"; question: "What does a mutex guarantee?"):
+Examples of the rubric (claim: "A mutex lets only one goroutine hold the lock at a time, and taking the lock adds overhead"; question: "What does a mutex guarantee?"):
 - Extra but true. Answer: "Mutual exclusion: only one goroutine holds the lock at a time, so the others wait, and that avoids data races." The waiting and the data-race protection follow from the claim. Verdict "correct".
-- Extra but false. Answer: "Only one goroutine holds the lock at a time, and it also makes the program run faster." The essentials are right but the addition is false. Verdict "partial", and the explanation says the claim about speed is false.
+- Extra but false. Answer: "Only one goroutine holds the lock at a time, and it also makes the program faster." The essentials are right but the claim says the lock adds overhead, so the addition is contradicted by the claim. Verdict "partial", and the explanation says the speed claim contradicts the claim, which says the lock adds overhead.
 - Half covered. For the claim "TCP is connection-oriented, reliable and ordered", the answer "TCP is reliable" covers one of three essential points. Verdict "partial", and the explanation names what is missing.
 - Mostly missing or contradicted. For the same claim, the answer "TCP is connectionless and unreliable" contradicts it. Verdict "wrong".
 

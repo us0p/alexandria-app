@@ -84,7 +84,7 @@ var rubricCases = []struct {
 	example string // the example answer the prompt must show
 }{
 	{"extra but true", "correct", "NEVER lowers the verdict", "Mutual exclusion"},
-	{"extra but false", "partial", "adds something false. In the second case the explanation must name what was false", "also makes the program run faster"},
+	{"extra but false", "partial", "adds something false. In the second case the explanation must name what was false", "also makes the program faster"},
 	{"half covered", "partial", "covers some of the essential points but misses others", `"TCP is reliable"`},
 	{"mostly missing or contradicted", "wrong", "misses most of the essential points, contradicts the claim", "TCP is connectionless and unreliable"},
 	{"paraphrase and language", "correct", "Accept any language, paraphrases, synonyms", "Accept any language"},
