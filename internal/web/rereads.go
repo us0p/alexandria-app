@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -195,13 +196,22 @@ func todayDay(daily *dashboardReview) string {
 	return time.Now().Format(time.DateOnly)
 }
 
-// rereadNote is the Reread banner of the reader: the Rereads of a Note
-// section, with the Question the user saw and what they answered.
+// rereadNote is one open Reread of the Note being read, as an item of the
+// reader's Reread column: the section, the Question the user saw and what
+// they answered.
 type rereadNote struct {
 	ID      string
 	Verdict review.Verdict
 	Times   string
-	Entries []rereadEntry
+	// Title is "§ section", or the lines when the Reread has no section.
+	Title string
+	// Href opens the Note with this item's passage highlighted.
+	Href string
+	// Lines is "a-b" when the Reread points at lines, else "".
+	Lines string
+	// Selected marks the item whose passage is highlighted.
+	Selected bool
+	Entries  []rereadEntry
 }
 
 type rereadEntry struct {
@@ -210,12 +220,45 @@ type rereadEntry struct {
 	Response string
 }
 
-func rereadNotes(items []projection.RereadItem, times func(int) string) []rereadNote {
+// rereadCol is the "Para reler" column of the reader (a sticky bar when
+// narrow): the Note's open Rereads and the selected one.
+type rereadCol struct {
+	// Path is the Note, Passage the selected item's lines ("" for none).
+	Path    string
+	Passage string
+	Items   []rereadNote
+	// Selected is the title shown on the narrow bar ("" for none).
+	Selected string
+	// Notice is what "Já reli" has to say about the item (it was gone, or
+	// could not be marked), shown above the list.
+	Notice, Level string
+}
+
+// rereadVals is what "Já reli" sends along: the Note and the highlighted
+// lines, so the answer can redraw the Note's column as it stands.
+func rereadVals(path, passage string) string {
+	b, _ := json.Marshal(map[string]string{"note": path, "passage": passage})
+	return string(b)
+}
+
+func (s *Server) rereadNotes(items []projection.RereadItem) []rereadNote {
 	out := make([]rereadNote, 0, len(items))
 	for _, it := range items {
-		n := rereadNote{ID: it.ID, Verdict: it.Verdict}
+		n := rereadNote{ID: it.ID, Verdict: it.Verdict, Href: rereadHref(it.NotePath, it.StartLine, it.EndLine)}
 		if it.Count > 1 {
-			n.Times = times(it.Count)
+			n.Times = s.t("reread.times", "count", it.Count)
+		}
+		if it.StartLine >= 1 {
+			end := max(it.EndLine, it.StartLine)
+			n.Lines = fmt.Sprintf("%d-%d", it.StartLine, end)
+		}
+		switch sec := strings.TrimSpace(it.Section); {
+		case sec != "":
+			n.Title = s.t("reread.section", "section", sec)
+		case s.rereadLines(it.StartLine, it.EndLine) != "":
+			n.Title = s.rereadLines(it.StartLine, it.EndLine)
+		default:
+			n.Title = s.t("reread.whole_note")
 		}
 		for _, r := range it.Rereads {
 			n.Entries = append(n.Entries, rereadEntry{Verdict: r.Verdict, Prompt: r.Prompt, Response: strings.TrimSpace(r.Response)})
@@ -225,27 +268,56 @@ func rereadNotes(items []projection.RereadItem, times func(int) string) []reread
 	return out
 }
 
-// bannerFor fills the Reread banner of a reader.
-func (s *Server) bannerFor(ctx context.Context, r *readerView) {
+// rereadColumnOf builds the column of a Note. passage is the lines the
+// reader highlights; the item with those lines is the selected one. It is nil
+// when the Note has no open Rereads (or the Library has no Reread list).
+func (s *Server) rereadColumnOf(ctx context.Context, notePath, passage string) *rereadCol {
 	rw := s.rereadWorkspace()
 	if rw == nil {
-		return
+		return nil
 	}
-	items, err := rw.RereadsOfNote(ctx, r.Note.Path)
+	items, err := rw.RereadsOfNote(ctx, notePath)
 	if err != nil {
-		s.log.Error("read rereads of note", "path", r.Note.Path, "err", err)
-		return
+		s.log.Error("read rereads of note", "path", notePath, "err", err)
+		return nil
 	}
-	r.Rereads = rereadNotes(items, func(n int) string { return s.t("reread.times", "count", n) })
+	if len(items) == 0 {
+		return nil
+	}
+	c := &rereadCol{Path: notePath, Items: s.rereadNotes(items)}
+	if p := parseLines(passage); p.ok() {
+		want := fmt.Sprintf("%d-%d", p.start, p.end)
+		for i := range c.Items {
+			if c.Items[i].Lines == want {
+				c.Items[i].Selected = true
+				c.Passage, c.Selected = want, c.Items[i].Title
+				break
+			}
+		}
+	}
+	return c
 }
 
-// rereadResult is what "Já reli" answers: the banner's replacement (empty
-// when the Reread was marked, a notice otherwise) and the Hoje column, for
-// out-of-band updates of the count and the list when they are on the page.
+// bannerFor fills the Reread column of a reader. The selected item is the
+// one whose lines are the highlighted passage, so it runs after the
+// highlight.
+func (s *Server) bannerFor(ctx context.Context, r *readerView, passage string) {
+	if !r.Passage {
+		passage = ""
+	}
+	r.Rereads = s.rereadColumnOf(ctx, r.Note.Path, passage)
+}
+
+// rereadResult is what "Já reli" answers: the reader's column of the Note
+// (Col) that replaces the one the click came from, or the notice when there
+// is none, and the Hoje column, for out-of-band updates of the count and the
+// list when they are on the page. A Note with no Rereads left has no Col, so
+// the column disappears.
 type rereadResult struct {
 	Notice string
 	Level  string
 	Column *rereadView
+	Col    *rereadCol
 }
 
 func (s *Server) handleMarkReread(w http.ResponseWriter, r *http.Request) {
@@ -256,6 +328,7 @@ func (s *Server) handleMarkReread(w http.ResponseWriter, r *http.Request) {
 		s.render(w, http.StatusOK, "rereadDone", res)
 		return
 	}
+	failed := false
 	switch err := rw.MarkReread(r.Context(), r.PathValue("id")); {
 	case err == nil:
 	case errors.Is(err, workspace.ErrUnknownReread):
@@ -263,10 +336,17 @@ func (s *Server) handleMarkReread(w http.ResponseWriter, r *http.Request) {
 	default:
 		s.log.Error("mark reread", "err", err)
 		res.Notice, res.Level = s.t("reread.mark_error"), "error"
-		s.render(w, http.StatusOK, "rereadDone", res)
-		return
+		failed = true
 	}
-	res.Column = s.rereadColumn(r.Context(), todayDay(s.dashboardReview(r.Context())))
+	// The reader's column is redrawn as it stands, with the notice in it.
+	if path := r.FormValue("note"); path != "" {
+		if res.Col = s.rereadColumnOf(r.Context(), path, r.FormValue("passage")); res.Col != nil {
+			res.Col.Notice, res.Col.Level = res.Notice, res.Level
+		}
+	}
+	if !failed {
+		res.Column = s.rereadColumn(r.Context(), todayDay(s.dashboardReview(r.Context())))
+	}
 	s.render(w, http.StatusOK, "rereadDone", res)
 }
 

@@ -28,7 +28,7 @@ func TestRereadFromADailyReviewAnswerEndToEnd(t *testing.T) {
 	body := do(t, srv, http.MethodGet, "/").Body.String()
 	mustContain(t, body, ">Hoje</h3>", "Errada", "×2", "Revisão diária", `data-reread-id="`+it.ID+`"`, `data-note-path="recursion.md"`, "linhas ")
 	body = do(t, srv, http.MethodGet, rereadHref(it.NotePath, it.StartLine, it.EndLine)).Body.String()
-	mustContain(t, body, "c-rereadbar", "Você respondeu: não lembro", "Você respondeu: meio certo", `id="passage"`, "✓ Já reli")
+	mustContain(t, body, "c-rereadcol", "Você respondeu: não lembro", "Você respondeu: meio certo", `id="passage"`, "✓ Já reli")
 
 	mustContain(t, post(t, srv, "/rereads/"+it.ID+"/done", nil).Body.String(), `id="reread-count"`, "hidden")
 	mustContain(t, do(t, srv, http.MethodGet, "/").Body.String(), "Nada para reler por enquanto.")

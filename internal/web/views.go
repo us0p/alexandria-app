@@ -22,6 +22,7 @@ var templateFuncs = template.FuncMap{
 	"percent":         percent,
 	"modelOnly":       func(model string) modelsView { return modelsView{Model: model} },
 	"verdictIcon":     verdictIcon,
+	"rereadVals":      rereadVals,
 	"scores":          func() []int { return []int{1, 2, 3, 4, 5} },
 	"historyHref":     historyHref,
 	"conflictHref":    conflictHref,
