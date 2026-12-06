@@ -133,8 +133,23 @@ type ReviewToday struct {
 	LinksMature   int
 }
 
-// plan builds today's Daily Review.
+// plan builds today's Daily Review, limited to the saved Focus when there is
+// one. The queue it returns is the one the plan draws new Claims from.
 func (w *Workspace) plan(ctx context.Context, today review.Day) ([]review.Item, []review.InReview, []string, error) {
+	f, err := projection.CurrentFocus(ctx, w.cache.DB())
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	keep, err := w.focusKeep(ctx, f)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return w.planWith(ctx, today, keep)
+}
+
+// planWith builds the Daily Review of a day over the items keep accepts
+// (nil accepts every item).
+func (w *Workspace) planWith(ctx context.Context, today review.Day, keep func(string) bool) ([]review.Item, []review.InReview, []string, error) {
 	db := w.cache.DB()
 	cards, err := projection.ReviewCards(ctx, db)
 	if err != nil {
@@ -170,7 +185,11 @@ func (w *Workspace) plan(ctx context.Context, today review.Day) ([]review.Item, 
 		LinkQueue:            lp.queue,
 		LinksIntroducedToday: lp.introduced,
 		NewLinksPerDay:       w.rv.newLinksPerDay(),
+		Keep:                 keep,
 	})
+	if keep != nil {
+		queue = slices.DeleteFunc(slices.Clone(queue), func(id string) bool { return !keep(id) })
+	}
 	return plan, cards, queue, nil
 }
 
@@ -363,13 +382,7 @@ func (w *Workspace) StartBlock(ctx context.Context) (ReviewBlock, error) {
 			return rb, err
 		}
 		// A block opened before the App Language changed is translated now.
-		if terr := w.translateBest(ctx, itemClaims(rb.Block), itemQuestions(rb.Block)); terr != nil {
-			rb, err = w.Block(ctx, rb.ID)
-			rb.TranslationErr = terr
-			return rb, err
-		}
-		rb, err = w.Block(ctx, rb.ID)
-		return rb, err
+		return w.resumeBlock(ctx, rb)
 	}
 	today := w.rv.today()
 	plan, _, _, err := w.plan(ctx, today)
@@ -379,8 +392,15 @@ func (w *Workspace) StartBlock(ctx context.Context) (ReviewBlock, error) {
 	if len(plan) == 0 {
 		return ReviewBlock{}, ErrNothingDue
 	}
+	return w.startBlock(ctx, review.BlockStarted{Day: string(today)}, review.NextBlock(plan))
+}
+
+// startBlock prepares and records a block of the items next: it takes each
+// Question from its Claim's pool or generates it, translates them to the App
+// Language and records the block. started holds the block's day, kind and
+// size; its items are filled here. The caller holds w.rv.mu.
+func (w *Workspace) startBlock(ctx context.Context, started review.BlockStarted, next []review.Item) (ReviewBlock, error) {
 	db := w.cache.DB()
-	next := review.NextBlock(plan)
 	rechecks, err := projection.OpenRechecks(ctx, db)
 	if err != nil {
 		return ReviewBlock{}, err
@@ -397,7 +417,6 @@ func (w *Workspace) StartBlock(ctx context.Context) (ReviewBlock, error) {
 	if err != nil {
 		return ReviewBlock{}, err
 	}
-	started := review.BlockStarted{Day: string(today)}
 	for i, it := range next {
 		if qs[i] == nil {
 			// No usable Question came back for this Claim; it stays due
@@ -537,15 +556,25 @@ func (w *Workspace) completeIfResolved(ctx context.Context, rb ReviewBlock, real
 	counts := rb.Real() > 0 || realAnswer
 	xp := 0
 	if counts {
-		xp = progress.XPPerBlock
+		xp = blockXP(rb.Block)
 	}
 	if _, err := record(ctx, w, review.BlockCompletedKind, review.BlockCompleted{BlockID: rb.ID, Day: string(rb.Day), XP: xp}); err != nil {
 		return err
 	}
-	if counts && rb.Day == w.rv.today() {
+	if counts && rb.Kind == review.BlockDaily && rb.Day == w.rv.today() {
 		return w.noteReviewCleared(ctx, rb.Day)
 	}
 	return nil
+}
+
+// blockXP is the XP a block earns when it counts: XPPerBlock for a Daily
+// Review block, and for a Focus Session half of it, scaled by how much of
+// the size asked the session held.
+func blockXP(b projection.Block) int {
+	if b.Kind == review.BlockFocus {
+		return review.SessionXP(progress.XPPerBlock, len(b.Items), b.Requested)
+	}
+	return progress.XPPerBlock
 }
 
 // Skip records a skip ("Pular") of the Question at position pos of a block:

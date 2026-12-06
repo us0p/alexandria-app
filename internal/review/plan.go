@@ -69,6 +69,10 @@ type PlanInput struct {
 	LinkQueue            []string
 	LinksIntroducedToday int
 	NewLinksPerDay       int
+	// Keep, when set, limits the plan to the items it accepts (the Focus,
+	// by Claim or Link item id): the rest stay due, untouched, and do not
+	// use up the new-item intake.
+	Keep func(itemID string) bool
 }
 
 // Item is one Claim of the Daily Review.
@@ -85,6 +89,9 @@ type Item struct {
 // Claims already introduced today, then the new Link items, at most
 // NewLinksPerDay minus the Link items already introduced today.
 func Plan(in PlanInput) []Item {
+	if in.Keep != nil {
+		in = filtered(in)
+	}
 	recheck := map[string]bool{}
 	for _, id := range in.Rechecks {
 		recheck[id] = true
@@ -148,4 +155,14 @@ func Blocks(n int) int { return (n + BlockSize - 1) / BlockSize }
 // plan.
 func NextBlock(plan []Item) []Item {
 	return slices.Clone(plan[:min(len(plan), BlockSize)])
+}
+
+// filtered returns in with only the items in.Keep accepts.
+func filtered(in PlanInput) PlanInput {
+	keep := in.Keep
+	in.InReview = slices.DeleteFunc(slices.Clone(in.InReview), func(c InReview) bool { return !keep(c.ClaimID) })
+	in.Rechecks = slices.DeleteFunc(slices.Clone(in.Rechecks), func(id string) bool { return !keep(id) })
+	in.Queue = slices.DeleteFunc(slices.Clone(in.Queue), func(id string) bool { return !keep(id) })
+	in.LinkQueue = slices.DeleteFunc(slices.Clone(in.LinkQueue), func(id string) bool { return !keep(id) })
+	return in
 }
