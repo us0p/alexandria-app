@@ -24,8 +24,8 @@ func TestNotesListAndTopics(t *testing.T) {
 			want: []string{
 				"Notas", "Lacunas", "Avisos", `href="/gaps"`, `href="/warnings"`,
 				// Topic list with counts
-				`href="/notes?topic=algorithms">algorithms <span class="c-count">2</span>`,
-				`href="/notes?topic=golang">golang <span class="c-count">1</span>`,
+				`href="/notes?topic=algorithms"><span class="c-sidenav__name u-truncate" title="algorithms">algorithms</span> <span class="c-count">2</span>`,
+				`href="/notes?topic=golang"><span class="c-sidenav__name u-truncate" title="golang">golang</span> <span class="c-count">1</span>`,
 				// Note list: title and Topics
 				"Linked List", "Recursion", "Go maps", "loose.md", `c-chip--topic c-chip--small">computer_theory`,
 				"Escolha uma nota para ler.",

@@ -7,3 +7,13 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* The text beside a chip or a count truncates with an ellipsis instead of
+   squeezing the chip. The element must be a flex item or a block. */
+.u-truncate {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

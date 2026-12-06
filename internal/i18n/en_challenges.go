@@ -21,6 +21,7 @@ func enChallenges() Catalog {
 		"challenges.finish_previous":            "Complete the previous level.",
 		"challenges.finish_previous_connection": "Complete the previous level of the Connection Challenge.",
 		"challenges.record":                     "Record <strong>{multiplier}</strong> · {time} left",
+		"challenges.timed":                      "Timed",
 		"challenges.best":                       "Best: {correct}/{total}",
 		"challenges.not_flawless":               "In time, but with mistakes",
 		"challenges.not_flawless_text":          "A level is completed only with no mistakes. Try again to unlock the next one.",

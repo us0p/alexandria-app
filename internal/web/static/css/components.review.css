@@ -207,22 +207,41 @@
   font-size: 1.125rem;
 }
 
+/* The rating page is wider than the other focus screens. The form is a size
+   container: wide, the cards are two columns (the question, the scores on
+   one line); medium, the question and context on top and the scores below;
+   at the minimum each criterion's label has a line and its five scores the
+   next. */
+.c-focus__body--wide {
+  max-width: 70rem;
+}
+
+.c-feedback {
+  container-type: inline-size;
+  container-name: feedback;
+  min-width: 0;
+}
+
 .c-rate {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
+  min-width: 0;
   padding: var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-m);
   background: var(--surface-1);
 }
 
-@media (min-width: 640px) {
+@container feedback (min-width: 800px) {
   .c-rate:not(.c-rate--reported) {
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-columns: minmax(0, 1.4fr) minmax(21rem, 1fr);
+    gap: var(--space-6);
   }
 }
 
 .c-rate__parts {
+  min-width: 0;
   margin: 0;
   display: flex;
   flex-direction: column;
@@ -273,16 +292,35 @@
 .c-rate__row {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
 }
 
 .c-rate__label {
-  min-width: 7rem;
+  flex: none;
+  width: 7rem;
   color: var(--text-muted);
 }
 
+/* The five scores always share one line. */
+.c-rate__dots {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+}
+
+@container feedback (max-width: 420px) {
+  .c-rate__row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .c-rate__label {
+    width: auto;
+  }
+}
+
 .c-rate__score {
+  flex: none;
   /* The hidden radio is positioned against its own label, inside the
      scrolling focus body; against a farther ancestor, focusing it scrolled
      the whole app instead of the body. */

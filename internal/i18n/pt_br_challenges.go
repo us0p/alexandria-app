@@ -21,6 +21,7 @@ func ptBRChallenges() Catalog {
 		"challenges.finish_previous":            "Conclua o nível anterior.",
 		"challenges.finish_previous_connection": "Conclua o nível anterior do Desafio de conexões.",
 		"challenges.record":                     "Recorde <strong>{multiplier}</strong> · {time} restantes",
+		"challenges.timed":                      "Cronometrado",
 		"challenges.best":                       "Melhor: {correct}/{total}",
 		"challenges.not_flawless":               "Dentro do tempo, mas com erros",
 		"challenges.not_flawless_text":          "O nível só é concluído sem nenhum erro. Tente de novo para destravar o próximo.",
