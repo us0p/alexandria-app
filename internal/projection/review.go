@@ -39,7 +39,7 @@ type Review struct{}
 func (Review) Name() string { return "review" }
 
 // Version implements cache.Projector.
-func (Review) Version() int { return 4 }
+func (Review) Version() int { return 5 }
 
 // Migrate implements cache.Projector.
 func (Review) Migrate(ctx context.Context, tx *sql.Tx) error {
@@ -68,6 +68,12 @@ func (Review) Migrate(ctx context.Context, tx *sql.Tx) error {
 		replaces        TEXT NOT NULL DEFAULT ''
 	);
 	CREATE INDEX questions_by_claim ON questions (claim_id);
+	CREATE TABLE question_cloze_distractors (
+		question_id TEXT NOT NULL,
+		language    TEXT NOT NULL,
+		words       TEXT NOT NULL,
+		PRIMARY KEY (question_id, language)
+	);
 	CREATE TABLE question_feedback (
 		event_id    TEXT PRIMARY KEY,
 		question_id TEXT NOT NULL,
@@ -169,6 +175,12 @@ func (Review) Apply(ctx context.Context, tx *sql.Tx, e eventlog.Event) error {
 			return err
 		}
 		return applyGenerated(ctx, tx, e, q, "")
+	}
+	if d, ok, err := questions.DistractorsKind.Decode(e); err != nil || ok {
+		if err != nil {
+			return err
+		}
+		return applyDistractors(ctx, tx, d)
 	}
 	if r, ok, err := questions.ReportedKind.Decode(e); err != nil || ok {
 		if err != nil {
@@ -293,6 +305,21 @@ func applyGenerated(ctx context.Context, tx *sql.Tx, e eventlog.Event, q questio
 		ON CONFLICT (id) DO NOTHING`,
 		q.ID, claimID, q.Format, q.Tier, q.Prompt, q.Answer, string(options), q.Correct, truth, q.PromptVersion, q.Model,
 		q.Usage.Input, q.Usage.Output, q.Usage.Total, e.At.UnixNano(), replaces)
+	return err
+}
+
+// applyDistractors keeps the first words recorded for a Question in a
+// language: the choices of a cloze must not change once they were shown.
+func applyDistractors(ctx context.Context, tx *sql.Tx, d questions.ClozeDistractors) error {
+	if d.QuestionID == "" || len(d.Words) == 0 {
+		return fmt.Errorf("%w: cloze distractors without a question or words", eventlog.ErrMalformedPayload)
+	}
+	words, err := json.Marshal(d.Words)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO question_cloze_distractors (question_id, language, words) VALUES (?, ?, ?)
+		ON CONFLICT (question_id, language) DO NOTHING`, d.QuestionID, string(d.Language), string(words))
 	return err
 }
 

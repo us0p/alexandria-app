@@ -12,6 +12,7 @@ import (
 
 	fsrs "github.com/open-spaced-repetition/go-fsrs/v4"
 
+	"github.com/us0p/alexandria-app/internal/applang"
 	"github.com/us0p/alexandria-app/internal/library"
 	"github.com/us0p/alexandria-app/internal/links"
 	"github.com/us0p/alexandria-app/internal/llm"
@@ -75,6 +76,51 @@ func QuestionByID(ctx context.Context, q Querier, id string) (questions.Stored, 
 		return s, false, fmt.Errorf("read question: %w", err)
 	}
 	return s, true, nil
+}
+
+// ClozeDistractors returns the wrong words recorded for a cloze Question as
+// shown in lang, or nil when none were recorded.
+func ClozeDistractors(ctx context.Context, q Querier, questionID string, lang applang.Language) ([]string, error) {
+	var words string
+	err := q.QueryRowContext(ctx, `SELECT words FROM question_cloze_distractors WHERE question_id = ? AND language = ?`, questionID, string(lang)).Scan(&words)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read cloze distractors: %w", err)
+	}
+	var out []string
+	if err := json.Unmarshal([]byte(words), &out); err != nil {
+		return nil, fmt.Errorf("cloze distractors of %s: %w", questionID, err)
+	}
+	return out, nil
+}
+
+// TopicClaimTexts returns the texts of the active Claims of a Topic's Notes
+// in the order they were extracted, and with topic "" those of every Note.
+func TopicClaimTexts(ctx context.Context, q Querier, topic string) ([]string, error) {
+	query := `SELECT c.text FROM claims c WHERE ` + activeClaim + ` ORDER BY c.seq`
+	args := []any{}
+	if topic != "" {
+		query = `SELECT c.text FROM claims c WHERE ` + activeClaim + `
+			AND EXISTS (SELECT 1 FROM notes n JOIN json_each(n.topics) t WHERE n.path = c.note_path AND t.type = 'text' AND t.value = ?)
+			ORDER BY c.seq`
+		args = append(args, topic)
+	}
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("read claim texts: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var t string
+		if err := rows.Scan(&t); err != nil {
+			return nil, fmt.Errorf("read claim texts: %w", err)
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
 }
 
 // LastQuestion returns the Question of a Claim's latest answer, or "".

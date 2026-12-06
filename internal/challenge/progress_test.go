@@ -321,14 +321,14 @@ func TestConnectionChallengeSameRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	play(t, &r, allRight(10, 4))
+	play(t, &r, allRight(10))
 	o, _ := r.Outcome()
 	p, reward, err := challenge.NewProgress(challenge.KindConnection, "golang").Apply(o)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Wrong on the 4th of 10: Combo 6, 30 × 16/10 = 48.
-	if reward != (challenge.Reward{XP: 48, Coins: 50, FirstCompletion: true, NewRecord: true, Unlocked: 2}) {
+	// Flawless: Combo 10, 30 × 20/10 = 60.
+	if reward != (challenge.Reward{XP: 60, Coins: 50, FirstCompletion: true, NewRecord: true, Unlocked: 2}) {
 		t.Errorf("reward = %+v", reward)
 	}
 	if !p.Unlocked(2) {

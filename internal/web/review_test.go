@@ -77,11 +77,17 @@ func reviewServer(t *testing.T, lines int) (*Server, *workspace.Workspace) {
 // reviewServerWith is reviewServer with another fake LLM.
 func reviewServerWith(t *testing.T, lines int, p llm.Provider) (*Server, *workspace.Workspace) {
 	t.Helper()
+	return reviewServerLines(t, lines, p, func(i int) string { return fmt.Sprintf("A recursão tem a propriedade %d.", i+1) })
+}
+
+// reviewServerLines is reviewServerWith with the text of each Claim's line.
+func reviewServerLines(t *testing.T, lines int, p llm.Provider, line func(i int) string) (*Server, *workspace.Workspace) {
+	t.Helper()
 	root := t.TempDir()
 	var sb strings.Builder
 	sb.WriteString("---\ntags: [recursao]\n---\n# Recursão\n\n")
 	for i := range lines {
-		fmt.Fprintf(&sb, "A recursão tem a propriedade %d.\n", i+1)
+		sb.WriteString(line(i) + "\n")
 	}
 	if err := os.WriteFile(filepath.Join(root, "recursion.md"), []byte(sb.String()), 0o600); err != nil {
 		t.Fatal(err)

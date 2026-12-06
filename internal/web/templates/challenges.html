@@ -33,6 +33,7 @@
         {{if not .Unlocked}}<p class="c-level__detail">{{t "challenges.finish_previous"}}</p>
         {{else if .Missing}}<p class="c-level__detail">{{t "challenges.missing" "count" .Missing}}</p>{{end}}
         {{with .Record}}<p class="c-level__record">{{th "challenges.record" "multiplier" (multiplier .Multiplier) "time" (countdown .TimeLeft)}}</p>{{end}}
+        {{if .BestQuestions}}<p class="c-level__best">{{t "challenges.best" "correct" .BestCorrect "total" .BestQuestions}}</p>{{end}}
         {{if .Playable}}<a class="c-button {{if .Completed}}c-button--ghost{{else}}c-button--primary{{end}}" href="{{challengeHref $topic .Level}}">{{if .Completed}}{{t "challenges.play_again"}}{{else}}{{t "challenges.play"}}{{end}}</a>{{end}}
       </li>
       {{end}}
@@ -52,6 +53,7 @@
         {{if not .Unlocked}}<p class="c-level__detail">{{t "challenges.finish_previous_connection"}}</p>
         {{else if .Missing}}<p class="c-level__detail">{{t "challenges.missing" "count" .Missing}}</p>{{end}}
         {{with .Record}}<p class="c-level__record">{{th "challenges.record" "multiplier" (multiplier .Multiplier) "time" (countdown .TimeLeft)}}</p>{{end}}
+        {{if .BestQuestions}}<p class="c-level__best">{{t "challenges.best" "correct" .BestCorrect "total" .BestQuestions}}</p>{{end}}
         {{if .Playable}}<a class="c-button {{if .Completed}}c-button--ghost{{else}}c-button--primary{{end}}" href="{{levelHref "connection" $topic .Level}}">{{if .Completed}}{{t "challenges.play_again"}}{{else}}{{t "challenges.play"}}{{end}}</a>{{end}}
       </li>
       {{end}}
@@ -118,7 +120,7 @@
   <h1 class="c-question__prompt">{{.Prompt}}</h1>
   <form class="o-stack" method="post" action="/challenges/runs/{{$run}}/answer">
     <input type="hidden" name="position" value="{{.Pos}}">
-    {{if eq .Format "multiple_choice"}}
+    {{if or (eq .Format "multiple_choice") (and (eq .Format "cloze") .Options)}}
     <div class="c-options">
       {{range $i, $o := .Options}}<button class="c-option" type="submit" name="choice" value="{{$i}}" data-shortcut="option-{{optionNumber $i}}" aria-keyshortcuts="{{optionNumber $i}}"><span class="c-kbd c-option__key" aria-hidden="true">{{optionNumber $i}}</span> {{$o}}</button>{{end}}
     </div>
@@ -137,11 +139,11 @@
   </form>
 </article>{{end}}{{end}}
 
-{{define "challengeOutcome"}}{{with .Outcome}}<section class="c-outcome o-stack{{if .Impecavel}} c-celebration c-celebration--impecavel{{else if .Completed}} c-celebration c-celebration--level{{end}}">
+{{define "challengeOutcome"}}{{with .Outcome}}<section class="c-outcome o-stack{{if .Impecavel}} c-celebration c-celebration--impecavel{{else if .Cleared}} c-celebration c-celebration--level{{end}}">
   <header class="c-outcome__hero">
     <p class="c-outcome__kicker">{{if eq $.Kind "connection"}}{{t "challenges.connections"}} · {{end}}{{$.Topic}} · {{t "challenges.level_lower" "level" $.Level}}</p>
-    <h1 class="c-outcome__title">{{if .Impecavel}}{{t "challenges.flawless"}}{{else if .Completed}}{{t "challenges.level_done"}}{{else if .Abandoned}}{{t "challenges.abandoned"}}{{else}}{{t "challenges.timeout"}}{{end}}</h1>
-    <p class="c-outcome__lede">{{if .Impecavel}}{{t "challenges.flawless_text"}}{{else if .Completed}}{{t "challenges.done_text"}}{{else if .Abandoned}}{{t "challenges.abandoned_text"}}{{else}}{{t "challenges.timeout_text"}}{{end}}</p>
+    <h1 class="c-outcome__title">{{if .Impecavel}}{{t "challenges.flawless"}}{{else if .Cleared}}{{t "challenges.level_done"}}{{else if .Completed}}{{t "challenges.not_flawless"}}{{else if .Abandoned}}{{t "challenges.abandoned"}}{{else}}{{t "challenges.timeout"}}{{end}}</h1>
+    <p class="c-outcome__lede">{{if .Impecavel}}{{t "challenges.flawless_text"}}{{else if .Cleared}}{{t "challenges.done_text"}}{{else if .Completed}}{{t "challenges.not_flawless_text"}}{{else if .Abandoned}}{{t "challenges.abandoned_text"}}{{else}}{{t "challenges.timeout_text"}}{{end}}</p>
     <p class="o-cluster c-outcome__chips">
       <span class="c-chip c-chip--xp">+{{.XP}} XP</span>
       {{if .Coins}}<span class="c-chip c-chip--coins"><span aria-hidden="true">●</span> +{{.Coins}} {{t "term.coins"}}</span>{{end}}

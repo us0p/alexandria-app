@@ -142,7 +142,10 @@ type lastAnswer struct {
 }
 
 type outcomeView struct {
+	// Completed is a run that ended in time; Cleared is one that also
+	// completes its level: flawless (M12), or recorded under the old rule.
 	Completed bool
+	Cleared   bool
 	Impecavel bool
 	Abandoned bool
 	Questions int
@@ -278,7 +281,7 @@ func (s *Server) outcomeOf(r workspace.ChallengeRun) *outcomeView {
 		return &outcomeView{}
 	}
 	v := &outcomeView{
-		Completed: o.Completed, Impecavel: challenge.EarnsImpecavel(*o), Abandoned: r.Abandoned,
+		Completed: o.Completed, Cleared: o.Clears(), Impecavel: challenge.EarnsImpecavel(*o), Abandoned: r.Abandoned,
 		Questions: o.Questions, Answered: o.Answered, Correct: o.Correct, Combo: o.Combo,
 		Multiplier: multiplier(o.Multiplier), TimeLeft: countdown(o.TimeLeft),
 		XP: rw.XP, Coins: rw.Coins, NewRecord: rw.NewRecord, Unlocked: rw.Unlocked,
@@ -287,6 +290,10 @@ func (s *Server) outcomeOf(r workspace.ChallengeRun) *outcomeView {
 	switch {
 	case o.Completed && rw.FirstCompletion:
 		v.XPReason = s.t("challenges.xp_first")
+	case o.Completed && !o.Clears() && rw.NewRecord:
+		v.XPReason = s.t("challenges.xp_mistakes_record")
+	case o.Completed && !o.Clears():
+		v.XPReason = s.t("challenges.xp_mistakes")
 	case o.Completed && rw.NewRecord:
 		v.XPReason = s.t("challenges.xp_record")
 	case o.Completed:

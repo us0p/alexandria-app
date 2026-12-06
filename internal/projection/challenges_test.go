@@ -92,27 +92,40 @@ func TestChallengeProjectionIncrementalEqualsRebuild(t *testing.T) {
 	if open, _ := projection.OpenChallengeRuns(ctx, db); !slices.Equal(open, []string{run}) {
 		t.Errorf("open runs = %v", open)
 	}
-	reward := finish(t, h, run, 3)
-	if !reward.FirstCompletion || reward.Coins != challenge.FirstCompletionCoins || reward.Unlocked != challenge.Level2 {
+	// A run in time with a mistake earns XP and a record, but completes
+	// nothing: no Coins, no unlock.
+	mistaken := finish(t, h, run, 3)
+	if mistaken.FirstCompletion || mistaken.Coins != 0 || mistaken.Unlocked != 0 || !mistaken.NewRecord || mistaken.XP != 48 {
+		t.Fatalf("reward of a run with a mistake = %+v", mistaken)
+	}
+	h.checkChallengeRebuild("a run with a mistake")
+	if p, _ := projection.ChallengeProgress(ctx, db, challenge.KindTimed, "go"); p.Levels[0].Completions != 0 || p.Unlocked(challenge.Level2) ||
+		p.Levels[0].BestCorrect != 9 || p.Levels[0].BestQuestions != 10 {
+		t.Errorf("progress after a run with a mistake = %+v", p.Levels[0])
+	}
+	flawlessRun := startRun(h, level1("go"), 10)
+	reward := finish(t, h, flawlessRun)
+	if !reward.FirstCompletion || reward.Coins != challenge.FirstCompletionCoins || reward.Unlocked != challenge.Level2 || reward.XP != 60 {
 		t.Fatalf("reward = %+v", reward)
 	}
 	// A coins.earned for the run, as older versions recorded it, is not
 	// counted again: the run's Coins are derived from its end.
 	put(h, progress.CoinsEarnedKind, progress.CoinsEarned{Amount: reward.Coins, Source: progress.CoinSourceChallenge, Ref: run, Day: "2026-11-02"})
-	h.checkChallengeRebuild("a completed run")
+	h.checkChallengeRebuild("a flawless run")
 	if coins := challengeCoins(t, db); coins != challenge.FirstCompletionCoins {
 		t.Errorf("coins after the first completion = %d", coins)
 	}
 
 	r, ok, err := projection.ChallengeRunByID(ctx, db, run)
-	if err != nil || !ok || r.Status != challenge.StatusCompleted || r.Outcome == nil || r.Outcome.Combo != 6 || r.Reward.XP != reward.XP || len(r.Answers) != 10 || r.Answers[3].Correct {
+	if err != nil || !ok || r.Status != challenge.StatusCompleted || r.Outcome == nil || r.Outcome.Combo != 6 || r.Reward.XP != mistaken.XP || len(r.Answers) != 10 || r.Answers[3].Correct {
 		t.Fatalf("run = %+v", r)
 	}
 	if open, _ := projection.OpenChallengeRuns(ctx, db); len(open) != 0 {
 		t.Errorf("open runs after the end = %v", open)
 	}
 	p, _ := projection.ChallengeProgress(ctx, db, challenge.KindTimed, "go")
-	if p.Levels[0].Completions != 1 || p.Levels[0].Record == nil || p.Levels[0].Record.Combo != 6 || !p.Unlocked(challenge.Level2) {
+	if p.Levels[0].Completions != 1 || p.Levels[0].Record == nil || p.Levels[0].Record.Combo != 10 || !p.Unlocked(challenge.Level2) ||
+		p.Levels[0].BestCorrect != 10 {
 		t.Errorf("progress = %+v", p)
 	}
 
@@ -123,10 +136,11 @@ func TestChallengeProjectionIncrementalEqualsRebuild(t *testing.T) {
 	}
 	h.checkChallengeRebuild("a replay")
 	better := startRun(h, level1("go"), 10)
-	if r := finish(t, h, better); !r.NewRecord || r.XP != 60 || r.Coins != 0 {
-		t.Errorf("new record reward = %+v", r)
+	// A second flawless run at the same pace is no new record.
+	if r := finish(t, h, better); r.NewRecord || r.XP != 0 || r.Coins != 0 {
+		t.Errorf("second flawless run reward = %+v", r)
 	}
-	h.checkChallengeRebuild("a new record")
+	h.checkChallengeRebuild("a second flawless run")
 
 	// A timeout at level 2.
 	l2 := startRun(h, challenge.Challenge{Kind: challenge.KindTimed, Topic: "go", Level: challenge.Level2}, 15)
@@ -157,11 +171,11 @@ func TestChallengeProjectionIncrementalEqualsRebuild(t *testing.T) {
 	xp, _ := projection.ChallengeXPOn(ctx, db, "2026-11-02")
 	total, _ := projection.ChallengeXPTotal(ctx, db)
 	coins := challengeCoins(t, db)
-	if xp != reward.XP+60 || total != xp+4 || coins != 50 {
+	if xp != mistaken.XP+reward.XP || total != xp+4 || coins != 50 {
 		t.Errorf("xp today = %d, total = %d, coins = %d", xp, total, coins)
 	}
 	all, _ := projection.AllChallengeProgress(ctx, db, challenge.KindTimed)
-	if len(all) != 1 || all["go"].Levels[0].Completions != 3 || all["go"].Levels[0].Record.Combo != 10 || all["go"].Levels[1].Completions != 0 {
+	if len(all) != 1 || all["go"].Levels[0].Completions != 2 || all["go"].Levels[0].Record.Combo != 10 || all["go"].Levels[1].Completions != 0 {
 		t.Errorf("all progress = %+v", all)
 	}
 }

@@ -66,7 +66,7 @@ their actions with data-shortcut; static/js/shortcuts.js reads them. */}}
     <h3 class="c-shortcuts__group">{{t "term.challenge"}}</h3>
     <table class="c-shortcuts__table"><tbody>
       {{if eq .Screen "question"}}{{with .Question}}
-      {{if eq .Format "multiple_choice"}}<tr><td>{{template "kbd" "1"}}–{{template "kbd" "4"}}</td><td>{{t "shortcuts.choose"}}</td></tr>
+      {{if or (eq .Format "multiple_choice") (and (eq .Format "cloze") .Options)}}<tr><td>{{template "kbd" "1"}}–{{template "kbd" "4"}}</td><td>{{t "shortcuts.choose"}}</td></tr>
       {{else if eq .Format "true_false"}}<tr><td>{{template "kbd" "V"}} / {{template "kbd" "F"}}</td><td>{{t "shortcuts.true_false"}}</td></tr>
       {{else}}<tr><td>{{template "kbd" "Ctrl"}} {{template "kbd" "↵"}}</td><td>{{t "shortcuts.cloze"}}</td></tr>{{end}}
       {{end}}{{end}}

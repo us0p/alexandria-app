@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/us0p/alexandria-app/internal/challenge"
@@ -23,8 +24,10 @@ type ChallengeRun struct {
 	Challenge challenge.Challenge
 	Budget    time.Duration
 	StartedAt time.Time
-	Status    challenge.Status
-	Items     []challenge.Item
+	// Seed is the run's seed, which fixes the order of each Question's options.
+	Seed   uint64
+	Status challenge.Status
+	Items  []challenge.Item
 	// Answers are the answers given in time, in order.
 	Answers []ChallengeAnswer
 	// Set once the run has ended.
@@ -60,7 +63,7 @@ func (r ChallengeRun) Run() (challenge.Run, error) {
 	return challenge.Resume(r.Challenge, ids, r.Budget, answers)
 }
 
-const challengeRunColumns = `id, kind, topic, level, budget_ns, started_at_ns, status, COALESCE(day, ''), abandoned, COALESCE(outcome, ''), COALESCE(reward, '')`
+const challengeRunColumns = `id, kind, topic, level, budget_ns, started_at_ns, status, seed, COALESCE(day, ''), abandoned, COALESCE(outcome, ''), COALESCE(reward, '')`
 
 func scanChallengeRun(row interface{ Scan(dest ...any) error }) (ChallengeRun, error) {
 	var (
@@ -68,11 +71,13 @@ func scanChallengeRun(row interface{ Scan(dest ...any) error }) (ChallengeRun, e
 		budget, started int64
 		outcome, reward string
 		status, kind    string
+		seed            string
 		level           int
 	)
-	if err := row.Scan(&r.ID, &kind, &r.Challenge.Topic, &level, &budget, &started, &status, &r.Day, &r.Abandoned, &outcome, &reward); err != nil {
+	if err := row.Scan(&r.ID, &kind, &r.Challenge.Topic, &level, &budget, &started, &status, &seed, &r.Day, &r.Abandoned, &outcome, &reward); err != nil {
 		return r, err
 	}
+	r.Seed, _ = strconv.ParseUint(seed, 10, 64)
 	r.Challenge.Kind, r.Challenge.Level = challenge.Kind(kind), challenge.Level(level)
 	r.Budget, r.StartedAt, r.Status = time.Duration(budget), time.Unix(0, started).UTC(), challenge.Status(status)
 	if outcome != "" {

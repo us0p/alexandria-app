@@ -45,7 +45,7 @@ type Economy struct {
 func (Economy) Name() string { return "economy" }
 
 // Version implements cache.Projector.
-func (Economy) Version() int { return 2 }
+func (Economy) Version() int { return 3 }
 
 // Migrate implements cache.Projector.
 func (Economy) Migrate(ctx context.Context, tx *sql.Tx) error {
@@ -519,15 +519,22 @@ func (a *applier) challengeFinished(f challenge.Finished) error {
 	if day == "" {
 		day = a.day()
 	}
+	// The "combo of half" mission is the one a run in time with mistakes
+	// still feeds: a flawless rule would make it the same as "any level".
+	if o.Challenge.Kind == challenge.KindTimed && o.Questions > 0 && o.Combo*2 >= o.Questions {
+		if err := a.missionDone(day, economy.MissionComboLevel); err != nil {
+			return err
+		}
+	}
+	// Every other mission and Achievement needs a completed level (M12:
+	// flawless; Outcome.Clears), so a run with mistakes earns XP and no more.
+	if !o.Clears() {
+		return nil
+	}
 	switch o.Challenge.Kind {
 	case challenge.KindTimed:
 		if err := a.missionDone(day, economy.MissionAnyLevel); err != nil {
 			return err
-		}
-		if o.Questions > 0 && o.Combo*2 >= o.Questions {
-			if err := a.missionDone(day, economy.MissionComboLevel); err != nil {
-				return err
-			}
 		}
 	case challenge.KindConnection:
 		if err := a.missionDone(day, economy.MissionConnection); err != nil {
