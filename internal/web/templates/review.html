@@ -1,33 +1,43 @@
 {{define "dailyReview"}}{{if .}}<section class="c-daily o-stack" aria-labelledby="daily-title">
   <h2 id="daily-title" class="c-daily__title">{{t "term.daily_review"}}{{template "help" "review"}}</h2>
   {{if .Problem}}<p class="c-notice c-notice--error" role="alert"><span class="c-notice__label">{{t "notice.error"}}</span> {{.Problem}}</p>{{else}}
+  {{with .Focus}}{{template "focusRow" .}}{{end}}
+  {{if and .Focus .Focus.Panel}}{{template "focusPanel" .Focus.Panel}}{{else}}
   <dl class="c-stats">
     <div class="c-stats__item"><dt>{{t "term.streak"}}{{template "help" "streak"}}</dt><dd class="c-daily__streak">{{t "review.days" "count" .Streak.Days}}{{if .Freezes}} <span class="c-daily__freezes" title="{{t "term.streak_freeze"}}"><span aria-hidden="true">❄</span> {{.Freezes}}<span class="u-visually-hidden"> {{t "term.streak_freeze"}}</span></span>{{end}}</dd></div>
     <div class="c-stats__item"><dt>{{t "review.due_today"}}</dt><dd>{{.Due}}</dd></div>
+    {{with .Focus}}{{if .Set}}<div class="c-stats__item"><dt>{{t "focus.in"}}</dt><dd>{{.In}}</dd></div>
+    <div class="c-stats__item"><dt>{{t "focus.out"}}</dt><dd>{{.Out}}</dd></div>{{end}}{{end}}
     <div class="c-stats__item"><dt>{{t "review.xp_today"}}{{template "help" "xp"}}</dt><dd><span data-countup="{{.XPToday}}" data-countup-format="+# XP" class="c-chip c-chip--xp">+{{.XPToday}} XP</span></dd></div>
     <div class="c-stats__item"><dt>{{t "review.mature"}}{{template "help" "mature"}}</dt><dd>{{t "review.mature_of" "mature" .Mature "total" .InReview}}</dd></div>
     <div class="c-stats__item"><dt>{{t "term.coins"}}{{template "help" "coins"}}</dt><dd><a class="c-daily__coins" href="/shop" title="{{t "review.open_shop"}}"><span class="c-chip c-chip--coins"><span aria-hidden="true">●</span> {{.Coins}}</span></a></dd></div>
   </dl>
+  {{with .Focus}}{{template "focusCounts" .}}{{end}}
   {{if .Due}}
   <p class="c-daily__detail">{{t "review.questions" "count" .Due}}{{if .New}} · {{t "review.new_claims" "count" .New}}{{end}}{{if .NewLinks}} · {{t "review.new_links" "count" .NewLinks}}{{end}}{{if .Rechecks}} · <span class="c-chip c-chip--small c-chip--info">{{t "review.rechecks" "count" .Rechecks}}</span>{{end}}{{if .Queue}} · {{t "review.queue" "count" .Queue}}{{end}}{{template "help" "blocks"}}</p>
   {{if .Streak.AtRisk}}<p class="c-daily__detail">{{t "review.at_risk"}}</p>{{end}}
   {{if .Enabled}}
+  <div class="o-cluster">
   <form method="post" action="/review/start" hx-disabled-elt="find button">
     <button class="c-button c-button--primary" type="submit">{{if .Open}}{{t "review.continue"}}{{else}}{{t "review.start"}}{{end}} · {{t "review.blocks" "count" .Blocks}}</button>
     <span class="htmx-indicator c-daily__busy">{{t "review.preparing"}}</span>
   </form>
+  {{with .Focus}}{{template "focusSessionButton" .}}{{end}}
+  </div>
   {{else}}
   <p class="c-notice c-notice--info" role="status"><span class="c-notice__label">{{t "notice.info"}}</span> {{t "review.configure"}} <a class="c-notice__link" href="/settings">{{t "claims.open_settings"}}</a></p>
   {{end}}
   {{else}}
   <p class="c-daily__detail">{{if .InReview}}{{t "review.nothing_due"}}{{if .Streak.Today}} {{t "review.streak_safe"}}{{end}}{{else}}{{t "review.no_claims"}}{{end}}</p>
+  {{if .Enabled}}{{with .Focus}}<div class="o-cluster">{{template "focusSessionButton" .}}</div>{{end}}{{end}}
+  {{end}}
   {{end}}
   {{end}}
 </section>{{end}}{{end}}
 
-{{define "review"}}<main class="c-focus" aria-label="{{t "term.daily_review"}}">
+{{define "review"}}<main class="c-focus" aria-label="{{if .Session}}{{t "term.focus_session"}}{{else}}{{t "term.daily_review"}}{{end}}">
   <header class="c-focus__bar">
-    <span class="c-focus__title">{{t "term.daily_review"}}</span>
+    <span class="c-focus__title">{{if .Session}}{{t "term.focus_session"}}{{else}}{{t "term.daily_review"}}{{end}}</span>
     {{if and .Total (or (eq .Screen "question") (eq .Screen "correction"))}}
     <span class="c-focus__count">{{.Position}} / {{.Total}}</span>
     <span class="c-focus__track" role="progressbar" aria-label="{{t "review.block_questions"}}" aria-valuemin="0" aria-valuemax="{{.Total}}" aria-valuenow="{{.Position}}">
@@ -174,15 +184,15 @@
   {{if .NoneAnswered}}<h1>{{t "review.none_answered"}}</h1>
   <p class="c-focus__lede">{{t "review.none_answered_hint"}}</p>{{else}}
   <p><span class="c-chip c-chip--xp">+{{.XP}} XP</span></p>
-  <h1>{{t "review.block_done"}}</h1>{{end}}
+  <h1>{{if .Session}}{{t "focus.session_done"}}{{else}}{{t "review.block_done"}}{{end}}</h1>{{end}}
   {{with .Today}}<p class="c-focus__lede">{{t "review.streak_of" "days" (t "review.days" "count" .Streak.Days)}} · {{t "review.xp_today_n" "xp" .XPToday}}{{if .Due}} · {{t "review.remaining" "count" .Due}}{{end}}</p>{{end}}
   {{if .NoneAnswered}}<div class="o-cluster">
-    <a class="c-button c-button--primary" href="/review">{{t "review.continue_block"}}</a>
+    {{if .Session}}<a class="c-button c-button--primary" href="/">{{t "review.back_today"}}</a>{{else}}<a class="c-button c-button--primary" href="/review">{{t "review.continue_block"}}</a>{{end}}
   </div>{{else}}
-  <p class="c-done__ask">{{t "review.rate_ask"}}</p>
+  <p class="c-done__ask">{{if .Session}}{{t "focus.session_rate_ask"}}{{else}}{{t "review.rate_ask"}}{{end}}</p>
   <div class="o-cluster">
     <a class="c-button c-button--primary" href="/review/blocks/{{.BlockID}}/feedback">{{t "review.rate"}}</a>
-    <a class="c-button c-button--ghost" href="/review">{{t "review.skip"}}</a>
+    <a class="c-button c-button--ghost" href="{{if .Session}}/review/blocks/{{.BlockID}}/summary{{else}}/review{{end}}">{{t "review.skip"}}</a>
   </div>{{end}}
 </section>{{end}}
 
@@ -190,7 +200,7 @@
   <header class="c-feedback__head o-stack">
     <h1>{{t "review.rate_title"}}</h1>
     <p class="c-focus__lede">{{t "review.rate_lede"}}</p>
-    {{template "reviewFeedbackActions"}}
+    {{template "reviewFeedbackActions" .}}
   </header>
   {{range .Feedback}}{{$q := .QuestionID}}
   <article class="c-rate{{if .Reported}} c-rate--reported{{end}}" aria-label="{{.Pos}} / {{len $.Feedback}}">
@@ -223,15 +233,23 @@
     {{end}}
   </article>
   {{end}}
-  {{template "reviewFeedbackActions"}}
+  {{template "reviewFeedbackActions" .}}
 </form>{{end}}
 
 {{define "reviewFeedbackActions"}}<div class="o-cluster">
   <button class="c-button c-button--primary" type="submit">{{t "review.rate_submit"}}</button>
-  <a class="c-button c-button--ghost" href="/review">{{t "review.skip"}}</a>
+  <a class="c-button c-button--ghost" href="{{if .Session}}/review/blocks/{{.BlockID}}/summary{{else}}/review{{end}}">{{t "review.skip"}}</a>
 </div>{{end}}
 
 {{define "reviewSummary"}}<section class="c-summary o-stack">
+  {{if .Session}}
+  <p><span class="c-chip c-chip--xp">+{{.XP}} XP</span></p>
+  <h1>{{t "focus.session_done"}}</h1>
+  {{with .Today}}<dl class="c-stats">
+    <div class="c-stats__item"><dt>{{t "term.streak"}}</dt><dd>{{t "review.days" "count" .Streak.Days}}</dd></div>
+    <div class="c-stats__item"><dt>{{t "review.xp_today"}}</dt><dd><span class="c-chip c-chip--xp">+{{.XPToday}} XP</span></dd></div>
+  </dl>{{end}}
+  {{else}}
   {{with .Today}}
   <h1>{{if .Due}}{{t "term.daily_review"}}{{else}}{{t "review.all_done"}}{{end}}</h1>
   <dl class="c-stats">
@@ -245,6 +263,7 @@
     <button class="c-button c-button--primary" type="submit">{{if .Open}}{{t "review.continue_block"}}{{else}}{{t "review.start_next"}}{{end}} · {{t "review.blocks" "count" .Blocks}}</button>
     <span class="htmx-indicator c-focus__busy">{{t "review.preparing"}}</span>
   </form>
+  {{end}}
   {{end}}
   {{end}}
   <a class="c-button c-button--ghost" href="/">{{t "review.back_today"}}</a>

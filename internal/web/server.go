@@ -181,6 +181,7 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 	s.mux.HandleFunc("GET /settings/usage", s.handleUsageCard)
 	s.mux.HandleFunc("POST /settings/usage/retry", s.handleUsageRetry)
 	s.registerReview()
+	s.registerFocus()
 	s.registerRereads()
 	s.registerDoubts()
 	s.registerNoteEdits()

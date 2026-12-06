@@ -1,0 +1,79 @@
+{{/* focusRow is the "Foco" row of the Daily Review card: the chosen Topics and Notes as removable chips, with "Editar" and "Limpar". */}}
+{{define "focusRow"}}<div class="c-focusbar">
+  <h3 class="c-focusbar__label">{{t "term.focus"}}</h3>
+  {{if .Set}}
+  <ul class="c-focusbar__chips">
+    {{range .Chips}}<li class="c-chip c-chip--std c-focuschip">
+      <span class="c-focuschip__label">{{.Label}}</span>
+      <form method="post" action="/focus/remove">
+        <input type="hidden" name="kind" value="{{.Kind}}">
+        <input type="hidden" name="name" value="{{.Name}}">
+        <button class="c-focuschip__remove" type="submit" aria-label="{{t "focus.remove" "name" .Label}}"><span aria-hidden="true">✕</span></button>
+      </form>
+    </li>{{end}}
+  </ul>
+  {{else}}<p class="c-focusbar__none">{{t "focus.none"}}</p>{{end}}
+  <div class="c-focusbar__actions">
+    <a class="c-button c-button--ghost c-button--small" href="/focus/edit">{{t "focus.edit"}}</a>
+    {{if .Set}}<form method="post" action="/focus/clear"><button class="c-button c-button--ghost c-button--small" type="submit">{{t "focus.clear"}}</button></form>{{end}}
+  </div>
+</div>{{end}}
+
+{{/* focusCounts says what the Focus left out of today's Daily Review. */}}
+{{define "focusCounts"}}{{if .Set}}{{if .Total}}<p class="c-daily__detail c-focus-counts">{{if .Out}}{{t "focus.counts" "in" .In "total" .Total "out" .Out}}{{else}}{{t "focus.counts_all" "total" .Total}}{{end}}</p>{{end}}{{end}}{{end}}
+
+{{/* focusSessionButton opens the Focus Session setup, or resumes the open session. */}}
+{{define "focusSessionButton"}}{{if .SessionOpen}}<form method="post" action="/focus/session/start" hx-disabled-elt="find button">
+  <button class="c-button c-button--ghost" type="submit">{{t "focus.session_continue"}}</button>
+  <span class="htmx-indicator c-daily__busy">{{t "review.preparing"}}</span>
+</form>{{else}}<a class="c-button c-button--ghost" href="/focus/session">{{t "focus.session_open"}}</a>{{end}}{{end}}
+
+{{define "focusPanel"}}{{with .}}{{if eq .Mode "edit"}}{{template "focusPicker" .}}{{else}}{{template "focusSetup" .}}{{end}}{{end}}{{end}}
+
+{{/* focusPicker is the in-page Focus picker: a searchable Topic list and Note list with checkboxes. */}}
+{{define "focusPicker"}}<form class="c-focuspanel o-stack" method="post" action="/focus/save" aria-labelledby="focus-picker-title">
+  <h3 id="focus-picker-title" class="c-focuspanel__title">{{t "focus.picker_title"}}</h3>
+  <p class="c-field__hint">{{t "focus.picker_lede"}}</p>
+  {{template "focusSelect" .}}
+  <div class="o-cluster">
+    <button class="c-button c-button--primary" type="submit">{{t "focus.save"}}</button>
+    <a class="c-button c-button--ghost" href="/">{{t "focus.cancel"}}</a>
+  </div>
+</form>{{end}}
+
+{{/* focusSetup is the Focus Session setup: the selection, the size and a live preview. */}}
+{{define "focusSetup"}}<form id="focus-session-form" class="c-focuspanel o-stack" method="post" action="/focus/session/start" aria-labelledby="focus-setup-title" hx-disabled-elt="find button[type=submit]">
+  <h3 id="focus-setup-title" class="c-focuspanel__title">{{t "term.focus_session"}}</h3>
+  <p class="c-field__hint">{{t "focus.session_lede"}}</p>
+  {{template "focusSelect" .}}
+  <p class="c-field__hint">{{t "focus.selection_hint"}}</p>
+  <fieldset class="c-pick c-sizes">
+    <legend class="c-field__label">{{t "focus.size"}}</legend>
+    <span class="c-sizes__options">{{$size := .Size}}{{range .Sizes}}<label class="c-sizes__option"><input type="radio" name="size" value="{{.}}"{{if eq . $size}} checked{{end}}><span>{{.}}</span></label>{{end}}</span>
+  </fieldset>
+  <div id="focus-preview" class="c-focus-preview" role="status" aria-live="polite"
+       hx-get="/focus/session/preview" hx-trigger="change from:#focus-session-form" hx-include="#focus-session-form" hx-target="this" hx-swap="innerHTML">{{template "focusPreview" .Preview}}</div>
+  <div class="o-cluster">
+    <button class="c-button c-button--primary" type="submit">{{t "focus.start"}}</button>
+    <a class="c-button c-button--ghost" href="/">{{t "focus.cancel"}}</a>
+    <span class="htmx-indicator c-daily__busy">{{t "focus.preparing"}}</span>
+  </div>
+</form>{{end}}
+
+{{define "focusPreview"}}{{with .}}{{if .Problem}}<p class="c-notice c-notice--error">{{.Problem}}</p>{{else if .Items}}<p class="c-focus-preview__line">{{t "focus.preview" "count" .Items "due" .Due "seen" .Seen "new" .New}}</p>
+<p class="c-field__hint">{{t "focus.preview_note"}}</p>{{else}}<p class="c-focus-preview__line">{{t "focus.preview_nothing"}}</p>{{end}}{{end}}{{end}}
+
+{{/* focusSelect is the pair of searchable checkbox lists shared by the picker and the setup. */}}
+{{define "focusSelect"}}<div class="c-pickers">
+  {{range .Lists}}{{template "focusList" .}}{{end}}
+</div>{{end}}
+
+{{define "focusList"}}<fieldset class="c-pick">
+  <legend class="c-field__label">{{.Title}}</legend>
+  {{if .Options}}
+  <input class="c-field__input c-pick__search" type="search" data-focus-filter="{{.Name}}" placeholder="{{t "focus.search"}}" aria-label="{{t "focus.search"}}: {{.Title}}" autocomplete="off">
+  <ul class="c-pick__list" data-focus-list="{{.Name}}">
+    {{range .Options}}<li class="c-pick__item"><label class="c-pick__option"><input type="checkbox" name="{{$.Name}}" value="{{.Value}}"{{if .Checked}} checked{{end}}><span class="c-pick__text">{{.Label}}</span>{{if .Count}}<span class="c-pick__count">{{.Count}}</span>{{end}}</label></li>{{end}}
+  </ul>
+  {{else}}<p class="c-field__hint">{{.Empty}}</p>{{end}}
+</fieldset>{{end}}
