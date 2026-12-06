@@ -246,11 +246,16 @@ func (Review) Apply(ctx context.Context, tx *sql.Tx, e eventlog.Event) error {
 			return err
 		}
 		// A block with no real answer (every position reported or skipped)
-		// closes but awards no XP, whatever the event says.
+		// closes but awards no XP, whatever the event says. The block moves
+		// to the local day it was completed on (the event's Day; blocks
+		// completed before it carry the day they started): a Focus Session
+		// can be resumed on a later day, and the exercise counts for the Streak,
+		// the XP and the Missions on the day it was finished.
 		_, err = tx.ExecContext(ctx, `UPDATE review_blocks SET completed_at_ns = ?,
-			xp = CASE WHEN EXISTS (SELECT 1 FROM review_answers a WHERE a.block_id = review_blocks.id AND a.skipped = 0) THEN ? ELSE 0 END
+			xp = CASE WHEN EXISTS (SELECT 1 FROM review_answers a WHERE a.block_id = review_blocks.id AND a.skipped = 0) THEN ? ELSE 0 END,
+			day = CASE WHEN ? = '' THEN day ELSE ? END
 			WHERE id = ? AND completed_at_ns IS NULL`,
-			e.At.UnixNano(), c.XP, c.BlockID)
+			e.At.UnixNano(), c.XP, c.Day, c.Day, c.BlockID)
 		return err
 	}
 	if r, ok, err := review.RecheckFlaggedKind.Decode(e); err != nil || ok {

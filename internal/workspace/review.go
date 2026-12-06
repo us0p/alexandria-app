@@ -558,7 +558,7 @@ func (w *Workspace) completeIfResolved(ctx context.Context, rb ReviewBlock, real
 	if counts {
 		xp = blockXP(rb.Block)
 	}
-	if _, err := record(ctx, w, review.BlockCompletedKind, review.BlockCompleted{BlockID: rb.ID, Day: string(rb.Day), XP: xp}); err != nil {
+	if _, err := record(ctx, w, review.BlockCompletedKind, review.BlockCompleted{BlockID: rb.ID, Day: string(w.rv.today()), XP: xp}); err != nil {
 		return err
 	}
 	if counts && rb.Kind == review.BlockDaily && rb.Day == w.rv.today() {
