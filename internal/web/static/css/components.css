@@ -155,6 +155,7 @@
 
 .c-notice__label {
   font-weight: 600;
+  flex: none;
 }
 
 .c-notice--info { background: var(--maya-blue); }

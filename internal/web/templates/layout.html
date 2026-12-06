@@ -143,5 +143,5 @@ the Note tabs after it. */}}
 {{end}}
 
 {{define "notice"}}{{if .}}<p class="c-notice c-notice--{{.Level}}" role="{{if eq .Level "error"}}alert{{else}}status{{end}}">
-  <span class="c-notice__label">{{if eq .Level "error"}}{{t "notice.error"}}{{else}}{{t "notice.info"}}{{end}}</span> {{.Text}}{{if .Href}} <a class="c-correction__link" href="{{.Href}}">{{.HrefText}}</a>{{end}}
+  <span class="c-notice__label">{{if eq .Level "error"}}{{t "notice.error"}}{{else}}{{t "notice.info"}}{{end}}</span> {{if .Href}}<span>{{.Text}} <a class="c-notice__link" href="{{.Href}}">{{.HrefText}}</a></span>{{else}}{{.Text}}{{end}}
 </p>{{end}}{{end}}
