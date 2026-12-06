@@ -29,11 +29,11 @@ func enHelp() Catalog {
 		"help.review.title":       "Daily Review",
 		"help.review.text":        "The Questions that spaced repetition says are due for review today. You answer in your own words and the app corrects you, explaining the mistake and pointing to the Note.",
 		"help.blocks.title":       "Blocks",
-		"help.blocks.text":        "The Daily Review comes in blocks of 10 Questions, so you can stop midway. Finishing a block already counts for the day's Streak and earns XP.",
+		"help.blocks.text":        "The Daily Review comes in blocks of 10 Questions, so you can stop midway. Finishing a block with at least one answer already counts for the day's Streak and earns XP.",
 		"help.streak.title":       "Streak",
-		"help.streak.text":        "How many days in a row you answered at least one Daily Review block. A day with nothing to review does not break the Streak.",
+		"help.streak.text":        "How many days in a row you completed at least one exercise with at least one real answer: a Daily Review block, a Challenge played to its end or a Focus Session. A day with nothing done breaks the Streak, even when nothing was due.",
 		"help.freeze.title":       "Streak Freeze",
-		"help.freeze.text":        "A Shop item that protects the Streak from a missed day. It is used automatically when you miss, and you can hold at most two.",
+		"help.freeze.text":        "A Shop item that protects the Streak from a missed day, one where you completed no exercise. It costs 300 Coins, is used automatically when you miss, and you can hold at most two.",
 		"help.xp.title":           "XP",
 		"help.xp.text":            "Points you earn by completing sessions: 20 per Daily Review block and the level's value in Challenges. Getting a single Question right does not give XP.",
 		"help.coins.title":        "Coins",
@@ -103,7 +103,7 @@ func enHelp() Catalog {
 
 		"how.review.title": "Daily Review and blocks",
 		"how.review.text":  "Every day, spaced repetition picks the Claims you are about to forget. They come in blocks of 10 Questions so you can stop midway: one block already counts for the day and earns 20 XP.",
-		"how.review.more":  "The Streak counts the days in a row you finished at least one block, or everything in the queue if there were fewer than 10. A day with nothing to review does not break the Streak, and a Streak Freeze covers a missed day.",
+		"how.review.more":  "The Streak counts the days in a row you completed at least one exercise with at least one real answer: a Daily Review block (or everything in the queue, if there were fewer than 10), a Challenge played to its end, whether completed or timed out, or a Focus Session. A day with nothing done breaks the Streak, even when nothing was due, unless a Streak Freeze covers it.",
 
 		"how.correction.title": "Correction, Dispute and Reread",
 		"how.correction.text":  "You answer in your own words and the AI corrects you, saying what was wrong and pointing to the source Note. You do not grade yourself. If you disagree, a Dispute overturns the Correction.",
@@ -119,7 +119,7 @@ func enHelp() Catalog {
 
 		"how.progress.title": "XP, Coins, Missions and Achievements",
 		"how.progress.text":  "XP measures what you did: 20 per Daily Review block and the level's value in Challenges. Coins come from the first time you complete a level (50), from Achievements and from Daily Missions, and you spend them in the Shop.",
-		"how.progress.more":  "Every day there are three Daily Missions, the first always finishing the Daily Review; each earns 10 Coins, plus a 10 bonus for doing all three. A Streak Freeze costs 100 Coins and you can hold two at most. The Topic Level, from 1 to 5, grows with the share of the Topic's Claims that are mature.",
+		"how.progress.more":  "Every day there are three Daily Missions, the first always finishing the Daily Review; each earns 10 Coins, plus a 10 bonus for doing all three. A Streak Freeze costs 300 Coins and you can hold two at most. The Topic Level, from 1 to 5, grows with the share of the Topic's Claims that are mature.",
 
 		"how.edits.title": "Changes to Notes",
 		"how.edits.text":  "The app never writes to a Note without your approval. Everything it wants to change, such as adding an id or updating the links of a renamed Note, waits in Change Review.",

@@ -281,6 +281,33 @@ type Block struct {
 // nothing.
 const countedBlock = `completed_at_ns IS NOT NULL AND EXISTS (SELECT 1 FROM review_answers a WHERE a.block_id = review_blocks.id)`
 
+// countedRun is countedBlock for a Challenge run (table challenge_runs): it
+// was played to its end, completed or timed out (not abandoned), and at
+// least one Question was really answered.
+const countedRun = `finished_event IS NOT NULL AND abandoned = 0 AND EXISTS (SELECT 1 FROM challenge_answers a WHERE a.run_id = challenge_runs.id)`
+
+// exerciseSources lists where a day's completed exercises come from, as
+// SELECTs of their local day (column day). A day counts for the Streak, and
+// is not missed by the Streak Freezes, when any source has a row for it.
+// A new kind of exercise (the Focus Session) joins the Streak by adding
+// one line here.
+var exerciseSources = []string{
+	`SELECT day FROM review_blocks WHERE ` + countedBlock,
+	`SELECT day FROM challenge_runs WHERE ` + countedRun,
+}
+
+// exerciseDays is the SQL of every exercise completed, one row per exercise.
+func exerciseDays() string { return strings.Join(exerciseSources, " UNION ALL ") }
+
+// exercisesOn counts the exercises completed on day d.
+func exercisesOn(ctx context.Context, q Querier, d review.Day) (int, error) {
+	var n int
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM (`+exerciseDays()+`) WHERE day = ?`, string(d)).Scan(&n); err != nil {
+		return 0, fmt.Errorf("read exercises of %s: %w", d, err)
+	}
+	return n, nil
+}
+
 // Answered counts the answered items.
 func (b Block) Answered() int {
 	n := 0
@@ -420,10 +447,11 @@ func TotalXP(ctx context.Context, q Querier) (int, error) {
 	return xp, nil
 }
 
-// CompletedDays returns the days with at least one completed block, and the
-// first day any block was started ("" when none).
+// CompletedDays returns the days with at least one completed exercise (see
+// exerciseSources), and the first day the user did any or started a block
+// ("" when none).
 func CompletedDays(ctx context.Context, q Querier) (map[review.Day]bool, review.Day, error) {
-	rows, err := q.QueryContext(ctx, `SELECT DISTINCT day FROM review_blocks WHERE `+countedBlock)
+	rows, err := q.QueryContext(ctx, `SELECT DISTINCT day FROM (`+exerciseDays()+`)`)
 	if err != nil {
 		return nil, "", fmt.Errorf("read completed days: %w", err)
 	}
@@ -440,7 +468,7 @@ func CompletedDays(ctx context.Context, q Querier) (map[review.Day]bool, review.
 		return nil, "", fmt.Errorf("read completed days: %w", err)
 	}
 	var first sql.NullString
-	if err := q.QueryRowContext(ctx, `SELECT MIN(day) FROM review_blocks`).Scan(&first); err != nil {
+	if err := q.QueryRowContext(ctx, `SELECT MIN(day) FROM (SELECT day FROM review_blocks UNION ALL `+exerciseDays()+`)`).Scan(&first); err != nil {
 		return nil, "", fmt.Errorf("read first day: %w", err)
 	}
 	return out, review.Day(first.String), nil

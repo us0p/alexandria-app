@@ -126,7 +126,7 @@ func TestTodayShowsTheDailyReview(t *testing.T) {
 	srv, _ := reviewServer(t, 12)
 	body := do(t, srv, http.MethodGet, "/").Body.String()
 	mustContain(t, body, "Revisão diária", "Sequência", "0 dias", "Para hoje", `c-chip c-chip--xp">+0 XP`,
-		"Começar a Revisão diária · 1 bloco", `action="/review/start"`, "10 Afirmações novas", "2 na fila", "Complete um bloco hoje")
+		"Começar a Revisão diária · 1 bloco", `action="/review/start"`, "10 Afirmações novas", "2 na fila", "Faça um exercício hoje")
 }
 
 func TestDailyReviewFlowInFocusMode(t *testing.T) {

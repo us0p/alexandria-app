@@ -551,7 +551,7 @@ func TestStreakEdgeCases(t *testing.T) {
 		}
 	})
 
-	t.Run("fewer than a block due, then a day with nothing due, then a missed day", func(t *testing.T) {
+	t.Run("fewer than a block due, then a day with nothing due breaks it, then a missed day", func(t *testing.T) {
 		// One Claim: the block holds it alone, and completing it counts.
 		e := newReviewEnv(t, 10, map[string]int{"a.md": 1})
 		e.answerAll(e.start(), allCorrect)
@@ -564,19 +564,20 @@ func TestStreakEdgeCases(t *testing.T) {
 		if dueDays < 2 {
 			t.Fatalf("the Claim is due again after %d days; the test needs a free day in between", dueDays)
 		}
-		// The next day has nothing due: it does not break the Streak.
+		// The next day has nothing due, and the Streak is at risk: since
+		// M12 nothing done is a missed day.
 		e.nextDay()
-		if td := e.today(); td.Due != 0 || td.Streak.Days != 1 || td.Streak.AtRisk {
+		if td := e.today(); td.Due != 0 || td.Streak.Days != 1 || !td.Streak.AtRisk {
 			t.Errorf("a day with nothing due: %+v", td)
 		}
-		// On the due day, answering keeps it going.
+		// Letting it pass breaks the Streak, even though nothing was due.
 		e.clock.advance(card.Due.Sub(e.clock.Now()) + time.Hour)
 		td = e.today()
-		if td.Due != 1 || td.Streak.Days != 1 || !td.Streak.AtRisk {
+		if td.Due != 1 || td.Streak.Days != 0 || !td.Streak.AtRisk {
 			t.Fatalf("due day: %+v", td)
 		}
 		e.answerAll(e.start(), allCorrect)
-		if td := e.today(); td.Streak.Days != 2 {
+		if td := e.today(); td.Streak.Days != 1 {
 			t.Errorf("after the second block: %+v", td)
 		}
 

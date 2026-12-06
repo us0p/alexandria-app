@@ -441,7 +441,7 @@ func TestStreakAchievementsAndFreezes(t *testing.T) {
 
 	// Buy two Freezes: the balance has 25 from the Achievement.
 	buy := func() projection.Purchase {
-		id := put(h, economy.FreezeBoughtKind, economy.FreezeBought{Day: string(h.today())})
+		id := put(h, economy.FreezeBoughtKind, economy.FreezeBought{Day: string(h.today()), Price: economy.FreezePrice})
 		p, ok, err := projection.FreezePurchase(t.Context(), h.db(), id)
 		if err != nil || !ok {
 			t.Fatal(ok, err)
@@ -451,7 +451,7 @@ func TestStreakAchievementsAndFreezes(t *testing.T) {
 	if p := buy(); p.Valid || p.Refused != economy.RefusedCoins {
 		t.Fatalf("without the Coins: %+v", p)
 	}
-	h.fund(300)
+	h.fund(600)
 	if p := buy(); !p.Valid {
 		t.Fatalf("first: %+v", p)
 	}
@@ -461,7 +461,7 @@ func TestStreakAchievementsAndFreezes(t *testing.T) {
 	if p := buy(); p.Valid || p.Refused != economy.RefusedLimit {
 		t.Fatalf("a third: %+v", p)
 	}
-	if got := h.balance(); got != 25+300-2*economy.FreezePrice {
+	if got := h.balance(); got != 25+600-2*economy.FreezePrice {
 		t.Errorf("balance = %d", got)
 	}
 	h.checkEconomyRebuild("purchases")
@@ -475,11 +475,11 @@ func TestStreakAchievementsAndFreezes(t *testing.T) {
 		t.Fatalf("after two missed days: %+v", l)
 	}
 	// With the limit freed, a purchase is valid again.
-	h.fund(100)
+	h.fund(300)
 	if p := buy(); !p.Valid {
 		t.Fatalf("after consumption: %+v", p)
 	}
-	// A missed day with nothing due does not consume one.
+	// A missed day with nothing due consumes one like any other (M12).
 	h.checkEconomyRebuild("consumed Freezes")
 
 	// Two missed days with one Freeze: the second breaks the Streak, and
@@ -493,7 +493,7 @@ func TestStreakAchievementsAndFreezes(t *testing.T) {
 	}
 	// A missed day ends the Streak of 1: no Freeze is held.
 	h.at(days(later[3], 3)[2], 9)
-	h.fund(100)
+	h.fund(300)
 	if l, _ = projection.StreakFreezes(t.Context(), h.db()); l.Streak != 0 {
 		t.Fatalf("after a missed day without a Freeze: %+v", l)
 	}
@@ -651,14 +651,14 @@ func mergeChecks(t *testing.T, devices ...[]eventlog.Event) *cache.Cache {
 
 func TestTwoDevicesBuyingTheLastFreezeOfflineMakeOneValidPurchase(t *testing.T) {
 	a, b := &device{t: t, name: "dev-a"}, &device{t: t, name: "dev-b"}
-	// Both devices hold 300 Coins and one Freeze, synced.
+	// Both devices hold 600 Coins and one Freeze, synced.
 	shared := []eventlog.Event{
-		event(a, 1, progress.CoinsEarnedKind, progress.CoinsEarned{Amount: 300, Source: "test", Day: "2026-11-01"}),
-		event(a, 2, economy.FreezeBoughtKind, economy.FreezeBought{Day: "2026-11-01"}),
+		event(a, 1, progress.CoinsEarnedKind, progress.CoinsEarned{Amount: 600, Source: "test", Day: "2026-11-01"}),
+		event(a, 2, economy.FreezeBoughtKind, economy.FreezeBought{Day: "2026-11-01", Price: economy.FreezePrice}),
 	}
 	// Offline, each buys the second, last allowed.
-	fromA := event(a, 10, economy.FreezeBoughtKind, economy.FreezeBought{Day: "2026-11-01"})
-	fromB := event(b, 20, economy.FreezeBoughtKind, economy.FreezeBought{Day: "2026-11-01"})
+	fromA := event(a, 10, economy.FreezeBoughtKind, economy.FreezeBought{Day: "2026-11-01", Price: economy.FreezePrice})
+	fromB := event(b, 20, economy.FreezeBoughtKind, economy.FreezeBought{Day: "2026-11-01", Price: economy.FreezePrice})
 
 	// Alone, each device sees its purchase as valid.
 	for _, own := range []eventlog.Event{fromA, fromB} {
@@ -681,24 +681,24 @@ func TestTwoDevicesBuyingTheLastFreezeOfflineMakeOneValidPurchase(t *testing.T) 
 		t.Errorf("A (first in the log) %+v, B %+v", pa, pb)
 	}
 	l, _ := projection.StreakFreezes(t.Context(), db)
-	if coins, _ := projection.CoinBalance(t.Context(), db); coins != 300-2*economy.FreezePrice || l.Held != 2 {
+	if coins, _ := projection.CoinBalance(t.Context(), db); coins != 600-2*economy.FreezePrice || l.Held != 2 {
 		t.Errorf("coins = %d, held = %d", coins, l.Held)
 	}
 }
 
 func TestTwoDevicesSpendingTheSameCoinsOfflineMakeOneValidPurchase(t *testing.T) {
 	a, b := &device{t: t, name: "dev-a"}, &device{t: t, name: "dev-b"}
-	shared := []eventlog.Event{event(a, 1, progress.CoinsEarnedKind, progress.CoinsEarned{Amount: 150, Source: "test", Day: "2026-11-01"})}
-	fromB := event(b, 10, economy.FreezeBoughtKind, economy.FreezeBought{Day: "2026-11-01"})
-	fromA := event(a, 20, economy.FreezeBoughtKind, economy.FreezeBought{Day: "2026-11-01"})
+	shared := []eventlog.Event{event(a, 1, progress.CoinsEarnedKind, progress.CoinsEarned{Amount: 450, Source: "test", Day: "2026-11-01"})}
+	fromB := event(b, 10, economy.FreezeBoughtKind, economy.FreezeBought{Day: "2026-11-01", Price: economy.FreezePrice})
+	fromA := event(a, 20, economy.FreezeBoughtKind, economy.FreezeBought{Day: "2026-11-01", Price: economy.FreezePrice})
 	merged := mergeChecks(t, append(slices.Clone(shared), fromA), []eventlog.Event{fromB})
 	pa, _, _ := projection.FreezePurchase(t.Context(), merged.DB(), fromA.ID)
 	pb, _, _ := projection.FreezePurchase(t.Context(), merged.DB(), fromB.ID)
 	if !pb.Valid || pa.Valid || pa.Refused != economy.RefusedCoins {
 		t.Errorf("B (first in the log) %+v, A %+v", pb, pa)
 	}
-	if coins, _ := projection.CoinBalance(t.Context(), merged.DB()); coins != 50 {
-		t.Errorf("coins = %d, want 50: never below zero", coins)
+	if coins, _ := projection.CoinBalance(t.Context(), merged.DB()); coins != 150 {
+		t.Errorf("coins = %d, want 150: never below zero", coins)
 	}
 }
 
@@ -804,18 +804,23 @@ func TestTwoDevicesStreakAchievementIsPaidOnce(t *testing.T) {
 	}
 }
 
-func TestAMissedDayWithNothingDueKeepsTheFreeze(t *testing.T) {
+func TestAMissedDayWithNothingDueConsumesAFreeze(t *testing.T) {
 	h := newReviewHarness(t) // no Claims: nothing is ever due
 	h.block(day1)
-	h.at("2026-11-03", 9)
-	h.block("2026-11-03")
-	h.fund(100)
-	put(h, economy.FreezeBoughtKind, economy.FreezeBought{Day: "2026-11-03"})
+	h.fund(300)
+	put(h, economy.FreezeBoughtKind, economy.FreezeBought{Day: day1, Price: economy.FreezePrice})
+	// 2026-11-03 had nothing due and nothing done: the Freeze covers it.
+	h.at("2026-11-04", 9)
+	h.block("2026-11-04")
+	l, _ := projection.StreakFreezes(t.Context(), h.db())
+	if l.Streak != 2 || l.Held != 0 || !l.Frozen["2026-11-03"] {
+		t.Errorf("ledger = %+v, want the Freeze consumed by the day with nothing due", l)
+	}
+	// Two more days with nothing done and no Freeze: the Streak breaks.
 	h.at("2026-11-07", 9)
 	h.block("2026-11-07")
-	l, _ := projection.StreakFreezes(t.Context(), h.db())
-	if l.Streak != 3 || l.Held != 1 || len(l.Frozen) != 0 {
-		t.Errorf("ledger = %+v", l)
+	if l, _ = projection.StreakFreezes(t.Context(), h.db()); l.Streak != 1 {
+		t.Errorf("ledger = %+v, want the Streak broken", l)
 	}
 	h.checkEconomyRebuild("days with nothing due")
 }
