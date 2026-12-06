@@ -4,6 +4,9 @@
   height: 100%;
   min-height: 0;
   overflow: hidden;
+  /* clip, unlike hidden, is never a scroll container: focusing an element
+     cannot scroll the whole app out from under its own bars. */
+  overflow: clip;
   display: flex;
   flex-direction: column;
   background: var(--surface-0);
