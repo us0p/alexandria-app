@@ -39,6 +39,8 @@ type DoubtDraft struct {
 	// Question, the user's answer and the Correction said.
 	QuestionID string
 	Snapshot   *doubt.Snapshot
+	// Thread links it to the conversation it was saved from (package chat).
+	Thread string
 }
 
 // noteTopics returns the Topics of the Note at path, or ErrUnknownNote.
@@ -60,7 +62,7 @@ func (w *Workspace) CreateDoubt(ctx context.Context, d DoubtDraft) (string, erro
 	if text == "" {
 		return "", ErrEmptyDoubt
 	}
-	c := doubt.Created{Text: text, QuestionID: d.QuestionID, Snapshot: d.Snapshot}
+	c := doubt.Created{Text: text, QuestionID: d.QuestionID, Snapshot: d.Snapshot, Thread: d.Thread}
 	if d.Snapshot != nil && d.Snapshot.Empty() {
 		c.Snapshot = nil
 	}

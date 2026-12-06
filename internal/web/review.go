@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/us0p/alexandria-app/internal/chat"
 	"github.com/us0p/alexandria-app/internal/i18n"
 	"github.com/us0p/alexandria-app/internal/library"
 	"github.com/us0p/alexandria-app/internal/noteedit"
@@ -161,6 +162,10 @@ type correctionView struct {
 	// EditHref opens the Note's file in the side panel ("Editar nota"); it
 	// is empty when the Question has no single Note or no editor is open.
 	EditHref string
+	// ChatHref opens the side panel on the conversation about this
+	// Question ("Conversar"); ChatCount is how many messages it has.
+	ChatHref  string
+	ChatCount int
 	// Link names both Notes of a Question about a Link (M8), or is nil.
 	Link *linkNotes
 	// NextHref continues the session: the next Question or, after the
@@ -243,8 +248,18 @@ func (s *Server) showReview(w http.ResponseWriter, r *http.Request, v *reviewVie
 	if c := v.Correction; c != nil {
 		c.CanReportNote = !c.NoteReported && c.Link == nil && s.noteErrorReporter() != nil
 		c.CanDoubt = !c.DoubtSaved && s.doubtWorkspace() != nil
+		path := ""
 		if c.Link == nil && c.NotePath != "" && s.noteFileEditor() != nil {
-			c.EditHref = "/review/panel?" + url.Values{"path": {c.NotePath}}.Encode()
+			path = c.NotePath
+		}
+		ref := ""
+		if cw := s.chatWorkspace(); cw != nil && c.AnswerID != "" && !c.Skipped {
+			ref = chat.AnswerRef(c.AnswerID)
+			c.ChatHref = chatPanelHref(ref, path, true)
+			c.ChatCount, _ = cw.ChatMessageCount(r.Context(), ref)
+		}
+		if path != "" {
+			c.EditHref = chatPanelHref(ref, path, false)
 		}
 	}
 	s.show(w, r, appView{Open: true, Screen: "review", Focus: true, Review: v})

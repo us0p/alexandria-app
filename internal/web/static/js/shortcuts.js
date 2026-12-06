@@ -166,6 +166,8 @@
     if (mod && !e.altKey) {
       if (key === "Enter") {
         if (inOpenDetails(t) || !pinnedActive()) return;
+        // The conversation box sends its own message with it.
+        if (t && t.closest && t.closest("[data-chat]")) return;
         var s = find("submit");
         if (s) { e.preventDefault(); activate(s); }
         return;

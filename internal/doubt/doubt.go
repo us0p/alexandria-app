@@ -52,6 +52,10 @@ type Created struct {
 	// what the Question and its Correction said.
 	QuestionID string    `json:"questionId,omitempty"`
 	Snapshot   *Snapshot `json:"snapshot,omitempty"`
+	// Thread links the Doubt to a conversation (package chat) it was saved
+	// from: the Doubt shows that thread and goes on with it, so the thread is
+	// shared, not copied. "" for a Doubt with no conversation of its own yet.
+	Thread string `json:"thread,omitempty"`
 }
 
 // Edited replaces the text and the Note link of a Doubt. The Question link
@@ -113,6 +117,8 @@ type Doubt struct {
 	Topics     []string
 	QuestionID string
 	Snapshot   Snapshot
+	// Thread is the conversation the Doubt was saved from, or "".
+	Thread string
 	// CreatedAtNS is the creation time in Unix nanoseconds.
 	CreatedAtNS int64
 	// Answer is the model's answer, or nil when none was asked for.

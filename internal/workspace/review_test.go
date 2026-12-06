@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/us0p/alexandria-app/internal/chat"
 	"github.com/us0p/alexandria-app/internal/claims"
 	"github.com/us0p/alexandria-app/internal/library"
 	"github.com/us0p/alexandria-app/internal/links"
@@ -75,7 +76,13 @@ type fakeLLM struct {
 	lastCorr string
 	// rewrite answers the rewrite of reported Questions (Question Report).
 	rewrite llm.Provider
+	// chat answers the conversation about a Question (T12); the fake
+	// reports the web search capability of this provider.
+	chat llm.Provider
 }
+
+// SupportsWebSearch implements llm.WebSearcher with the chat provider's.
+func (f *fakeLLM) SupportsWebSearch() bool { return f.chat != nil && llm.CanSearch(f.chat) }
 
 func (f *fakeLLM) lastCorrection() string {
 	f.mu.Lock()
@@ -132,6 +139,11 @@ func (f *fakeLLM) Generate(_ context.Context, req llm.Request) (llm.Response, er
 		}
 		data, _ := json.Marshal(map[string]any{"questions": items})
 		return llm.Response{Text: string(data), Model: "gen", Usage: llm.Usage{Total: 100}}, nil
+	case chat.Prompt:
+		if f.chat == nil {
+			return llm.Response{}, errors.New("no chat provider")
+		}
+		return f.chat.Generate(context.Background(), req)
 	case questions.RewritePrompt:
 		if f.rewrite == nil {
 			return llm.Response{}, errors.New("no rewrite provider")
