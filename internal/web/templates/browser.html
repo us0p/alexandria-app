@@ -97,6 +97,33 @@
 </div>
 {{end}}
 
+{{/* rereadCol is the Note's open Rereads beside its text: a sticky column when
+     wide, a sticky bar that opens the list when narrow. Clicking an item's
+     title selects it: the reader opens at that passage, and only it is
+     highlighted. rereads.js drives the bar and the highlight. */}}
+{{define "rereadCol"}}<div class="c-rereadcol-slot"><aside class="c-rereadcol" aria-label="{{t "reread.banner"}}" data-reread-col>
+  <button class="c-rereadcol__bar" type="button" aria-expanded="false" aria-controls="reread-col-list" data-reread-bar>
+    <span class="c-rereadcol__barcount">{{t "reread.bar" "count" (len .Items)}}</span>
+    {{with .Selected}}<span class="c-rereadcol__barsel">{{.}}</span>{{end}}
+    <span class="c-rereadcol__chevron" aria-hidden="true">▾</span>
+  </button>
+  {{with .Notice}}<p class="c-notice c-notice--{{$.Level}}" role="status">{{.}}</p>{{end}}
+  <h2 class="c-rereadcol__title">{{t "reread.column" "count" (len .Items)}}</h2>
+  <ul id="reread-col-list" class="c-rereadcol__list">
+    {{$col := .}}{{range .Items}}<li class="c-rereadcol__item{{if .Selected}} is-selected{{end}}" id="reread-note-{{.ID}}">
+      <a class="c-rereadcol__ti" href="{{.Href}}" data-reread-pick{{if .Selected}} aria-current="true"{{end}}>{{.Title}}</a>
+      <span class="c-rereadcol__meta"><span class="c-chip c-chip--small c-chip--{{.Verdict}}"><span aria-hidden="true">{{verdictIcon .Verdict}}</span> {{verdictLabel .Verdict}}</span>{{with .Times}} <span class="c-reread__times">{{.}}</span>{{end}}</span>
+      <ul class="c-rereadcol__entries">
+        {{range .Entries}}<li>
+          <span class="c-rereadcol__question">{{.Prompt}}</span>
+          <span class="c-rereadcol__answer">{{if .Response}}{{t "reread.answered" "response" .Response}}{{else}}{{t "reread.no_response"}}{{end}}</span>
+        </li>{{end}}
+      </ul>
+      <button class="c-button c-button--ghost c-rereadcol__done" type="button" hx-post="/rereads/{{.ID}}/done" hx-vals="{{rereadVals $col.Path $col.Passage}}" hx-target="closest .c-rereadcol-slot" hx-swap="outerHTML">{{t "reread.done"}}</button>
+    </li>{{end}}
+  </ul>
+</aside><script src="/static/js/rereads.js"></script></div>{{end}}
+
 {{define "warningFixed"}}{{template "warningList" .Browse}}{{with .Badge}}{{template "editBadge" .}}{{end}}{{end}}
 
 {{define "reader"}}
@@ -114,19 +141,13 @@
   <a class="c-tabs__tab{{if eq .View "claims"}} is-active{{end}}" href="{{.ClaimsHref}}"{{if eq .View "claims"}} aria-current="page"{{end}}>{{t "term.claims"}}</a>
 </nav>
 {{if eq .View "claims"}}{{template "claims" .Claims}}{{else}}
-{{if .Rereads}}<section class="c-rereadbar o-stack" aria-label="{{t "reread.banner"}}">
-  {{range .Rereads}}<div class="c-rereadbar__item" id="reread-note-{{.ID}}">
-    <ul class="c-rereadbar__entries">
-      {{range .Entries}}<li>
-        <span class="c-rereadbar__question"><span class="c-chip c-chip--small c-chip--{{.Verdict}}"><span aria-hidden="true">{{verdictIcon .Verdict}}</span> {{verdictLabel .Verdict}}</span> {{.Prompt}}</span>
-        <span class="c-rereadbar__answer">{{if .Response}}{{t "reread.answered" "response" .Response}}{{else}}{{t "reread.no_response"}}{{end}}</span>
-      </li>{{end}}
-    </ul>
-    <button class="c-button c-button--ghost" type="button" hx-post="/rereads/{{.ID}}/done" hx-target="closest .c-rereadbar__item" hx-swap="outerHTML">{{t "reread.done"}}</button>
-  </div>{{end}}
-</section>{{end}}
+<div class="c-rereadlayout">
+{{with .Rereads}}{{template "rereadCol" .}}{{end}}
+<div class="c-rereadlayout__main">
 {{with .Excerpt}}<aside class="c-excerpt" aria-label="{{t "browser.excerpt"}}"><p class="c-excerpt__label">{{t "browser.excerpt_lines" "lines" .Lines}}</p><p class="c-excerpt__text">{{.Text}}</p></aside>{{end}}
 <div class="c-prose">{{.HTML}}</div>
+</div>
+</div>
 {{if .Passage}}<script src="/static/js/passage.js"></script>{{end}}
 {{if or .Relations .Typed}}
 <footer class="c-reader__relations">

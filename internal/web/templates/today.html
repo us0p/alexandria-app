@@ -99,9 +99,9 @@
 </ul>
 {{else}}<p class="c-reread__empty">{{t "today.reread_empty"}}</p>{{end}}{{end}}
 
-{{/* rereadDone answers "Já reli": nothing when marked (the banner goes away),
+{{/* rereadDone answers "Já reli": nothing when marked (the item goes away),
      a notice otherwise, and the column's count and list swapped out of band
      where Hoje is on the page. */}}
-{{define "rereadDone"}}{{if .Notice}}<p class="c-notice c-notice--{{.Level}}" role="status">{{.Notice}}</p>{{end}}{{with .Column}}
+{{define "rereadDone"}}{{if .Col}}{{template "rereadCol" .Col}}{{else if .Notice}}<p class="c-notice c-notice--{{.Level}}" role="status">{{.Notice}}</p>{{end}}{{with .Column}}
 <span id="reread-count" class="c-chip c-chip--small"{{if .Count}} aria-label="{{t "reread.count_label" "count" .Count}}"{{else}} hidden{{end}} hx-swap-oob="true">{{if .Count}}{{.Count}}{{end}}</span>
 <div id="reread-list" class="c-reread__list" hx-swap-oob="true">{{template "rereadList" .}}</div>{{end}}{{end}}
