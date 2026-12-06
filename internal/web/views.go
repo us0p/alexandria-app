@@ -49,6 +49,9 @@ func funcsFor(lang i18n.Lang) template.FuncMap {
 		if v.Position > 0 && (v.Screen == "question" || v.Screen == "correction") {
 			return i18n.T(lang, "review.tab_question", "n", v.Position)
 		}
+		if v.Session {
+			return i18n.T(lang, "term.focus_session")
+		}
 		return i18n.T(lang, "term.daily_review")
 	}
 	fm["th"] = func(key string, args ...any) template.HTML {

@@ -53,9 +53,16 @@ func (s *Server) todayPage(url.Values) appView {
 	return s.today(nil)
 }
 
-func (s *Server) today(n *notice) appView {
+func (s *Server) today(n *notice) appView { return s.todayWith(n, nil) }
+
+// todayWith is Hoje with the Focus picker or the Focus Session setup open
+// on the Daily Review card.
+func (s *Server) todayWith(n *notice, panel *focusPanel) appView {
 	progress := s.progress(context.Background())
 	daily := s.dashboardReview(context.Background())
+	if daily != nil && daily.Problem == "" {
+		daily.Focus = s.focusCardFor(context.Background(), panel)
+	}
 	econ := s.dashboardEconomy(context.Background())
 	reread := s.rereadColumn(context.Background(), todayDay(daily))
 	s.mu.Lock()

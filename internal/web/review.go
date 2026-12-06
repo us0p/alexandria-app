@@ -47,6 +47,8 @@ func (s *Server) registerReview() {
 	s.mux.HandleFunc("POST /review/report", s.handleReport)
 	s.mux.HandleFunc("POST /review/dispute", s.handleDispute)
 	s.mux.HandleFunc("POST /review/note-error", s.handleNoteError)
+	s.mux.HandleFunc("GET /review/blocks/{id}", s.handleBlockResume)
+	s.mux.HandleFunc("GET /review/blocks/{id}/summary", s.handleSessionSummary)
 	s.mux.HandleFunc("GET /review/blocks/{id}/done", s.handleBlockDone)
 	s.mux.HandleFunc("GET /review/blocks/{id}/feedback", s.handleFeedbackForm)
 	s.mux.HandleFunc("POST /review/blocks/{id}/feedback", s.handleFeedback)
@@ -66,6 +68,9 @@ func (s *Server) noteErrorReporter() NoteErrorReporter {
 type dashboardReview struct {
 	workspace.ReviewToday
 	Problem string
+	// Focus is the Focus and Focus Session part of the card; nil when the
+	// Library has no Focus.
+	Focus *focusCard
 }
 
 func (s *Server) dashboardReview(ctx context.Context) *dashboardReview {
@@ -101,6 +106,9 @@ type reviewView struct {
 	NoneAnswered bool
 	Feedback     []feedbackItem
 	Today        *workspace.ReviewToday
+	// Session is true on every screen of a Focus Session, which the
+	// Daily Review's screens are reused for.
+	Session bool
 }
 
 type questionView struct {
@@ -273,7 +281,7 @@ func (s *Server) summary(ctx context.Context, rw ReviewWorkspace, n *notice) *re
 func (s *Server) questionScreen(b workspace.ReviewBlock, pos int, draft string, n *notice) *reviewView {
 	it, q := b.Items[pos], b.Questions[pos]
 	return &reviewView{
-		Screen: "question", Notice: n, BlockID: b.ID, Position: pos + 1, Total: len(b.Items), Draft: draft,
+		Screen: "question", Notice: n, BlockID: b.ID, Session: b.Kind == review.BlockFocus, Position: pos + 1, Total: len(b.Items), Draft: draft,
 		Question: &questionView{
 			Pos: pos, Prompt: q.Prompt, Kind: it.Kind, Recheck: it.Recheck, Tier: q.Tier, Link: pos < len(b.Links) && b.Links[pos] != nil,
 			Origin: s.originOf(b, pos), Reasons: s.reportReasons(),
@@ -421,10 +429,14 @@ func (s *Server) correctionScreen(c workspace.Correction) *reviewView {
 			cv.Lines += "–" + strconv.Itoa(c.Claim.EndLine)
 		}
 	}
+	session := b.Kind == review.BlockFocus
+	if session {
+		cv.NextHref = sessionHref(b.ID)
+	}
 	if done {
 		cv.NextHref = "/review/blocks/" + url.PathEscape(b.ID) + "/done"
 	}
-	return &reviewView{Screen: "correction", BlockID: b.ID, Position: c.Answer.Position + 1, Total: len(b.Items), Correction: cv}
+	return &reviewView{Screen: "correction", Session: session, BlockID: b.ID, Position: c.Answer.Position + 1, Total: len(b.Items), Correction: cv}
 }
 
 func (s *Server) handleDispute(w http.ResponseWriter, r *http.Request) {
@@ -495,6 +507,10 @@ func (s *Server) handleBlockDone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !b.Completed {
+		if b.Kind == review.BlockFocus {
+			s.handleBlockResume(w, r)
+			return
+		}
 		s.handleReview(w, r)
 		return
 	}
@@ -506,6 +522,7 @@ func (s *Server) handleBlockDone(w http.ResponseWriter, r *http.Request) {
 func (s *Server) doneScreen(ctx context.Context, rw ReviewWorkspace, b workspace.ReviewBlock, n *notice) *reviewView {
 	v := s.summary(ctx, rw, n)
 	v.Screen, v.BlockID, v.XP, v.Total = "done", b.ID, b.XP, len(b.Items)
+	v.Session = b.Kind == review.BlockFocus
 	v.NoneAnswered = b.Real() == 0
 	return v
 }
@@ -570,7 +587,7 @@ func (s *Server) handleFeedbackForm(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	v := &reviewView{Screen: "feedback", BlockID: b.ID, Total: len(b.Items)}
+	v := &reviewView{Screen: "feedback", BlockID: b.ID, Total: len(b.Items), Session: b.Kind == review.BlockFocus}
 	for i, q := range b.Questions {
 		item := feedbackItem{Pos: i + 1, QuestionID: q.ID, Prompt: q.Prompt, Expected: q.Answer, Reported: b.IsSkipped(i)}
 		if a := b.Answers[i]; a != nil {
@@ -617,6 +634,11 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 	msg := s.info("review.rated_none")
 	if n > 0 {
 		msg = s.info("review.rated", "count", n)
+	}
+	if b.Kind == review.BlockFocus {
+		w.Header().Set("HX-Push-Url", "/review/blocks/"+url.PathEscape(b.ID)+"/summary")
+		s.showReview(w, r, s.sessionSummary(r.Context(), rw, b, msg))
+		return
 	}
 	w.Header().Set("HX-Push-Url", "/review")
 	s.showReview(w, r, s.summary(r.Context(), rw, msg))
