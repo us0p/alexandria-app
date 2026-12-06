@@ -77,24 +77,20 @@ func TestAchievementsScreen(t *testing.T) {
 	mustNotContain(t, body, `href="/achievements"`)
 }
 
-func TestShopBuysAStreakFreeze(t *testing.T) {
+func TestShopSellsAStreakFreezeForTheNewPrice(t *testing.T) {
 	srv, ws := seenServer(t, 10)
 	body := do(t, srv, http.MethodGet, "/shop").Body.String()
-	mustContain(t, body, `href="/progress">Progresso`, `href="/shop" aria-current="page">Loja`, "Congelar sequência", "100 Moedas", "0 de 2", "Moedas insuficientes.", "disabled")
+	mustContain(t, body, `href="/progress">Progresso`, `href="/shop" aria-current="page">Loja`, "Congelar sequência", "300 Moedas", "0 de 2", "Moedas insuficientes.", "disabled")
+	mustNotContain(t, body, "100 Moedas")
 	mustContain(t, post(t, srv, "/shop/freeze", nil).Body.String(), "Moedas insuficientes.")
 
+	// The 125 Coins of the first level are not enough. A successful
+	// purchase is covered by the workspace and projection tests, which can
+	// credit Coins.
 	playLevel1(t, srv, ws) // 50 Coins for the level, 75 from Achievements
-	coins, _ := ws.CoinBalance(t.Context())
-	if coins != 125 {
+	if coins, _ := ws.CoinBalance(t.Context()); coins != 125 {
 		t.Fatalf("coins = %d", coins)
 	}
-	rec := post(t, srv, "/shop/freeze", nil)
-	if got := rec.Header().Get("HX-Push-Url"); got != "/shop" {
-		t.Errorf("push url = %q", got)
-	}
-	mustContain(t, rec.Body.String(), "Congelar sequência comprado.", "1 de 2", `</span> 25</span>`)
-	body = do(t, srv, http.MethodGet, "/").Body.String()
-	mustContain(t, body, `title="Congelar sequência"><span aria-hidden="true">❄</span> 1`)
 	mustContain(t, post(t, srv, "/shop/freeze", nil).Body.String(), "Moedas insuficientes.")
 }
 

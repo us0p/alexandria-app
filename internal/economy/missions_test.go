@@ -196,13 +196,14 @@ func TestFreezePurchase(t *testing.T) {
 		balance, held int
 		want          error
 	}{
-		{100, 0, nil},
-		{250, 1, nil},
-		{99, 0, economy.ErrInsufficientCoins},
+		{300, 0, nil},
+		{450, 1, nil},
+		{299, 0, economy.ErrInsufficientCoins},
+		{100, 0, economy.ErrInsufficientCoins},
 		{500, 2, economy.ErrFreezeLimit},
 		{0, 2, economy.ErrFreezeLimit},
 	} {
-		if err := economy.CheckFreezePurchase(tc.balance, tc.held); !errors.Is(err, tc.want) || (tc.want == nil) != (err == nil) {
+		if err := economy.CheckFreezePurchase(tc.balance, tc.held, economy.FreezePrice); !errors.Is(err, tc.want) || (tc.want == nil) != (err == nil) {
 			t.Errorf("balance %d, held %d: %v, want %v", tc.balance, tc.held, err, tc.want)
 		}
 	}

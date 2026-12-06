@@ -19,7 +19,7 @@ The economy's own events are facts, never credits:
 | `mission.drawn` | the day's Daily Missions, as one device drew them |
 | `mission.swapped` | the day's swap |
 | `mission.review_cleared` | a device saw nothing left due in the day's Daily Review |
-| `shop.freeze_bought` | a Streak Freeze purchase, valid or not |
+| `shop.freeze_bought` | a Streak Freeze purchase, valid or not, with the `price` it was made at |
 | `celebration.dismissed` | banners the user closed |
 
 `scan.applied` also carries `closedGaps`: the new paths that Links already pointed to.
@@ -50,7 +50,7 @@ One-time, tiered where listed, and none is secret. None rewards volume. Each is 
 
 | Achievement | Coins | Unlocked by |
 |---|---|---|
-| Streak of 7 / 30 / 100 / 365 days | 25 / 50 / 100 / 100 | the first completed block of the day that brings the Streak to the target |
+| Streak of 7 / 30 / 100 / 365 days | 25 / 50 / 100 / 100 | the first completed exercise of the day that brings the Streak to the target |
 | Primeiro nível | 25 | any completed Challenge level |
 | Sem erros (2.0×) | 50 | a completed level with every answer right |
 | Os três níveis | 50 | a completion that leaves levels 1–3 of a Topic completed |
@@ -67,12 +67,16 @@ One-time, tiered where listed, and none is secret. None rewards volume. Each is 
 - A day counts for the Streak when the user completed at least one exercise with at least one real answer: a Daily Review block, a Challenge played to its end (completed or timed out), or a Focus Session. A block whose positions were all skipped or reported does not count.
 - A skip ("Pular") is a Wrong answer with no response, recorded with `skip: true` and never sent to the model. It earns no XP of its own and closes its position. A block earns its XP, and counts for the Streak and the Missions, only when at least one position was really answered, neither skipped nor reported.
 - A day with nothing done breaks the Streak unless a Streak Freeze covers it. (Before M12, a day with nothing due did not break it.)
+- A Challenge run counts when it ended as completed or timed out (not abandoned) and at least one of its Questions was answered. A block counts when it is closed and at least one position was answered.
+- **One list of sources.** `projection.exerciseSources` (`review_queries.go`) lists the SELECTs of the days with a completed exercise: today the Daily Review blocks and the Challenge runs. The Streak, the Freezes, the Achievements and the dashboard all read that list, so a new kind of exercise (the Focus Session) joins by adding one line to it, and bumping `projection.Economy`'s version.
+- The Streak is counted in the order of the log: the first exercise counted on a day adds one day (and may unlock a Streak Achievement), the next ones that day add nothing.
 
 ## Shop and Streak Freeze
 
 - The Shop sells only the **Streak Freeze**, at **300 Coins** (raised from 100 in M12: Freezes were too easy to earn). A user holds **at most 2**.
+- **The price travels with the purchase.** `shop.freeze_bought` carries the `price` it was bought at. A purchase recorded before M12 has none and counts as 100 (`economy.LegacyFreezePrice`), so it stays valid at the price it had, whatever the date. New purchases write 300. The projection checks the balance against the event's own price and keeps it per purchase (`economy_freezes.price`), so the Coins spent never change when the price does. A purchase an older app writes after M12 (no price) is read as 100 too.
 - **A purchase is decided at its place in the log.** It is valid when the balance as of that event is at least the price and fewer than 2 Freezes are held. Otherwise it is recorded as refused (`coins` or `limit`) and costs nothing. When two devices buy the last allowed Freeze offline, the purchase that sorts first is valid and the other is refused.
-- **Consumption is automatic.** A local day is closed once an event of a later day is applied. A closed day is missed when no exercise was completed that day (see Streak below). Since M12 a day with nothing due is no exception: a Challenge or a Focus Session is always available. A missed day with a Streak to protect consumes the oldest held Freeze, and the Streak survives (the day neither counts nor breaks it). With no Freeze, the Streak breaks. With no Streak, nothing is consumed. The days the log has not closed yet (no event since) are settled the same way when the dashboard is read, without recording anything. The Streak (`progress.ComputeStreak`) gets these days through the `progress.Freezer` seam.
+- **Consumption is automatic.** A local day is closed once an event of a later day is applied. A closed day is missed when no exercise was completed that day (see Streak above). Since M12 a day with nothing due is no exception: a Challenge or a Focus Session is always available. A missed day with a Streak to protect consumes the oldest held Freeze, and the Streak survives (the day neither counts nor breaks it). With no Freeze, the Streak breaks. With no Streak, nothing is consumed. The days the log has not closed yet (no event since) are settled the same way when the dashboard is read, without recording anything. The Streak (`progress.ComputeStreak`) gets these days through the `progress.Freezer` seam.
 
 ## Topic Level
 

@@ -7,8 +7,8 @@ import (
 	"github.com/us0p/alexandria-app/internal/review"
 )
 
-// days scripts what happened: "c" completed a block, "-" nothing due, "m"
-// something due and missed. The last letter is today.
+// days scripts what happened: "c" completed an exercise, "-" nothing due
+// and nothing done, "m" something due and missed. The last letter is today.
 type days struct {
 	first review.Day
 	kinds string
@@ -49,9 +49,10 @@ func TestStreak(t *testing.T) {
 		{"first day, nothing done yet", "m", 0, false, true},
 		{"three days in a row", "ccc", 3, true, false},
 		{"today pending keeps the streak", "ccm", 2, false, true},
-		{"today with nothing due", "cc-", 2, false, false},
-		{"a day with nothing due does not break it", "c-c", 2, true, false},
-		{"several days with nothing due", "c---c", 2, true, false},
+		{"today with nothing due is still at risk", "cc-", 2, false, true},
+		{"a day with nothing due and nothing done breaks it", "c-c", 1, true, false},
+		{"several days with nothing due break it", "c---c", 1, true, false},
+		{"nothing done and nothing due, no Streak, no risk", "-", 0, false, false},
 		{"a missed day breaks it", "cmcc", 2, true, false},
 		{"a missed yesterday leaves only today", "ccmc", 1, true, false},
 		{"missed yesterday and today pending", "ccmm", 0, false, true},
@@ -71,6 +72,13 @@ func TestStreakFreezeSeam(t *testing.T) {
 	}
 	if s := progress.ComputeStreak(d.today(), d.first, d, freezeOn{"2026-11-02": true}); s.Days != 2 {
 		t.Errorf("with a freeze on the missed day: %+v", s)
+	}
+}
+
+func TestStreakFreezeCoversADayWithNothingDue(t *testing.T) {
+	d := days{first: "2026-11-01", kinds: "c-c"}
+	if s := progress.ComputeStreak(d.today(), d.first, d, freezeOn{"2026-11-02": true}); s.Days != 2 {
+		t.Errorf("a Freeze covers a day with nothing due: %+v", s)
 	}
 }
 

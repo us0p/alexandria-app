@@ -227,7 +227,7 @@ func (w *Workspace) freezes(ctx context.Context, today review.Day, facts progres
 	frozen := freezeSet(maps.Clone(l.Frozen))
 	st := economy.StreakState{Days: l.Streak, Held: l.Held}
 	for d := l.Cursor; d != "" && d < today; d = d.Next() {
-		if st.Days == 0 || l.FirstDay == "" || d < l.FirstDay || facts.Completed(d) || !facts.AnythingDue(d) {
+		if st.Days == 0 || l.FirstDay == "" || d < l.FirstDay || facts.Completed(d) {
 			continue
 		}
 		var consumed bool
@@ -274,15 +274,12 @@ func (w *Workspace) shop(ctx context.Context) (Shop, error) {
 	if err != nil {
 		return Shop{}, err
 	}
-	facts := &dayFacts{ctx: ctx, w: w, today: today, dueToday: len(plan) > 0, completed: completed}
+	facts := &dayFacts{today: today, dueToday: len(plan) > 0, completed: completed}
 	_, held, err := w.freezes(ctx, today, facts)
 	if err != nil {
 		return Shop{}, err
 	}
-	if facts.err != nil {
-		return Shop{}, facts.err
-	}
-	return Shop{Coins: coins, Held: held, Max: economy.MaxFreezes, Price: economy.FreezePrice, Refusal: economy.CheckFreezePurchase(coins, held)}, nil
+	return Shop{Coins: coins, Held: held, Max: economy.MaxFreezes, Price: economy.FreezePrice, Refusal: economy.CheckFreezePurchase(coins, held, economy.FreezePrice)}, nil
 }
 
 // BuyFreeze buys a Streak Freeze. The purchase is recorded, and its
@@ -300,7 +297,7 @@ func (w *Workspace) BuyFreeze(ctx context.Context) (Shop, error) {
 	if s.Refusal != nil {
 		return s, s.Refusal
 	}
-	e, err := record(ctx, w, economy.FreezeBoughtKind, economy.FreezeBought{Day: string(w.rv.today())})
+	e, err := record(ctx, w, economy.FreezeBoughtKind, economy.FreezeBought{Day: string(w.rv.today()), Price: economy.FreezePrice})
 	if err != nil {
 		return s, err
 	}

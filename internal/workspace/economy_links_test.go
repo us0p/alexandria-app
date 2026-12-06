@@ -89,7 +89,7 @@ func TestAMissedDayWithOnlyLinkItemsDueCountsForTheStreak(t *testing.T) {
 			// day, so the next day only Link items wait.
 			e := newLinkEnv(t, 3, 50, 1)
 			if withFreeze {
-				e.grantCoins(100)
+				e.grantCoins(300)
 			}
 			e.reviewAllDue()
 			if withFreeze {

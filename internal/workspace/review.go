@@ -250,37 +250,19 @@ func (w *Workspace) ReviewToday(ctx context.Context) (ReviewToday, error) {
 	return t, err
 }
 
-// dayFacts answers the Streak's questions from the cache, loading the item
-// histories (Claims and Link items) only when a past day without a
-// completed block is reached.
+// dayFacts answers the Streak's questions from the cache: the days with a
+// completed exercise, and whether today has anything due.
 type dayFacts struct {
-	ctx       context.Context
-	w         *Workspace
-	today     review.Day
 	dueToday  bool
+	today     review.Day
 	completed map[review.Day]bool
-	histories []review.ClaimHistory
-	loaded    bool
-	err       error
 }
 
 func (f *dayFacts) Completed(d review.Day) bool { return f.completed[d] }
 
-func (f *dayFacts) AnythingDue(d review.Day) bool {
-	if d == f.today {
-		return f.dueToday
-	}
-	if !f.loaded {
-		f.loaded = true
-		f.histories, f.err = projection.ItemHistories(f.ctx, f.w.cache.DB())
-	}
-	if f.err != nil {
-		// Without the history, assume the day had work: never extend a
-		// Streak on a guess.
-		return true
-	}
-	return review.AnythingDue(d, f.w.rv.cfg.Location, f.histories)
-}
+// AnythingDue is asked about today only; a past day is judged by what was
+// done on it.
+func (f *dayFacts) AnythingDue(d review.Day) bool { return d == f.today && f.dueToday }
 
 // streak returns the Streak and the Streak Freezes held.
 func (w *Workspace) streak(ctx context.Context, today review.Day, dueToday bool) (progress.Streak, int, error) {
@@ -288,7 +270,7 @@ func (w *Workspace) streak(ctx context.Context, today review.Day, dueToday bool)
 	if err != nil {
 		return progress.Streak{}, 0, err
 	}
-	facts := &dayFacts{ctx: ctx, w: w, today: today, dueToday: dueToday, completed: completed}
+	facts := &dayFacts{today: today, dueToday: dueToday, completed: completed}
 	freezer, held := w.rv.cfg.Freezer, 0
 	if freezer == nil {
 		set, n, err := w.freezes(ctx, today, facts)
@@ -298,7 +280,7 @@ func (w *Workspace) streak(ctx context.Context, today review.Day, dueToday bool)
 		freezer, held = set, n
 	}
 	s := progress.ComputeStreak(today, first, facts, freezer)
-	return s, held, facts.err
+	return s, held, nil
 }
 
 // ReviewBlock is a block with the Questions and Claims of its items.

@@ -181,7 +181,7 @@ A Claim the user has retained long enough that spaced repetition schedules it we
 Where the user spends Coins on items such as Streak Freezes.
 
 **Streak Freeze**:
-An item that protects the Streak for one missed day. A user can hold at most two at a time.
+An item that protects the Streak for one missed day (a day with no exercise completed). It costs 300 Coins, and a user can hold at most two at a time.
 
 **Topic Level**:
 How well the user knows a Topic, on a scale of 1 to 5, set by the share of its Claims that are Mature Claims. The top level also requires a minimum number of Claims, and adding a Note can lower it.

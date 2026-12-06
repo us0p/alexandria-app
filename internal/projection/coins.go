@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"fmt"
 
-	"github.com/us0p/alexandria-app/internal/economy"
 	"github.com/us0p/alexandria-app/internal/eventlog"
 	"github.com/us0p/alexandria-app/internal/progress"
 )
@@ -59,7 +58,7 @@ func CoinBalance(ctx context.Context, q Querier) (int, error) {
 	if err := q.QueryRowContext(ctx, `SELECT (SELECT COALESCE(SUM(amount), 0) FROM coins_ledger)
 		+ (SELECT COALESCE(SUM(coins), 0) FROM challenge_runs)
 		+ (SELECT COALESCE(SUM(amount), 0) FROM economy_credits)
-		- (SELECT COUNT(*) FROM economy_freezes WHERE valid = 1) * ?`, economy.FreezePrice).Scan(&n); err != nil {
+		- (SELECT COALESCE(SUM(price), 0) FROM economy_freezes WHERE valid = 1)`).Scan(&n); err != nil {
 		return 0, fmt.Errorf("read coins: %w", err)
 	}
 	return n, nil
