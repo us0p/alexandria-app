@@ -137,6 +137,7 @@ var retireReasonKeys = map[string]string{
 	claims.ReasonNoteRemoved:        "continuity.reason_removed",
 	claims.ReasonFailedRevalidation: "continuity.reason_revalidation",
 	claims.ReasonNoteChanged:        "continuity.reason_changed",
+	claims.ReasonIgnoredFolder:      "continuity.reason_ignored",
 }
 
 func (s *Server) retireReason(r string) string {

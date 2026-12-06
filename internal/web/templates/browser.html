@@ -16,11 +16,11 @@
 <h1 class="c-list__title">{{if .Topic}}{{.Topic}}{{else}}{{t "term.notes"}}{{end}} <span class="c-count">{{len .Notes}}</span>{{if not .Topic}}{{template "help" "notes"}}{{end}}</h1>
 <p class="c-list__lede">{{t "browser.lede"}}</p>
 <ul class="c-list__items">
-  {{$sel := .Selected}}{{$topic := .Topic}}
+  {{$sel := .Selected}}{{$topic := .Topic}}{{$ign := .Ignored}}
   {{range .Notes}}
   <li><a class="c-list__item{{if eq $sel .Path}} is-active{{end}}" href="{{noteInTopicHref $topic .Path}}">
     <span class="c-list__item-title">{{.DisplayTitle}}</span>
-    {{if .Topics}}<span class="o-cluster c-list__chips">{{range .Topics}}<span class="c-chip c-chip--topic c-chip--small">{{.}}</span>{{end}}</span>{{end}}
+    {{if or .Topics (index $ign .Path)}}<span class="o-cluster c-list__chips">{{if index $ign .Path}}<span class="c-chip c-chip--pending c-chip--small c-ignored-chip" title="{{t "folders.ignored_title"}}">{{t "folders.ignored_chip"}}</span>{{end}}{{range .Topics}}<span class="c-chip c-chip--topic c-chip--small">{{.}}</span>{{end}}</span>{{end}}
   </a></li>
   {{else}}
   <li class="c-list__empty">{{t "browser.no_notes"}}</li>
@@ -103,6 +103,7 @@
 <header class="c-reader__header">
   <p class="c-reader__path">{{.Note.Path}} <a class="c-reader__open" href="{{.NoteHref}}" data-open-tab>{{t "tabs.open"}}</a></p>
   <div class="o-cluster">
+    {{if .Ignored}}<span class="c-chip c-chip--pending c-chip--small c-ignored-chip" title="{{t "folders.ignored_title"}}">{{t "folders.ignored_chip"}}</span>{{end}}
     {{with .Note.Type}}<span class="c-chip c-chip--type c-chip--small">{{.}}</span>{{end}}
     {{range .Note.Topics}}<a class="c-chip c-chip--topic c-chip--small" href="{{topicHref .}}">{{.}}</a>{{end}}
   </div>

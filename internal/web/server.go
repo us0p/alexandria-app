@@ -176,6 +176,8 @@ func NewServer(log *slog.Logger, opts Options) (*Server, error) {
 	s.mux.HandleFunc("POST /settings/language", s.handleSettingsLanguage)
 	s.mux.HandleFunc("POST /settings/test", s.handleTestSettings)
 	s.mux.HandleFunc("POST /settings/models", s.handleModels)
+	s.mux.HandleFunc("POST /settings/folders", s.handleSaveFolders)
+	s.mux.HandleFunc("POST /settings/folders/preview", s.handlePreviewFolders)
 	s.mux.HandleFunc("GET /settings/usage", s.handleUsageCard)
 	s.mux.HandleFunc("POST /settings/usage/retry", s.handleUsageRetry)
 	s.registerReview()

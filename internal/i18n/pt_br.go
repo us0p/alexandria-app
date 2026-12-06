@@ -20,6 +20,7 @@ func ptBR() Catalog {
 		ptBRUsage(),
 		ptBRHelp(),
 		ptBRShortcuts(),
+		ptBRFolders(),
 	)
 }
 

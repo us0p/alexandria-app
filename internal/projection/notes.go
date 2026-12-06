@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -28,7 +29,7 @@ type Notes struct{}
 func (Notes) Name() string { return "notes" }
 
 // Version implements cache.Projector.
-func (Notes) Version() int { return 1 }
+func (Notes) Version() int { return 2 }
 
 // Migrate implements cache.Projector.
 func (Notes) Migrate(ctx context.Context, tx *sql.Tx) error {
@@ -40,12 +41,29 @@ func (Notes) Migrate(ctx context.Context, tx *sql.Tx) error {
 		mod_time_ns INTEGER NOT NULL,
 		title       TEXT NOT NULL,
 		topics      TEXT NOT NULL
+	);
+	CREATE TABLE ignored_folders (
+		id      INTEGER PRIMARY KEY CHECK (id = 1),
+		folders TEXT NOT NULL
 	)`)
 	return err
 }
 
 // Apply implements cache.Projector.
 func (Notes) Apply(ctx context.Context, tx *sql.Tx, e eventlog.Event) error {
+	if ig, ok, err := library.IgnoredFoldersKind.Decode(e); err != nil || ok {
+		if err != nil {
+			return err
+		}
+		// Events apply in log order, so the last record is the set.
+		folders, err := json.Marshal(library.NormalizeFolders(ig.Folders))
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO ignored_folders (id, folders) VALUES (1, ?)
+			ON CONFLICT (id) DO UPDATE SET folders = excluded.folders`, string(folders))
+		return err
+	}
 	ev, ok, err := library.ScanAppliedKind.Decode(e)
 	if err != nil || !ok {
 		return err
@@ -102,4 +120,22 @@ func CurrentNotes(ctx context.Context, q Querier) ([]library.NoteFacts, error) {
 		out = append(out, f)
 	}
 	return out, rows.Err()
+}
+
+// IgnoredFolders returns the Ignored Folders of the Library, sorted: the
+// last set recorded in the log.
+func IgnoredFolders(ctx context.Context, q Querier) ([]string, error) {
+	var raw string
+	err := q.QueryRowContext(ctx, `SELECT folders FROM ignored_folders WHERE id = 1`).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read ignored folders: %w", err)
+	}
+	var out []string
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		return nil, fmt.Errorf("read ignored folders: %w", err)
+	}
+	return out, nil
 }
