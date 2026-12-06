@@ -89,6 +89,7 @@ the Note tabs after it. */}}
           <button id="tab-pinned" class="c-apptabs__tab" type="button" role="tab" aria-selected="true" aria-controls="tabpanel-pinned" tabindex="0" data-tab-key="pinned">{{.}}</button>
         </div>
       </div>
+      <p class="u-visually-hidden" role="status" aria-live="polite" data-tabs-live data-label="{{t "tabs.opened_elsewhere" "title" "{title}"}}"></p>
     </div>{{end}}
 
 {{define "noteTab"}}{{with .Reader}}<article class="c-reader c-reader--tab">{{template "reader" .}}</article>{{else}}<div class="c-reader c-reader--tab">{{template "notice" .Notice}}<p class="c-reader__empty">{{t "browser.pick_note"}}</p></div>{{end}}{{end}}

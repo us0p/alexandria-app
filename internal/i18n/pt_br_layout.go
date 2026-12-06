@@ -10,10 +10,11 @@ func ptBRLayout() Catalog {
 		"nav.notes_nav":     "Navegação das notas",
 		"nav.group_edits":   "Edições nas notas",
 
-		"tabs.label":          "Abas abertas",
-		"tabs.close":          "Fechar aba",
-		"tabs.open":           "Abrir em aba",
-		"review.tab_question": "Pergunta {n}",
+		"tabs.label":            "Abas abertas",
+		"tabs.close":            "Fechar aba",
+		"tabs.open":             "Abrir em aba",
+		"tabs.opened_elsewhere": "Nota aberta em outra aba: {title}",
+		"review.tab_question":   "Pergunta {n}",
 
 		"browser.back_to_list":  "Lista",
 		"browser.warnings_lede": "Pontos em que uma nota não segue o formato que o app espera. A correção sugerida vai para Mudanças pendentes; você aprova antes de o arquivo mudar.",
