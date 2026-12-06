@@ -23,7 +23,7 @@ func (v appView) Tab() string {
 	switch {
 	case v.Today != nil:
 		return tabToday
-	case v.Browse != nil, v.Edits != nil, v.Continuity != nil:
+	case v.Browse != nil, v.Edits != nil, v.Continuity != nil, v.Doubts != nil:
 		return tabNotes
 	case v.Challenges != nil:
 		return tabChallenges
@@ -60,6 +60,8 @@ type notesNav struct {
 	Conflicts   int
 	Matches     int
 	Retired     int
+	// Doubts counts the open Doubts.
+	Doubts int
 	// Detail says a Note or Knowledge Gap is open: at the narrowest width
 	// the detail pane is then the only one shown.
 	Detail bool
@@ -79,6 +81,8 @@ func (v appView) navActive() string {
 		return v.Edits.Section
 	case v.Continuity != nil:
 		return v.Continuity.Section
+	case v.Doubts != nil:
+		return "doubts"
 	}
 	return ""
 }
@@ -101,6 +105,7 @@ func (s *Server) notesNavFor(ctx context.Context, v appView) *notesNav {
 		Gaps:        len(lib.KnowledgeGaps()),
 		Warnings:    len(lib.Warnings()),
 		Matches:     v.MatchBadge,
+		Doubts:      s.doubtOpenCount(ctx),
 		Badge:       v.Badge,
 	}
 	if v.Badge != nil {

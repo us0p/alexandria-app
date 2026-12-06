@@ -55,9 +55,11 @@ type chatMessage struct {
 type chatRequest struct {
 	Model          string          `json:"model"`
 	Messages       []chatMessage   `json:"messages"`
-	Temperature    float64         `json:"temperature"`
+	Temperature    *float64        `json:"temperature,omitempty"`
 	MaxTokens      int             `json:"max_tokens,omitempty"`
 	ResponseFormat *responseFormat `json:"response_format,omitempty"`
+	// WebSearchOptions turns on the built-in search of the search models.
+	WebSearchOptions *struct{} `json:"web_search_options,omitempty"`
 }
 
 type responseFormat struct {
@@ -75,8 +77,15 @@ type chatResponse struct {
 	Model   string `json:"model"`
 	Choices []struct {
 		Message struct {
-			Content string `json:"content"`
-			Refusal string `json:"refusal"`
+			Content     string `json:"content"`
+			Refusal     string `json:"refusal"`
+			Annotations []struct {
+				Type        string `json:"type"`
+				URLCitation struct {
+					URL   string `json:"url"`
+					Title string `json:"title"`
+				} `json:"url_citation"`
+			} `json:"annotations"`
 		} `json:"message"`
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
@@ -95,7 +104,14 @@ type apiErrorBody struct {
 
 // Generate implements Provider.
 func (o *OpenAI) Generate(ctx context.Context, req Request) (Response, error) {
-	body := chatRequest{Model: o.cfg.Model, Temperature: req.Temperature, MaxTokens: req.MaxTokens}
+	body := chatRequest{Model: o.cfg.Model, MaxTokens: req.MaxTokens}
+	if req.WebSearch && o.SupportsWebSearch() {
+		// The search models reject a temperature and structured output.
+		body.WebSearchOptions = &struct{}{}
+		req.Schema = nil
+	} else {
+		body.Temperature = &req.Temperature
+	}
 	if req.System != "" {
 		body.Messages = append(body.Messages, chatMessage{Role: "system", Content: req.System})
 	}
@@ -127,10 +143,23 @@ func (o *OpenAI) Generate(ctx context.Context, req Request) (Response, error) {
 		return resp, &Error{Kind: KindInvalidResponse, Message: "o modelo recusou: " + c.Message.Refusal, Code: CodeModelRefused, Args: []any{"reason", c.Message.Refusal}}
 	}
 	resp.Text = c.Message.Content
+	for _, a := range c.Message.Annotations {
+		if a.Type == "url_citation" {
+			resp.Sources = append(resp.Sources, Source{Title: strings.TrimSpace(a.URLCitation.Title), URL: a.URLCitation.URL})
+		}
+	}
+	resp.Sources = dedupSources(resp.Sources)
 	if resp.Text == "" {
 		return resp, &Error{Kind: KindInvalidResponse, Message: "resposta vazia (" + c.FinishReason + ")", Code: CodeEmptyFinish, Args: []any{"reason", c.FinishReason}}
 	}
 	return resp, nil
+}
+
+// SupportsWebSearch implements WebSearcher. Chat Completions has web search
+// only on OpenAI's own search models (for example gpt-4o-search-preview).
+// Ollama and the other OpenAI-compatible servers have none.
+func (o *OpenAI) SupportsWebSearch() bool {
+	return strings.Contains(strings.ToLower(o.cfg.Model), "-search-")
 }
 
 // Models implements ModelLister with GET /models.

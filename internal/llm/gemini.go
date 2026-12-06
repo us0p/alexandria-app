@@ -71,6 +71,9 @@ func (g *Gemini) Generate(ctx context.Context, req Request) (Response, error) {
 		cfg.ResponseMIMEType = "application/json"
 		cfg.ResponseJsonSchema = req.Schema
 	}
+	if req.WebSearch && g.SupportsWebSearch() {
+		cfg.Tools = []*genai.Tool{{GoogleSearch: &genai.GoogleSearch{}}}
+	}
 	resp, err := g.client.Models.GenerateContent(ctx, g.model, genai.Text(req.User), cfg)
 	if err != nil {
 		return Response{}, geminiError(err)
@@ -79,6 +82,7 @@ func (g *Gemini) Generate(ctx context.Context, req Request) (Response, error) {
 	if resp.ModelVersion != "" {
 		out.Model = resp.ModelVersion
 	}
+	out.Sources = geminiSources(resp)
 	if u := resp.UsageMetadata; u != nil {
 		out.Usage = Usage{
 			Input:  int(u.PromptTokenCount),
@@ -94,6 +98,29 @@ func (g *Gemini) Generate(ctx context.Context, req Request) (Response, error) {
 		return out, &Error{Kind: KindInvalidResponse, Message: reason}
 	}
 	return out, nil
+}
+
+// SupportsWebSearch implements WebSearcher. Gemini's Google Search grounding
+// is available to the Gemini models; the open Gemma models served by the same
+// API have no tools.
+func (g *Gemini) SupportsWebSearch() bool {
+	return !strings.HasPrefix(strings.ToLower(g.model), "gemma")
+}
+
+// geminiSources reads the pages a grounded answer cites.
+func geminiSources(resp *genai.GenerateContentResponse) []Source {
+	var out []Source
+	for _, c := range resp.Candidates {
+		if c == nil || c.GroundingMetadata == nil {
+			continue
+		}
+		for _, ch := range c.GroundingMetadata.GroundingChunks {
+			if ch != nil && ch.Web != nil {
+				out = append(out, Source{Title: strings.TrimSpace(ch.Web.Title), URL: ch.Web.URI})
+			}
+		}
+	}
+	return dedupSources(out)
 }
 
 // Models implements ModelLister: the models that support generateContent,

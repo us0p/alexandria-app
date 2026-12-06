@@ -1,0 +1,83 @@
+/* Doubts: the list under Notes, the new Doubt form and the AI answer. */
+.c-doubts__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.c-doubt {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  padding: var(--space-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.c-doubt__text {
+  margin: 0;
+  font-weight: 600;
+  white-space: pre-wrap;
+}
+
+.c-doubt__meta {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.c-doubt__snap {
+  margin: 0;
+  display: grid;
+  gap: var(--space-2);
+  font-size: 13px;
+}
+
+.c-doubt__snap dt {
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.c-doubt__snap dd { margin: 0; }
+
+.c-doubt__answer {
+  background: var(--surface-3);
+  border-radius: var(--radius-m);
+  padding: var(--space-3);
+}
+
+.c-doubt__answer-title {
+  margin: 0 0 var(--space-1);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.c-doubt__answer-text {
+  margin: 0 0 var(--space-2);
+  white-space: pre-wrap;
+}
+
+.c-doubt__sources {
+  margin: 0;
+  padding-left: var(--space-4);
+  font-size: 13px;
+}
+
+.c-doubt__busy { margin: 0; color: var(--text-muted); }
+
+.c-doubt__actions { flex-wrap: wrap; }
+
+.c-doubt__confirm {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-2);
+}
+
+.c-doubt__confirm p { margin: 0; }
+
+.c-doubt--form { margin-bottom: var(--space-3); }
+
+@media (max-width: 480px) {
+  .c-doubt { padding: var(--space-2); }
+  .c-doubt__actions .c-button { flex: 1 1 auto; }
+}

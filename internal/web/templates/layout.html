@@ -105,6 +105,7 @@ the Note tabs after it. */}}
     {{if .Browse}}{{template "browser" .Browse}}{{end}}
     {{if .Edits}}{{template "edits" .Edits}}{{end}}
     {{if .Continuity}}{{template "continuity" .Continuity}}{{end}}
+    {{if .Doubts}}{{template "doubts" .Doubts}}{{end}}
   </div>
 </div>{{end}}
 
@@ -114,6 +115,7 @@ the Note tabs after it. */}}
   <li><a class="c-sidenav__link{{if and (eq $a "notes") (not .Topic)}} is-active{{end}}" href="/notes"{{if and (eq $a "notes") (not .Topic)}} aria-current="page"{{end}}>{{t "term.notes"}} <span class="c-count">{{.Notes}}</span></a></li>
   <li><a class="c-sidenav__link{{if eq $a "gaps"}} is-active{{end}}" href="/gaps"{{if eq $a "gaps"}} aria-current="page"{{end}}>{{t "term.gaps"}} <span class="c-chip c-chip--gap c-chip--small">{{.Gaps}}</span></a>{{template "help" "gap"}}</li>
   <li><a class="c-sidenav__link{{if eq $a "warnings"}} is-active{{end}}" href="/warnings"{{if eq $a "warnings"}} aria-current="page"{{end}}>{{t "term.warnings"}} <span class="c-count">{{.Warnings}}</span></a>{{template "help" "warnings"}}</li>
+  <li><a class="c-sidenav__link{{if eq $a "doubts"}} is-active{{end}}" href="/doubts"{{if eq $a "doubts"}} aria-current="page"{{end}}>{{t "term.doubts"}} {{if .Doubts}}<span class="c-chip c-chip--info c-chip--small">{{.Doubts}}</span>{{else}}<span class="c-count">0</span>{{end}}</a></li>
 </ul>
 <div class="c-sidenav__head"><h2 class="c-sidenav__heading">{{t "nav.group_edits"}}</h2>{{template "help" "change_review"}}</div>
 <ul class="c-sidenav__list">

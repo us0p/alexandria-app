@@ -52,6 +52,7 @@
       <div class="c-stats__item"><dt>{{t "term.gaps"}}{{template "help" "gap"}}</dt><dd>{{.Gaps}}</dd></div>
       <div class="c-stats__item"><dt>{{t "term.warnings"}}{{template "help" "warnings"}}</dt><dd>{{.Warnings}}</dd></div>
     </dl>
+    {{if .Doubts}}<p class="c-library__doubts"><a class="c-reader__link" href="/doubts">{{t "doubts.open_count" "count" .Doubts}}</a></p>{{end}}
     <div class="o-cluster">
       <a class="c-button c-button--primary" href="/notes">{{t "today.open_notes"}}</a>
       <button class="c-button c-button--ghost" type="button" hx-post="/library/scan">{{t "today.rescan"}}</button>{{template "help" "scan"}}

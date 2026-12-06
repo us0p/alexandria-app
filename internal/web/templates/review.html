@@ -133,6 +133,22 @@
     {{end}}
     {{if .NoteReported}}<span class="c-chip c-chip--small c-chip--info">{{t "review.note_reported"}}</span>{{end}}
   </div>
+  {{if .DoubtSaved}}<p class="c-correction__doubt"><span class="c-chip c-chip--small c-chip--info">{{t "doubts.saved_chip"}}</span> <a class="c-correction__link" href="/doubts">{{t "doubts.saved_where"}}</a></p>
+  {{else if .CanDoubt}}<details class="c-correction__report">
+    <summary>{{t "doubts.from_correction"}}</summary>
+    <form class="o-stack c-correction__report-form" method="post" action="/review/doubt" hx-disabled-elt="find button">
+      <input type="hidden" name="answer" value="{{.AnswerID}}">
+      <label class="c-field">
+        <span class="c-field__label">{{t "doubts.text_label"}}</span>
+        <textarea class="c-field__input" name="text" rows="2" placeholder="{{t "doubts.text_hint"}}"></textarea>
+      </label>
+      <label class="c-field c-field--inline"><input type="checkbox" name="ai" value="1"> <span>{{t "doubts.ai_check"}}</span></label>
+      <div class="o-cluster">
+        <button class="c-button c-button--ghost" type="submit">{{t "doubts.save"}}</button>
+      </div>
+      <p class="c-field__hint">{{t "doubts.from_hint"}}</p>
+    </form>
+  </details>{{end}}
   {{if .CanReportNote}}<details class="c-correction__report" data-shortcut="note-error">
     <summary aria-keyshortcuts="E">{{t "review.note_wrong"}} {{template "kbdHint" "E"}}</summary>
     <form class="o-stack c-correction__report-form" method="post" action="/review/note-error" hx-disabled-elt="find button">

@@ -84,6 +84,8 @@ type Workspace struct {
 	defaultLang func() applang.Language
 	// trMu serializes Translations (see ensureTranslated).
 	trMu sync.Mutex
+	// asks are the Doubt answers being written in the background.
+	asks doubtAsks
 
 	// writeMu serializes appending events and projecting them.
 	writeMu sync.Mutex
@@ -155,7 +157,7 @@ func Open(ctx context.Context, root string, cfg Config) (*Workspace, error) {
 
 // Projectors are the cache tables of a workspace.
 func Projectors() []cache.Projector {
-	return []cache.Projector{projection.Notes{}, projection.Claims{}, projection.Review{}, projection.NoteEdits{}, projection.Challenges{}, projection.Coins{}, projection.Links{}, projection.Usage{}, projection.Rereads{}, projection.Translations{}, projection.Economy{}}
+	return []cache.Projector{projection.Notes{}, projection.Claims{}, projection.Review{}, projection.NoteEdits{}, projection.Challenges{}, projection.Coins{}, projection.Links{}, projection.Usage{}, projection.Rereads{}, projection.Doubts{}, projection.Translations{}, projection.Economy{}}
 }
 
 // ProjectorsIn are the Projectors with the day boundary of loc (nil is
@@ -181,6 +183,7 @@ func (w *Workspace) Root() string { return w.root }
 
 // Close stops extraction, releases the Library lock and closes the cache.
 func (w *Workspace) Close() error {
+	w.asks.stop()
 	w.rw.stop()
 	if w.queue != nil {
 		w.queue.stop()

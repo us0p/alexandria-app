@@ -42,6 +42,11 @@ type Request struct {
 	Temperature float64
 	// MaxTokens caps the output tokens; 0 leaves the provider default.
 	MaxTokens int
+	// WebSearch asks the provider to ground the answer in a web search. It
+	// is a request, not a promise: a provider without search ignores it and
+	// answers from the prompt alone (see WebSearcher). Search and a Schema
+	// do not mix on every provider, so a call sets only one of them.
+	WebSearch bool
 	// Purpose says why the call is made (one of the Purpose constants); it
 	// is recorded with the usage and never sent to the provider.
 	Purpose string
@@ -57,6 +62,62 @@ type Response struct {
 	Model string
 	// Provider names the provider that answered ("gemini", "openai").
 	Provider string
+	// Sources are the web pages the answer was grounded in, when the call
+	// searched the web and the provider returned them. Duplicates (same
+	// URL) are removed.
+	Sources []Source
+}
+
+// Source is a web page a search-grounded answer cites.
+type Source struct {
+	Title string `json:"title,omitempty"`
+	URL   string `json:"url"`
+}
+
+// WebSearcher is implemented by a Provider that can ground a call in a web
+// search (ADR 0011). SupportsWebSearch says whether the configured model can
+// do it right now, so the interface can tell the user before they ask. A
+// Provider that does not implement it has no search.
+//
+// To use search a feature checks CanSearch, sets Request.WebSearch and reads
+// Response.Sources; when CanSearch is false it still makes the call, without
+// search, and says so to the user.
+type WebSearcher interface {
+	SupportsWebSearch() bool
+}
+
+// CanSearch reports whether p can ground a call in a web search. Wrappers of
+// a Provider (Client, usage recording) pass the capability of what they wrap.
+func CanSearch(p Provider) bool {
+	s, ok := p.(WebSearcher)
+	return ok && s.SupportsWebSearch()
+}
+
+// Wrap returns a Provider that calls gen and reports the web search
+// capability of inner, for decorators (recording usage, for one) that must
+// not hide what the provider they wrap can do.
+func Wrap(inner Provider, gen ProviderFunc) Provider { return wrapped{ProviderFunc: gen, inner: inner} }
+
+type wrapped struct {
+	ProviderFunc
+	inner Provider
+}
+
+// SupportsWebSearch implements WebSearcher.
+func (w wrapped) SupportsWebSearch() bool { return CanSearch(w.inner) }
+
+// dedupSources drops sources without a URL and repeated URLs, keeping order.
+func dedupSources(in []Source) []Source {
+	seen := map[string]bool{}
+	var out []Source
+	for _, s := range in {
+		if s.URL == "" || seen[s.URL] {
+			continue
+		}
+		seen[s.URL] = true
+		out = append(out, s)
+	}
+	return out
 }
 
 // Usage counts the tokens of one call.
