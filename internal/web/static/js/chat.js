@@ -24,14 +24,15 @@
   document.addEventListener("htmx:afterSwap", function (e) {
     var t = e.detail && e.detail.target;
     if (!t) return;
-    var root = t.matches && t.matches("[data-chat]") ? t : t.querySelector && t.querySelector("[data-chat]");
+    // An outerHTML swap leaves the old element as the target: find the new one.
+    var root = t.matches && t.matches("[data-chat]") ? (t.id && document.getElementById(t.id)) || t : t.querySelector && t.querySelector("[data-chat]");
     if (!root) return;
     scrollLog(root);
-    // A swap triggered by the poll must not steal the cursor; one from the
-    // form (or the retry button) returns it to the box.
-    var cfg = e.detail.requestConfig || {};
-    var path = (cfg.path || "") + "";
-    if (/\/chat\/(send|retry)/.test(path)) {
+    // A swap must not steal the cursor from something else the user is on;
+    // when nothing has it (the box was disabled while the model worked, or
+    // the form just sent), it returns to the box.
+    var a = document.activeElement;
+    if (!a || a === document.body || root.contains(a)) {
       var box = root.querySelector("[data-chat-input]");
       if (box && !box.disabled) box.focus({ preventScroll: true });
     }
