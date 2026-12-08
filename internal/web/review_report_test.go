@@ -55,7 +55,8 @@ func TestQuestionScreenShowsOriginAndReportForm(t *testing.T) {
 		`name="reason" value="ambiguous">Ambígua`, `name="reason" value="gives_answer_away">Entrega a resposta`,
 		`name="reason" value="irrelevant">Irrelevante`, `name="reason" value="missing_context">Faltou contexto`,
 		"Comentário (opcional)", `name="comment"`,
-		"Você pula a pergunta sem afetar o agendamento. A pergunta é reescrita com base no que você marcar.")
+		`name="reason" value="wrong_answer">A resposta esperada está errada`,
+		"Você pula a pergunta sem afetar o agendamento. A pergunta é reescrita logo em seguida, em segundo plano, com base no que você marcar, e a nova versão entra na próxima vez que esta Afirmação aparecer.")
 	// The origin orients without giving the passage away: it is not a link.
 	mustNotContain(t, body, `<a class="c-question__origin"`, `href="/notes`)
 }
@@ -78,7 +79,7 @@ func TestReportMovesToTheNextQuestion(t *testing.T) {
 }
 
 func TestEachReasonPostsToTheWorkspace(t *testing.T) {
-	for _, reason := range []string{"ambiguous", "gives_answer_away", "irrelevant", "missing_context"} {
+	for _, reason := range []string{"ambiguous", "gives_answer_away", "irrelevant", "missing_context", "wrong_answer"} {
 		t.Run(reason, func(t *testing.T) {
 			srv, ws := reviewServer(t, 3)
 			post(t, srv, "/review/start", nil)
@@ -110,11 +111,32 @@ func TestReportErrorNotices(t *testing.T) {
 	mustContain(t, report("nope", "0", "ambiguous"), "não faz parte de um bloco aberto")
 	mustContain(t, report(b.ID, "9", "ambiguous"), "não faz parte de um bloco aberto")
 	mustContain(t, report(b.ID, "x", "ambiguous"), "Pergunta inválida")
+}
 
-	// An answered Question cannot be reported; the block goes on.
-	post(t, srv, "/review/answer", url.Values{"block": {b.ID}, "position": {"0"}, "answer": {"certo"}})
-	body = report(b.ID, "0", "ambiguous")
-	mustContain(t, body, "já foi respondida", "2 / 3", `name="position" value="1"`)
+func TestCorrectionOffersTheQuestionReport(t *testing.T) {
+	srv, ws := reviewServer(t, 3)
+	post(t, srv, "/review/start", nil)
+	b, _, _ := ws.OpenBlock(t.Context())
+	body := post(t, srv, "/review/answer", url.Values{"block": {b.ID}, "position": {"0"}, "answer": {"certo"}}).Body.String()
+	mustContain(t, body, "Pergunta ruim…", `action="/review/report"`, `name="block" value="`+b.ID+`"`, `name="position" value="0"`,
+		`name="answer" value="`, "O que há de errado com a pergunta?",
+		`name="reason" value="ambiguous">Ambígua`, `name="reason" value="wrong_answer">A resposta esperada está errada`,
+		"Sua resposta continua valendo como foi corrigida. A pergunta é reescrita logo em seguida, em segundo plano, e a nova versão entra na próxima vez que esta Afirmação aparecer.")
+	c, _ := ws.Block(t.Context(), b.ID)
+	answerID := c.Answers[0].ID
+
+	// Reporting from the Correction shows it again, the verdict kept, with no form left.
+	body = post(t, srv, "/review/report", url.Values{"block": {b.ID}, "position": {"0"}, "answer": {answerID}, "reason": {"wrong_answer"}, "comment": {"errada"}}).Body.String()
+	mustContain(t, body, "Pergunta reportada. Sua resposta continua valendo", "Correta", "Resposta esperada")
+	mustNotContain(t, body, "O que há de errado com a pergunta?")
+	got, _ := ws.Block(t.Context(), b.ID)
+	if got.IsSkipped(0) || got.Answers[0] == nil || got.Answers[0].ID != answerID {
+		t.Errorf("block after the Report: skipped %v, answers %v", got.IsSkipped(0), got.Answers)
+	}
+
+	// An unknown reason keeps the form and says so.
+	body = post(t, srv, "/review/report", url.Values{"block": {b.ID}, "position": {"1"}, "answer": {answerID}, "reason": {"boring"}}).Body.String()
+	mustContain(t, body, "Escolha um dos motivos")
 }
 
 func TestAllReportedBlockEarnsNothing(t *testing.T) {

@@ -29,6 +29,7 @@ type ReviewWorkspace interface {
 	Answer(ctx context.Context, blockID string, pos int, text string) (workspace.Correction, error)
 	Skip(ctx context.Context, blockID string, pos int) (workspace.Correction, error)
 	Dispute(ctx context.Context, answerID string) (workspace.Correction, error)
+	Correction(ctx context.Context, answerID string) (workspace.Correction, error)
 	ReportQuestion(ctx context.Context, blockID string, pos int, reason questions.ReportReason, comment string) (workspace.ReviewBlock, error)
 	RateQuestions(ctx context.Context, blockID string, ratings []questions.Feedback) (int, error)
 }
@@ -151,6 +152,14 @@ type correctionView struct {
 	Skipped    bool
 	CanDispute bool
 	Voided     bool
+	// CanReport offers "Pergunta ruim" after answering; it is false once the
+	// Question is reported or replaced. BlockID and Position say where the
+	// Question sits in its block.
+	CanReport bool
+	BlockID   string
+	Position  int
+	// Reasons are the quick reasons of "Pergunta ruim".
+	Reasons []reportReason
 	// CanReportNote offers "A nota está errada"; NoteReported says a
 	// correction of the Note was just proposed.
 	CanReportNote bool
@@ -333,6 +342,7 @@ func (s *Server) reportReasons() []reportReason {
 		{string(questions.ReasonGivesAnswerAway), s.t("review.report_gives_away")},
 		{string(questions.ReasonIrrelevant), s.t("review.report_irrelevant")},
 		{string(questions.ReasonMissingContext), s.t("review.report_missing_context")},
+		{string(questions.ReasonWrongAnswer), s.t("review.report_wrong_answer")},
 	}
 }
 
@@ -461,6 +471,7 @@ func (s *Server) correctionScreen(c workspace.Correction) *reviewView {
 		Disputed: c.Answer.Disputed, Voided: c.Answer.Voided, Skipped: c.Answer.Skipped,
 		CanDispute: !c.Answer.Disputed && !c.Answer.Skipped && c.Answer.Verdict != review.Correct,
 		NextHref:   "/review", BlockDone: done,
+		CanReport: !c.Answer.Skipped && !c.Question.Excluded(), BlockID: b.ID, Position: c.Answer.Position, Reasons: s.reportReasons(),
 		Link: s.linkNotesOf(c.Link),
 	}
 	if c.Claim.StartLine > 0 {
@@ -583,6 +594,12 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 	}
 	reason := questions.ReportReason(r.PostFormValue("reason"))
 	b, err := rw.ReportQuestion(r.Context(), blockID, pos, reason, strings.TrimSpace(r.PostFormValue("comment")))
+	if answerID := r.PostFormValue("answer"); answerID != "" {
+		// Reported from the Correction: the answer stands, and the same
+		// Correction is shown again.
+		s.reportedAfterAnswer(w, r, rw, answerID, err)
+		return
+	}
 	var n *notice
 	switch {
 	case err == nil, errors.Is(err, workspace.ErrReported):
@@ -592,8 +609,6 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 		return
 	case errors.Is(err, workspace.ErrInvalidReport):
 		n = s.fail("review.report_invalid")
-	case errors.Is(err, workspace.ErrAlreadyAnswered):
-		n = s.fail("review.report_answered")
 	default:
 		s.log.Error("report question", "block", blockID, "position", pos, "err", err)
 		n = s.fail("review.report_error")
@@ -620,6 +635,27 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.showReview(w, r, s.questionScreen(b, next, "", n))
+}
+
+// reportedAfterAnswer shows the Correction again after a Question Report
+// made from it.
+func (s *Server) reportedAfterAnswer(w http.ResponseWriter, r *http.Request, rw ReviewWorkspace, answerID string, err error) {
+	c, cerr := rw.Correction(r.Context(), answerID)
+	if cerr != nil {
+		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.answer_missing")))
+		return
+	}
+	v := s.correctionScreen(c)
+	switch {
+	case err == nil:
+		v.Notice = s.info("review.reported_after")
+	case errors.Is(err, workspace.ErrInvalidReport):
+		v.Notice = s.fail("review.report_invalid")
+	default:
+		s.log.Error("report answered question", "answer", answerID, "err", err)
+		v.Notice = s.fail("review.report_error")
+	}
+	s.showReview(w, r, v)
 }
 
 func (s *Server) handleFeedbackForm(w http.ResponseWriter, r *http.Request) {
