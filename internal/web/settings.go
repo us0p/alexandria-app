@@ -414,15 +414,10 @@ func (s *Server) describeLLMError(err error) string {
 
 // savedFoldersCard is the "Pastas estudadas" card as saved, or nil.
 func (s *Server) savedFoldersCard() *foldersView {
-	f := s.ignoredFoldersOf()
-	if f == nil {
+	text, ok := s.savedRulesText(context.Background())
+	if !ok {
 		return nil
 	}
-	ignored, err := f.IgnoredFolders(context.Background())
-	if err != nil {
-		s.log.Error("read ignored folders", "err", err)
-		return nil
-	}
-	v, _ := s.foldersCard(context.Background(), ignored)
+	v, _ := s.foldersCard(context.Background(), text)
 	return v
 }

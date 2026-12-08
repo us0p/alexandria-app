@@ -58,7 +58,7 @@ var helpTerms = map[string]string{
 	"language":      "language",
 	"ai_usage":      "ai",
 	"limits":        "ai",
-	"ignored":       "notes",
+	"exclusion":     "notes",
 }
 
 // howAnchor is the id of a section of "Como funciona".

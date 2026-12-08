@@ -34,7 +34,7 @@
   min-width: 0;
 }
 
-.c-folders__row.is-ignored .c-folders__name {
+.c-folders__row.is-excluded .c-folders__name {
   font-weight: 400;
   text-decoration: line-through;
   color: var(--text-muted, var(--text));
@@ -51,7 +51,7 @@
   font-weight: 600;
 }
 
-.c-ignored-chip {
+.c-excluded-chip {
   white-space: nowrap;
   flex: none;
 }

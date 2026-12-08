@@ -1,13 +1,13 @@
 {{define "foldersCard"}}<form id="folders-card" class="c-form c-settings__folders" hx-post="/settings/folders" hx-target="#app" hx-swap="outerHTML" autocomplete="off">
   <fieldset class="c-form__group c-settings__card o-stack">
-    <legend class="c-form__legend">{{t "folders.title"}}{{template "help" "ignored"}}</legend>
+    <legend class="c-form__legend">{{t "folders.title"}}{{template "help" "exclusion"}}</legend>
     <p class="c-field__hint">{{t "folders.lede"}}</p>
     {{if .Rows}}
     <ul class="c-folders__tree" aria-label="{{t "folders.tree"}}">
       {{range .Rows}}
-      <li class="c-folders__row{{if .Ignored}} is-ignored{{end}}" style="--depth: {{.Depth}}">
+      <li class="c-folders__row{{if .Excluded}} is-excluded{{end}}" style="--depth: {{.Depth}}">
         <label class="c-folders__label">
-          <input type="checkbox" id="folder-{{.ID}}" name="studied" value="{{.Path}}"{{if not .Ignored}} checked{{end}}{{if .Inherited}} disabled{{end}}
+          <input type="checkbox" id="folder-{{.ID}}" name="studied" value="{{.Path}}"{{if not .Excluded}} checked{{end}}{{if .Inherited}} disabled{{end}}
                  hx-post="/settings/folders/preview" hx-trigger="change" hx-include="closest form" hx-target="#folders-card" hx-swap="outerHTML">
           <span class="c-folders__name">{{.Name}}</span>
           <span class="c-folders__meta">{{.NotesLabel}}{{if .Inherited}} · {{t "folders.inherited"}}{{end}}</span>

@@ -67,15 +67,16 @@ const (
 	// ReasonFailedRevalidation: the Note changed and its new text no
 	// longer supports the Claim.
 	ReasonFailedRevalidation = "failed-revalidation"
-	// ReasonIgnoredFolder: the Note lies in an Ignored Folder (ADR 0010).
-	// Unlike the others, it is undone when the folder is included again:
+	// ReasonExcluded: an Exclusion Rule excludes the Note (ADR 0010). The stored
+	// value keeps its first name, "ignored-folder", so old logs replay.
+	// Unlike the others, it is undone when no rule excludes the Note any more:
 	// see Restored.
-	ReasonIgnoredFolder = "ignored-folder"
+	ReasonExcluded = "ignored-folder"
 )
 
-// Restored records that Claims retired with ReasonIgnoredFolder take part
-// in sessions again, with their history, because their Note is no longer in
-// an Ignored Folder. Claims retired for any other reason are not touched.
+// Restored records that Claims retired with ReasonExcluded take part
+// in sessions again, with their history, because no rule excludes their Note
+// any more. Claims retired for any other reason are not touched.
 type Restored struct {
 	ClaimIDs []string `json:"claimIds"`
 }
