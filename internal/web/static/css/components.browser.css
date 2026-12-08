@@ -382,6 +382,29 @@
   color: var(--text-muted);
 }
 
+.c-rereadcol__expected {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.c-rereadcol__label {
+  font-weight: 600;
+}
+
+.c-rereadcol__why {
+  overflow-wrap: anywhere;
+}
+
+.c-rereadcol__why summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.c-rereadcol__why p {
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+}
+
 .c-rereadcol__done {
   align-self: flex-start;
 }

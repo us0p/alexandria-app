@@ -581,7 +581,7 @@ func (w *Workspace) AnswerChallenge(ctx context.Context, runID string, pos int, 
 		verdict = review.Correct
 	}
 	src := reread.Source{Kind: reread.SourceChallenge, Topic: r.Challenge.Topic, Level: int(r.Challenge.Level)}
-	if err := w.answeredReread(ctx, src, item.ClaimID, item.QuestionID, describeResponse(q.Question, resp), verdict); err != nil {
+	if err := w.answeredReread(ctx, src, item.ClaimID, item.QuestionID, describeResponse(q.Question, resp), "", verdict); err != nil {
 		return ChallengeRun{}, err
 	}
 	if live.Status == challenge.StatusCompleted {

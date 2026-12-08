@@ -535,7 +535,7 @@ func (w *Workspace) Answer(ctx context.Context, blockID string, pos int, text st
 	if err != nil {
 		return Correction{}, err
 	}
-	if err := w.answeredReread(ctx, reread.Source{Kind: reread.SourceReview}, item.ClaimID, item.QuestionID, text, corr.Verdict); err != nil {
+	if err := w.answeredReread(ctx, reread.Source{Kind: reread.SourceReview}, item.ClaimID, item.QuestionID, text, corr.Explanation, corr.Verdict); err != nil {
 		return Correction{}, err
 	}
 	if err := w.completeIfResolved(ctx, rb, true); err != nil {
@@ -610,7 +610,7 @@ func (w *Workspace) Skip(ctx context.Context, blockID string, pos int) (Correcti
 	if err != nil {
 		return Correction{}, err
 	}
-	if err := w.answeredReread(ctx, reread.Source{Kind: reread.SourceReview}, item.ClaimID, item.QuestionID, "", review.Wrong); err != nil {
+	if err := w.answeredReread(ctx, reread.Source{Kind: reread.SourceReview}, item.ClaimID, item.QuestionID, "", "", review.Wrong); err != nil {
 		return Correction{}, err
 	}
 	if err := w.completeIfResolved(ctx, rb, false); err != nil {
@@ -670,7 +670,7 @@ func (w *Workspace) Dispute(ctx context.Context, answerID string) (Correction, e
 		return c, err
 	}
 	// A disputed answer counts as correct, so it clears the Claim's Rereads.
-	if err := w.answeredReread(ctx, reread.Source{Kind: reread.SourceReview}, c.Answer.ClaimID, c.Answer.QuestionID, "", review.Correct); err != nil {
+	if err := w.answeredReread(ctx, reread.Source{Kind: reread.SourceReview}, c.Answer.ClaimID, c.Answer.QuestionID, "", "", review.Correct); err != nil {
 		return c, err
 	}
 	return w.Correction(ctx, answerID)

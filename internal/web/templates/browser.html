@@ -112,11 +112,13 @@
   <ul id="reread-col-list" class="c-rereadcol__list">
     {{$col := .}}{{range .Items}}<li class="c-rereadcol__item{{if .Selected}} is-selected{{end}}" id="reread-note-{{.ID}}">
       <a class="c-rereadcol__ti" href="{{.Href}}" data-reread-pick{{if .Selected}} aria-current="true"{{end}}>{{.Title}}</a>
-      <span class="c-rereadcol__meta"><span class="c-chip c-chip--small c-chip--{{.Verdict}}"><span aria-hidden="true">{{verdictIcon .Verdict}}</span> {{verdictLabel .Verdict}}</span>{{with .Times}} <span class="c-reread__times">{{.}}</span>{{end}}</span>
+      <span class="c-rereadcol__meta"><span class="c-chip c-chip--small c-chip--{{.Verdict}}"><span aria-hidden="true">{{verdictIcon .Verdict}}</span> {{verdictLabel .Verdict}}</span>{{with .Times}} <span class="c-reread__times">{{.}}</span>{{end}}{{with .Last}} <span class="c-reread__times">{{.}}</span>{{end}}</span>
       <ul class="c-rereadcol__entries">
         {{range .Entries}}<li>
           <span class="c-rereadcol__question">{{.Prompt}}</span>
           <span class="c-rereadcol__answer">{{if .Response}}{{t "reread.answered" "response" .Response}}{{else}}{{t "reread.no_response"}}{{end}}</span>
+          {{with .Expected}}<span class="c-rereadcol__expected"><span class="c-rereadcol__label">{{t "reread.expected"}}</span> {{.}}</span>{{end}}
+          {{with .Explanation}}<details class="c-rereadcol__why"><summary>{{t "reread.why"}}</summary><p>{{.}}</p></details>{{end}}
         </li>{{end}}
       </ul>
       <button class="c-button c-button--ghost c-rereadcol__done" type="button" hx-post="/rereads/{{.ID}}/done" hx-vals="{{rereadVals $col.Path $col.Passage}}" hx-target="closest .c-rereadcol-slot" hx-swap="outerHTML">{{t "reread.done"}}</button>

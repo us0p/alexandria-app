@@ -220,3 +220,25 @@ func TestMalformedRereadEventsAreSkipped(t *testing.T) {
 		}
 	}
 }
+
+func TestRereadProjectionKeepsTheExpectedAnswerAndExplanation(t *testing.T) {
+	h := newReviewHarness(t)
+	put(h, library.ScanAppliedKind, library.ScanApplied{Notes: []library.NoteFacts{facts("a.md", "h")}})
+	first := added("c1", "a.md", "Intro", 3, review.Wrong, "2026-11-02")
+	first.Expected, first.Explanation = "primeiro esperado", "primeira explicação"
+	last := added("c1", "a.md", "Intro", 3, review.Wrong, "2026-11-03")
+	last.Expected, last.Explanation = "último esperado", "última explicação"
+	put(h, reread.AddedKind, first)
+	put(h, reread.AddedKind, last)
+	// An event written before these fields existed projects without them.
+	put(h, reread.AddedKind, added("c2", "a.md", "Intro", 8, review.Partial, "2026-11-03"))
+	of, err := projection.RereadsOfNote(t.Context(), h.db(), "a.md")
+	if err != nil || len(of) != 1 || len(of[0].Rereads) != 3 {
+		t.Fatalf("rereads = %+v, %v", of, err)
+	}
+	rs := of[0].Rereads
+	if rs[0].Expected != "primeiro esperado" || rs[1].Expected != "último esperado" || rs[1].Explanation != "última explicação" || rs[2].Expected != "" || rs[2].Explanation != "" {
+		t.Errorf("rereads = %+v", rs)
+	}
+	h.checkRebuild("expected and explanation")
+}
