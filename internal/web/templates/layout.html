@@ -15,9 +15,11 @@
   <script src="/static/js/chat.js" defer></script>
   <script src="/static/js/shortcuts.js" defer></script>
   <script src="/static/js/focus.js" defer></script>
+  <script src="/static/js/toast.js" defer></script>
 </head>
 <body>
 {{template "app" .}}
+<div id="toasts" class="c-toasts" data-theme="{{.Theme}}" aria-live="polite" data-default="{{t "loading.default"}}" data-error="{{t "loading.error"}}" data-close="{{t "loading.close"}}"></div>
 </body>
 </html>{{end}}
 

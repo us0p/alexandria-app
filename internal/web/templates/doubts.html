@@ -89,7 +89,7 @@
   </div>
   {{else}}
   <div class="o-cluster c-doubt__actions">
-    {{if and .CanAsk (not .Running)}}<button class="c-button c-button--ghost" type="button" hx-post="/doubts/{{.ID}}/ask" hx-vals='{"tab":"{{.Tab}}"}' hx-target="#doubt-{{.ID}}" hx-swap="outerHTML">{{if .Answer}}{{t "doubts.ask_again"}}{{else}}{{t "doubts.ask"}}{{end}}</button>{{end}}
+    {{if and .CanAsk (not .Running)}}<button class="c-button c-button--ghost" type="button" hx-post="/doubts/{{.ID}}/ask" data-loading="{{t "loading.thinking"}}" hx-vals='{"tab":"{{.Tab}}"}' hx-target="#doubt-{{.ID}}" hx-swap="outerHTML">{{if .Answer}}{{t "doubts.ask_again"}}{{else}}{{t "doubts.ask"}}{{end}}</button>{{end}}
     <button class="c-button c-button--ghost" type="button" hx-get="/doubts/{{.ID}}?mode=edit&amp;tab={{.Tab}}" hx-target="#doubt-{{.ID}}" hx-swap="outerHTML">{{t "doubts.edit"}}</button>
     {{if eq .State "resolved"}}<button class="c-button" type="button" hx-post="/doubts/{{.ID}}/reopen" hx-vals='{"tab":"{{.Tab}}"}' hx-target="#app" hx-swap="outerHTML">{{t "doubts.reopen"}}</button>
     {{else}}<button class="c-button" type="button" hx-post="/doubts/{{.ID}}/resolve" hx-vals='{"tab":"{{.Tab}}"}' hx-target="#app" hx-swap="outerHTML">{{t "doubts.resolve"}}</button>{{end}}

@@ -10,6 +10,15 @@ func enLayout() Catalog {
 		"nav.notes_nav":     "Notes navigation",
 		"nav.group_edits":   "Edits to Notes",
 
+		"loading.default":    "Loading…",
+		"loading.correcting": "Correcting your answer…",
+		"loading.generating": "Generating Questions…",
+		"loading.scanning":   "Scanning the Library…",
+		"loading.searching":  "Searching the web…",
+		"loading.thinking":   "Thinking…",
+		"loading.error":      "Something went wrong. Try again.",
+		"loading.close":      "Dismiss notice",
+
 		"tabs.label":            "Open tabs",
 		"tabs.close":            "Close tab",
 		"tabs.open":             "Open in a tab",

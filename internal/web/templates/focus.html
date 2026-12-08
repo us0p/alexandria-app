@@ -23,7 +23,7 @@
 {{define "focusCounts"}}{{if .Set}}{{if .Total}}<p class="c-daily__detail c-focus-counts">{{if .Out}}{{t "focus.counts" "in" .In "total" .Total "out" .Out}}{{else}}{{t "focus.counts_all" "total" .Total}}{{end}}</p>{{end}}{{end}}{{end}}
 
 {{/* focusSessionButton opens the Focus Session setup, or resumes the open session. */}}
-{{define "focusSessionButton"}}{{if .SessionOpen}}<form method="post" action="/focus/session/start" hx-disabled-elt="find button">
+{{define "focusSessionButton"}}{{if .SessionOpen}}<form method="post" action="/focus/session/start" hx-disabled-elt="find button" data-loading="{{t "loading.generating"}}">
   <button class="c-button c-button--ghost" type="submit">{{t "focus.session_continue"}}</button>
   <span class="htmx-indicator c-daily__busy">{{t "review.preparing"}}</span>
 </form>{{else}}<a class="c-button c-button--ghost" href="/focus/session">{{t "focus.session_open"}}</a>{{end}}{{end}}
@@ -42,7 +42,7 @@
 </form>{{end}}
 
 {{/* focusSetup is the Focus Session setup: the selection, the size and a live preview. */}}
-{{define "focusSetup"}}<form id="focus-session-form" class="c-focuspanel o-stack" method="post" action="/focus/session/start" aria-labelledby="focus-setup-title" hx-disabled-elt="find button[type=submit]">
+{{define "focusSetup"}}<form id="focus-session-form" class="c-focuspanel o-stack" method="post" action="/focus/session/start" aria-labelledby="focus-setup-title" hx-disabled-elt="find button[type=submit]" data-loading="{{t "loading.generating"}}">
   <h3 id="focus-setup-title" class="c-focuspanel__title">{{t "term.focus_session"}}</h3>
   <p class="c-field__hint">{{t "focus.session_lede"}}</p>
   {{template "focusSelect" .}}
