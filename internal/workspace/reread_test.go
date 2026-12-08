@@ -76,6 +76,9 @@ func TestRereadsFromTheDailyReviewMergeAndAreMarked(t *testing.T) {
 		if !ok || r.Prompt != cs[i].Question.Prompt || r.Response != response || r.Verdict != cs[i].Answer.Verdict {
 			t.Errorf("reread of answer %d = %+v", i, r)
 		}
+		if r.Expected != cs[i].Question.Answer || r.Explanation != cs[i].Answer.Explanation || r.Explanation == "" {
+			t.Errorf("reread %d expected %q (want %q), explanation %q (want %q)", i, r.Expected, cs[i].Question.Answer, r.Explanation, cs[i].Answer.Explanation)
+		}
 	}
 	if other, _ := e.w.RereadsOfNote(t.Context(), "nope.md"); len(other) != 0 {
 		t.Errorf("another Note has %+v", other)

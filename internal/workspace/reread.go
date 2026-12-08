@@ -21,7 +21,7 @@ var ErrUnknownReread = errors.New("workspace: unknown reread")
 // clears the Claim's open Rereads, when it has any: the same Claim answered
 // correctly in either kind of session clears them. The caller holds the
 // lock of its session.
-func (w *Workspace) answeredReread(ctx context.Context, src reread.Source, claimID, questionID, response string, verdict review.Verdict) error {
+func (w *Workspace) answeredReread(ctx context.Context, src reread.Source, claimID, questionID, response, explanation string, verdict review.Verdict) error {
 	db := w.cache.DB()
 	if verdict == review.Correct {
 		open, err := projection.HasOpenReread(ctx, db, claimID)
@@ -37,12 +37,12 @@ func (w *Workspace) answeredReread(ctx context.Context, src reread.Source, claim
 	}
 	base := reread.Added{
 		Source: src, QuestionID: questionID, ClaimID: claimID, Verdict: verdict,
-		Response: response, Day: string(w.rv.today()),
+		Response: response, Explanation: explanation, Day: string(w.rv.today()),
 	}
 	if q, ok, err := projection.QuestionByID(ctx, db, questionID); err != nil {
 		return err
 	} else if ok {
-		base.Prompt = q.Prompt
+		base.Prompt, base.Expected = q.Prompt, q.Answer
 	}
 	var targets []reread.Added
 	if links.IsItemID(claimID) {

@@ -211,13 +211,20 @@ type rereadNote struct {
 	Lines string
 	// Selected marks the item whose passage is highlighted.
 	Selected bool
-	Entries  []rereadEntry
+	// Last is "última em 7 dez" when the item merged several Rereads, else "".
+	Last    string
+	Entries []rereadEntry
 }
 
+// rereadEntry is one Question of an item with the user's last attempt at it.
 type rereadEntry struct {
 	Verdict  review.Verdict
 	Prompt   string
 	Response string
+	// Expected is the Question's expected answer; Explanation is why the
+	// last answer was wrong, "" for a Skip or a Challenge.
+	Expected    string
+	Explanation string
 }
 
 // rereadCol is the "Para reler" column of the reader (a sticky bar when
@@ -260,12 +267,44 @@ func (s *Server) rereadNotes(items []projection.RereadItem) []rereadNote {
 		default:
 			n.Title = s.t("reread.whole_note")
 		}
-		for _, r := range it.Rereads {
-			n.Entries = append(n.Entries, rereadEntry{Verdict: r.Verdict, Prompt: r.Prompt, Response: strings.TrimSpace(r.Response)})
+		n.Entries = rereadEntries(it.Rereads)
+		if it.Count > 1 && len(it.Rereads) > 0 {
+			n.Last = s.rereadLast(it.Rereads[len(it.Rereads)-1].Day)
 		}
 		out = append(out, n)
 	}
 	return out
+}
+
+// rereadEntries turns an item's Rereads (oldest first) into one entry per
+// Question, from the last attempt at it, in order of first appearance.
+func rereadEntries(rs []reread.Record) []rereadEntry {
+	var out []rereadEntry
+	at := map[string]int{}
+	for _, r := range rs {
+		e := rereadEntry{
+			Verdict: r.Verdict, Prompt: r.Prompt, Response: strings.TrimSpace(r.Response),
+			Expected: strings.TrimSpace(r.Expected), Explanation: strings.TrimSpace(r.Explanation),
+		}
+		if r.QuestionID != "" {
+			if n, ok := at[r.QuestionID]; ok {
+				out[n] = e
+				continue
+			}
+			at[r.QuestionID] = len(out)
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// rereadLast words the day of an item's last attempt: "última em 7 dez".
+func (s *Server) rereadLast(day string) string {
+	d, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		return ""
+	}
+	return s.t("reread.last", "date", s.t("reread.date", "day", d.Day(), "month", s.t(monthKeys[d.Month()-1])))
 }
 
 // rereadColumnOf builds the column of a Note. passage is the lines the
