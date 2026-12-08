@@ -250,6 +250,10 @@ type Shop struct {
 	Refusal error
 }
 
+// Missing is how many Coins short of the price the balance is, 0 when the
+// price is covered.
+func (s Shop) Missing() int { return max(0, s.Price-s.Coins) }
+
 // CanBuy reports whether a Streak Freeze can be bought.
 func (s Shop) CanBuy() bool { return s.Refusal == nil }
 

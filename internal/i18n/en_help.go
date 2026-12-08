@@ -37,6 +37,8 @@ func enHelp() Catalog {
 		"help.xp.title":           "XP",
 		"help.xp.text":            "Points you earn by completing sessions: 20 per Daily Review block and the level's value in Challenges. Getting a single Question right does not give XP.",
 		"help.coins.title":        "Coins",
+		"help.freeze_item.title":  "Streak Freeze",
+		"help.freeze_item.text":   "Protects the Streak on a missed day. It is used automatically, on the first day you complete no exercise (a Daily Review block, a Challenge or a Focus Session), even if nothing was due. You can hold up to 2.",
 		"help.coins.text":         "Currency you earn by completing a Challenge level for the first time, from Achievements and from Daily Missions. You spend it in the Shop; it has nothing to do with XP.",
 		"help.missions.title":     "Daily Missions",
 		"help.missions.text":      "Three goals a day that earn Coins. The first is always finishing the Daily Review; the other two change each day, and you can swap one.",

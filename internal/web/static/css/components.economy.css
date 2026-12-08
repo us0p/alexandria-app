@@ -277,40 +277,84 @@
   color: var(--text-muted);
 }
 
-/* Shop */
+/* Shop: an inventory and a list of items, both a responsive grid of cards. */
+.c-shop__section {
+  margin-top: var(--space-6);
+}
+
+.c-shop__heading {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.c-shop__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.c-shop__card,
 .c-item {
-  padding: var(--space-6);
+  padding: var(--space-4) var(--space-6);
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-m);
 }
 
-.c-item__head {
+.c-shop__card {
   display: flex;
-  gap: var(--space-3);
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.c-shop__card dt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   align-items: center;
+  color: var(--text-muted);
+}
+
+.c-shop__card dd {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.c-item {
+  align-content: start;
+}
+
+/* Icon, name and "?" share a line; the name may wrap, it never clips. */
+.c-item__name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
 }
 
 .c-item__icon {
   flex: none;
-  font-size: 1.5rem;
   color: var(--accent-info-text);
 }
 
-.c-item__name {
-  flex: 1 1 auto;
-  margin: 0;
-  font-size: 1.125rem;
+.c-item__price {
+  align-self: flex-start;
 }
 
-.c-item__detail {
-  margin: 0;
-  font-family: var(--font-read);
-  color: var(--text-muted);
-  max-width: 65ch;
+.c-item__buy {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
 }
 
 .c-item__refusal {
-  margin-left: var(--space-3);
   color: var(--text-muted);
 }

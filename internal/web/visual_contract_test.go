@@ -49,13 +49,14 @@ func TestChipIsStandardAndNeverWraps(t *testing.T) {
 }
 
 // The text next to a chip is what truncates: Topic names in the side
-// navigation and the Shop item title.
+// navigation. The Shop item name wraps instead.
 func TestTextBesideChipsTruncates(t *testing.T) {
 	srv, _ := seenServer(t, 10)
 	body := do(t, srv, http.MethodGet, "/notes").Body.String()
 	mustContain(t, body, `<span class="c-sidenav__name u-truncate" title="recursao">recursao</span>`)
 	body = do(t, srv, http.MethodGet, "/shop").Body.String()
-	mustContain(t, body, `class="c-item__name u-truncate"`)
+	mustContain(t, body, `<h3 class="c-item__name">`)
+	mustNotContain(t, body, `c-item__name u-truncate`)
 }
 
 // Desafios: one Topic per row, the Topic first and the levels after it, the

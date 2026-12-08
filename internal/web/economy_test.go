@@ -80,8 +80,9 @@ func TestAchievementsScreen(t *testing.T) {
 func TestShopSellsAStreakFreezeForTheNewPrice(t *testing.T) {
 	srv, ws := seenServer(t, 10)
 	body := do(t, srv, http.MethodGet, "/shop").Body.String()
-	mustContain(t, body, `href="/progress">Progresso`, `href="/shop" aria-current="page">Loja`, "Congelar sequência", "300 Moedas", "0 de 2", "Moedas insuficientes.", "disabled")
-	mustNotContain(t, body, "100 Moedas")
+	mustContain(t, body, `href="/progress">Progresso`, `href="/shop" aria-current="page">Loja`, "Congelar sequência", "300 Moedas", "0 de 2", "disabled",
+		"Seu inventário", ">Comprar</h2>", ">Comprar</button>", "Protege a Sequência num dia perdido", "até 2.")
+	mustNotContain(t, body, "100 Moedas", "Moedas insuficientes.", "Comprar por")
 	mustContain(t, post(t, srv, "/shop/freeze", nil).Body.String(), "Moedas insuficientes.")
 
 	// The 125 Coins of the first level are not enough. A successful
@@ -91,7 +92,7 @@ func TestShopSellsAStreakFreezeForTheNewPrice(t *testing.T) {
 	if coins, _ := ws.CoinBalance(t.Context()); coins != 125 {
 		t.Fatalf("coins = %d", coins)
 	}
-	mustContain(t, post(t, srv, "/shop/freeze", nil).Body.String(), "Moedas insuficientes.")
+	mustContain(t, post(t, srv, "/shop/freeze", nil).Body.String(), "Moedas insuficientes.", "Faltam 175 Moedas.")
 }
 
 func TestEconomyWithoutALibrary(t *testing.T) {

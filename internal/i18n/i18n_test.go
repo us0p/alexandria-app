@@ -231,7 +231,7 @@ func TestEnglishIsABuiltInLanguage(t *testing.T) {
 // explained, the Focus Session included.
 func TestStreakTextsMentionTheFocusSession(t *testing.T) {
 	for lang, want := range map[Lang]string{"pt-BR": "Sessão de foco", "en": "Focus Session"} {
-		for _, key := range []string{"review.at_risk", "help.streak.text", "how.review.more", "economy.freeze_text"} {
+		for _, key := range []string{"review.at_risk", "help.streak.text", "how.review.more", "help.freeze_item.text"} {
 			if text := catalogs[lang][key]; !strings.Contains(text, want) {
 				t.Errorf("%s: %q = %q, want it to mention %q", lang, key, text, want)
 			}

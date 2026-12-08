@@ -37,6 +37,8 @@ func ptBRHelp() Catalog {
 		"help.xp.title":           "XP",
 		"help.xp.text":            "Pontos que você ganha ao concluir sessões: 20 por bloco da Revisão diária e o valor do nível em Desafios. Acertar uma pergunta isolada não dá XP.",
 		"help.coins.title":        "Moedas",
+		"help.freeze_item.title":  "Congelar sequência",
+		"help.freeze_item.text":   "Protege a Sequência num dia perdido. É usado sozinho, no primeiro dia em que você não conclui nenhum exercício (um bloco da Revisão diária, um Desafio ou uma Sessão de foco), mesmo que nada estivesse para hoje. Você pode ter até 2.",
 		"help.coins.text":         "Moeda que você ganha ao concluir um nível de Desafio pela primeira vez, com Conquistas e com Missões do dia. Você gasta na Loja; não tem relação com o XP.",
 		"help.missions.title":     "Missões do dia",
 		"help.missions.text":      "Três metas por dia que rendem Moedas. A primeira é sempre concluir a Revisão diária; as outras duas mudam por dia, e você pode trocar uma.",
