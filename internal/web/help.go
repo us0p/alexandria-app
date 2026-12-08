@@ -36,6 +36,7 @@ var helpTerms = map[string]string{
 	"blocks":        "review",
 	"streak":        "review",
 	"freeze":        "progress",
+	"freeze_item":   "progress",
 	"xp":            "progress",
 	"coins":         "progress",
 	"missions":      "progress",

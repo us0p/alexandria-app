@@ -78,25 +78,27 @@
   {{if .Unavailable}}
   <p class="c-shop__lede">{{t "economy.open_library_shop"}}</p>
   {{else}}<p class="c-shop__lede">{{t "economy.shop_lede"}}</p>
-  {{with .Shop}}<div class="c-shop__layout">
-  <dl class="c-stats c-shop__balance">
-    <div class="c-stats__item"><dt>{{t "term.coins"}}{{template "help" "coins"}}</dt><dd><span class="c-chip c-chip--coins"><span aria-hidden="true">●</span> {{.Coins}}</span></dd></div>
-    <div class="c-stats__item"><dt>{{t "term.streak_freeze"}}{{template "help" "freeze"}}</dt><dd>{{t "economy.held" "held" .Held "max" .Max}}</dd></div>
-  </dl>
-  <div class="c-shop__items">
+  {{with .Shop}}
+  <section class="c-shop__section o-stack" aria-labelledby="shop-inventory">
+    <h2 id="shop-inventory" class="c-shop__heading">{{t "economy.inventory"}}</h2>
+    <dl class="c-shop__grid">
+      <div class="c-shop__card"><dt>{{t "term.coins"}}{{template "help" "coins"}}</dt><dd><span class="c-chip c-chip--coins"><span aria-hidden="true">●</span> {{.Coins}}</span></dd></div>
+      <div class="c-shop__card"><dt><span class="c-item__icon" aria-hidden="true">❄</span>{{t "term.streak_freeze"}}{{template "help" "freeze"}}</dt><dd>{{t "economy.held" "held" .Held "max" .Max}}</dd></div>
+    </dl>
+  </section>
+  <section class="c-shop__section o-stack" aria-labelledby="shop-buy">
+    <h2 id="shop-buy" class="c-shop__heading">{{t "economy.buy_heading"}}</h2>
+    <div class="c-shop__grid">
   <article class="c-item o-stack">
-    <header class="c-item__head">
-      <span class="c-item__icon" aria-hidden="true">❄</span>
-      <h2 class="c-item__name u-truncate" title="{{t "term.streak_freeze"}}">{{t "term.streak_freeze"}}</h2>
-      <span class="c-chip c-chip--coins"><span aria-hidden="true">●</span> {{.Price}} {{t "term.coins"}}</span>
-    </header>
-    <p class="c-item__detail">{{t "economy.freeze_text" "max" .Max}}</p>
+    <h3 class="c-item__name"><span class="c-item__icon" aria-hidden="true">❄</span>{{t "term.streak_freeze"}}{{template "help" "freeze_item"}}</h3>
+    <span class="c-chip c-chip--coins c-item__price"><span aria-hidden="true">●</span> {{.Price}} {{t "term.coins"}}</span>
     {{if $.Bought}}<p class="c-notice c-notice--info" role="status"><span class="c-notice__label">{{t "notice.info"}}</span> {{t "economy.bought"}}</p>{{end}}
-    <form method="post" action="/shop/freeze" hx-disabled-elt="find button">
-      <button class="c-button c-button--primary" type="submit"{{if not .CanBuy}} disabled{{end}}>{{t "economy.buy" "price" .Price}}</button>
-      {{if not .CanBuy}}<span class="c-item__refusal">{{refusal .Refusal}}</span>{{end}}
+    <form class="c-item__buy" method="post" action="/shop/freeze" hx-disabled-elt="find button">
+      <button class="c-button c-button--primary" type="submit"{{if not .CanBuy}} disabled{{end}}>{{t "economy.buy"}}</button>
+      {{if not .CanBuy}}<span class="c-item__refusal">{{if gt .Missing 0}}{{t "economy.missing" "n" .Missing}}{{else}}{{refusal .Refusal}}{{end}}</span>{{end}}
     </form>
   </article>
-  </div></div>
+    </div>
+  </section>
   {{end}}{{end}}
 </main>{{end}}
