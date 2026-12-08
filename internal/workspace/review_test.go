@@ -415,7 +415,7 @@ func TestDisputeRecomputesTheSchedule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := e.w.Dispute(t.Context(), wrong.Answer.ID)
+	c, err := e.w.Dispute(t.Context(), wrong.Answer.ID, "motivo", false)
 	if err != nil || !c.Answer.Disputed || c.Answer.Effective() != review.Correct {
 		t.Fatalf("dispute = %+v, %v", c.Answer, err)
 	}
@@ -428,10 +428,10 @@ func TestDisputeRecomputesTheSchedule(t *testing.T) {
 		t.Errorf("the Question has no evidence against it: %+v", c.Question)
 	}
 	// A correct answer cannot be disputed.
-	if c, err := e.w.Dispute(t.Context(), right.Answer.ID); err != nil || c.Answer.Disputed {
+	if c, err := e.w.Dispute(t.Context(), right.Answer.ID, "motivo", false); err != nil || c.Answer.Disputed {
 		t.Errorf("disputing a correct answer: %+v %v", c.Answer, err)
 	}
-	if _, err := e.w.Dispute(t.Context(), "nope"); !errors.Is(err, workspace.ErrUnknownBlock) {
+	if _, err := e.w.Dispute(t.Context(), "nope", "motivo", false); !errors.Is(err, workspace.ErrUnknownBlock) {
 		t.Errorf("unknown answer: %v", err)
 	}
 }

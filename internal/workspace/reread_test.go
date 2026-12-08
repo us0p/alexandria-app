@@ -99,7 +99,7 @@ func TestACorrectOrDisputedAnswerClearsTheClaimsRereads(t *testing.T) {
 		clear func(e *reviewEnv, c workspace.Correction)
 	}{
 		{"disputing the Correction", func(e *reviewEnv, c workspace.Correction) {
-			if _, err := e.w.Dispute(e.t.Context(), c.Answer.ID); err != nil {
+			if _, err := e.w.Dispute(e.t.Context(), c.Answer.ID, "motivo", false); err != nil {
 				e.t.Fatal(err)
 			}
 		}},
@@ -203,7 +203,7 @@ func TestLinkQuestionsAddARereadForEachNote(t *testing.T) {
 	if n := e.openCount(); n != 2 {
 		t.Errorf("open = %d, want one per Note", n)
 	}
-	if _, err := e.w.Dispute(t.Context(), c.Answer.ID); err != nil {
+	if _, err := e.w.Dispute(t.Context(), c.Answer.ID, "motivo", false); err != nil {
 		t.Fatal(err)
 	}
 	if n := e.openCount(); n != 0 {

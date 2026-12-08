@@ -83,7 +83,7 @@ func (h *reviewHarness) db() *sql.DB { return h.cache.DB() }
 // reviewTables are the Review and Note Edits tables; with the Claim tables
 // (continuityDump) and challengeTables they are every table a workspace
 // projects, which TestHarnessDumpsEveryProjectedTable keeps true.
-var reviewTables = []string{"questions", "question_feedback", "review_blocks", "review_block_items", "review_answers", "review_cards", "review_rechecks", "review_note_age", "question_reports", "question_cloze_distractors", "note_edits", "note_history", "focus_current"}
+var reviewTables = []string{"questions", "question_feedback", "review_blocks", "review_block_items", "review_answers", "review_cards", "review_rechecks", "review_note_age", "question_reports", "question_disputes", "question_cloze_distractors", "note_edits", "note_history", "focus_current"}
 
 // dump renders every review, Note Edit and Challenge table, so two caches
 // can be compared.

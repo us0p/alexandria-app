@@ -113,6 +113,13 @@ type Answered struct {
 // Correctness.
 type Disputed struct {
 	AnswerID string `json:"answerId"`
+	// Reason is why the Correction is wrong, in the user's words. It goes to
+	// the model in every later Correction of the Question and of its
+	// rewrites. Events from before the reason was asked for have none.
+	Reason string `json:"reason,omitempty"`
+	// Rewrite asks for the Question to be rewritten in the background, the
+	// Reason taken into account.
+	Rewrite bool `json:"rewrite,omitempty"`
 }
 
 // BlockCompleted records that every Question of a block was answered.

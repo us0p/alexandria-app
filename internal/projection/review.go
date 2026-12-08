@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/us0p/alexandria-app/internal/cache"
@@ -40,7 +41,7 @@ type Review struct{}
 func (Review) Name() string { return "review" }
 
 // Version implements cache.Projector.
-func (Review) Version() int { return 6 }
+func (Review) Version() int { return 7 }
 
 // Migrate implements cache.Projector.
 func (Review) Migrate(ctx context.Context, tx *sql.Tx) error {
@@ -142,6 +143,15 @@ func (Review) Migrate(ctx context.Context, tx *sql.Tx) error {
 		voided_at_ns   INTEGER,
 		skipped        INTEGER NOT NULL DEFAULT 0
 	);
+	CREATE TABLE question_disputes (
+		event_id    TEXT PRIMARY KEY,
+		question_id TEXT NOT NULL,
+		reason      TEXT NOT NULL,
+		rewrite     INTEGER NOT NULL,
+		seq         INTEGER NOT NULL,
+		at_ns       INTEGER NOT NULL
+	);
+	CREATE INDEX question_disputes_by_question ON question_disputes (question_id, seq);
 	CREATE INDEX review_answers_by_claim ON review_answers (claim_id, seq);
 	CREATE INDEX review_answers_by_block ON review_answers (block_id, position);
 	CREATE TABLE review_cards (
@@ -445,6 +455,21 @@ func applyDisputed(ctx context.Context, tx *sql.Tx, e eventlog.Event, d review.D
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE questions SET disputes = disputes + 1 WHERE id = ?`, questionID); err != nil {
 		return err
+	}
+	if reason := strings.TrimSpace(d.Reason); reason != "" {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO question_disputes (event_id, question_id, reason, rewrite, seq, at_ns)
+			VALUES (?, ?, ?, ?, (SELECT COUNT(*) FROM question_disputes), ?) ON CONFLICT (event_id) DO NOTHING`,
+			e.ID, questionID, reason, d.Rewrite, e.At.UnixNano()); err != nil {
+			return err
+		}
+	}
+	if d.Rewrite {
+		// Queued for the background rewrite exactly like a Question Report:
+		// excluded from sessions until its replacement exists.
+		if _, err := tx.ExecContext(ctx, `UPDATE questions SET reported_at_ns = ? WHERE id = ? AND reported_at_ns IS NULL AND removed_at_ns IS NULL`,
+			e.At.UnixNano(), questionID); err != nil {
+			return err
+		}
 	}
 	return replayCard(ctx, tx, claimID)
 }

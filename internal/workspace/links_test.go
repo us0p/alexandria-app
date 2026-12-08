@@ -200,7 +200,7 @@ func TestLinkQuestionsInTheDailyReview(t *testing.T) {
 	if !strings.Contains(e.llm.lastCorrection(), "Fatos de N0") || !strings.Contains(e.llm.lastCorrection(), "depende de") && !strings.Contains(e.llm.lastCorrection(), "expande") {
 		t.Errorf("the Correction did not check against the relation and both Notes:\n%s", e.llm.lastCorrection())
 	}
-	d, err := e.w.Dispute(t.Context(), c.Answer.ID)
+	d, err := e.w.Dispute(t.Context(), c.Answer.ID, "motivo", false)
 	if err != nil || !d.Answer.Disputed || d.Answer.Effective() != review.Correct {
 		t.Fatalf("dispute = %+v, %v", d.Answer, err)
 	}
