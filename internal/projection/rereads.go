@@ -3,6 +3,7 @@ package projection
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"path"
 	"strings"
@@ -256,6 +257,19 @@ func RereadItemByID(ctx context.Context, q Querier, id string) (RereadItem, bool
 		}
 	}
 	return RereadItem{}, false, nil
+}
+
+// LastExplanation returns the explanation of the latest answer to a Question
+// that a model corrected (not a skip), or "" when there is none. It lets a
+// Reread recorded before explanations were kept still say why it was wrong.
+func LastExplanation(ctx context.Context, q Querier, questionID string) (string, error) {
+	var s string
+	err := q.QueryRowContext(ctx, `SELECT explanation FROM review_answers
+		WHERE question_id = ? AND skipped = 0 AND explanation <> '' ORDER BY seq DESC LIMIT 1`, questionID).Scan(&s)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return s, err
 }
 
 // HasOpenReread reports whether a Claim (or Link item) has an open Reread.

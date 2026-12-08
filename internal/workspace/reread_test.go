@@ -251,3 +251,37 @@ func TestRereadsGroupByLocalDayAcrossMidnightAndDropRemovedNotes(t *testing.T) {
 		t.Errorf("after removing %s: %+v", second.NotePath, days)
 	}
 }
+
+func TestRereadsRecordedWithoutExpectedAnswerOrExplanationStillShowThem(t *testing.T) {
+	e := newChallengeEnv(t, 10)
+	b := e.start()
+	cs := e.answerAll(b, func(int) string { return "errado" })
+	c := cs[0]
+	// A Reread as an older version wrote it: no expected answer, no explanation.
+	old := reread.Added{
+		Source: reread.Source{Kind: reread.SourceReview}, QuestionID: c.Question.ID, ClaimID: c.Answer.ClaimID,
+		NotePath: "a.md", Section: "legacy", StartLine: 1, EndLine: 1, Verdict: review.Wrong, Prompt: "OLD", Response: "x", Day: "2026-11-02",
+	}
+	if err := workspace.RecordReread(t.Context(), e.w, old); err != nil {
+		t.Fatal(err)
+	}
+	of, err := e.w.RereadsOfNote(t.Context(), "a.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, it := range of {
+		for _, r := range it.Rereads {
+			if r.Prompt != "OLD" {
+				continue
+			}
+			found = true
+			if r.Expected != c.Question.Answer || r.Explanation != c.Answer.Explanation || r.Explanation == "" {
+				t.Errorf("old reread = expected %q (want %q), explanation %q (want %q)", r.Expected, c.Question.Answer, r.Explanation, c.Answer.Explanation)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("old-style reread not listed")
+	}
+}
