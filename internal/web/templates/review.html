@@ -139,15 +139,27 @@
     <a class="c-button c-button--primary" data-shortcut="next" aria-keyshortcuts="Enter ArrowRight" href="{{.NextHref}}">{{if .BlockDone}}{{t "review.finish_block"}}{{else}}{{t "review.next"}}{{end}} {{template "kbdHint" "↵"}}</a>
     {{if or .Link .Quote}}<a class="c-button c-button--ghost" href="{{.SourceHref}}" data-open-tab data-shortcut="open-note" aria-keyshortcuts="N">{{t "review.open_note"}} {{template "kbdHint" "N"}}</a>{{end}}
     {{if .CanDispute}}
-    <form method="post" action="/review/dispute">
-      <input type="hidden" name="answer" value="{{.AnswerID}}">
-      <button class="c-button c-button--ghost" type="submit" data-shortcut="dispute" aria-keyshortcuts="C">{{t "review.dispute"}} {{template "kbdHint" "C"}}</button>{{template "help" "dispute"}}
-    </form>
     {{end}}
     {{if .ChatHref}}<button class="c-button c-button--ghost" type="button" hx-get="{{.ChatHref}}" hx-target="#side-panel" hx-swap="innerHTML" aria-controls="side-panel" data-panel-open>{{t "review.chat"}}{{if .ChatCount}} <span class="c-count">{{.ChatCount}}</span>{{end}}</button>{{end}}
     {{if .EditHref}}<button class="c-button c-button--ghost" type="button" hx-get="{{.EditHref}}" hx-target="#side-panel" hx-swap="innerHTML" aria-controls="side-panel" data-panel-open>{{t "review.edit_note"}}</button>{{end}}
     {{if .NoteReported}}<span class="c-chip c-chip--small c-chip--info">{{t "review.note_reported"}}</span>{{end}}
   </div>
+  {{if .CanDispute}}<details class="c-correction__report" data-shortcut="dispute"{{if .DisputeError}} open{{end}}>
+    <summary aria-keyshortcuts="C">{{t "review.dispute"}} {{template "kbdHint" "C"}}</summary>{{template "help" "dispute"}}
+    <form class="o-stack c-correction__report-form" method="post" action="/review/dispute" hx-disabled-elt="find button">
+      <input type="hidden" name="answer" value="{{.AnswerID}}">
+      <label class="c-field">
+        <span class="c-field__label">{{t "review.dispute_label"}} <span aria-hidden="true">*</span></span>
+        <textarea class="c-field__input" name="reason" rows="3" required{{if .DisputeError}} aria-invalid="true" aria-describedby="dispute-error"{{end}}>{{.DisputeReason}}</textarea>
+        {{if .DisputeError}}<span class="c-field__error" id="dispute-error" role="alert">{{.DisputeError}}</span>{{end}}
+      </label>
+      <label class="c-field c-field--inline"><input type="checkbox" name="rewrite" value="1"> <span>{{t "review.dispute_rewrite"}}<br><span class="c-field__hint">{{t "review.dispute_rewrite_hint"}}</span></span></label>
+      <div class="o-cluster">
+        <button class="c-button c-button--ghost" type="submit">{{t "review.dispute_submit"}}</button>
+      </div>
+      <p class="c-field__hint">{{t "review.dispute_hint"}}</p>
+    </form>
+  </details>{{end}}
   {{if .DoubtSaved}}<p class="c-correction__doubt"><span class="c-chip c-chip--small c-chip--info">{{t "doubts.saved_chip"}}</span> <a class="c-correction__link" href="/doubts">{{t "doubts.saved_where"}}</a></p>
   {{else if .CanDoubt}}<details class="c-correction__report">
     <summary>{{t "doubts.from_correction"}}</summary>

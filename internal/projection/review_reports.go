@@ -100,6 +100,13 @@ func PendingRewrites(ctx context.Context, q Querier) ([]PendingRewrite, error) {
 		for _, r := range rs {
 			out[i].Reports = append(out[i].Reports, questions.RewriteReport{Reason: r.Reason, Comment: r.Comment})
 		}
+		reasons, err := DisputeReasons(ctx, q, out[i].Question.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, reason := range reasons {
+			out[i].Reports = append(out[i].Reports, questions.RewriteReport{Disputed: true, Comment: reason})
+		}
 	}
 	return out, nil
 }
@@ -168,6 +175,31 @@ func reportedQuestions(ctx context.Context, q Querier) ([]PendingRewrite, error)
 			return nil, fmt.Errorf("read pending rewrites: %w", err)
 		}
 		out = append(out, PendingRewrite{Question: s})
+	}
+	return out, rows.Err()
+}
+
+// DisputeReasons returns the reasons the user gave when disputing a
+// Correction of the Question or of any Question it replaces (its rewrite
+// lineage), oldest first.
+func DisputeReasons(ctx context.Context, q Querier, questionID string) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `WITH RECURSIVE lineage(id) AS (
+			SELECT ?
+			UNION
+			SELECT q.replaces FROM questions q JOIN lineage l ON q.id = l.id WHERE q.replaces <> ''
+		)
+		SELECT reason FROM question_disputes WHERE question_id IN (SELECT id FROM lineage) ORDER BY at_ns, seq`, questionID)
+	if err != nil {
+		return nil, fmt.Errorf("read dispute reasons: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			return nil, fmt.Errorf("read dispute reasons: %w", err)
+		}
+		out = append(out, s)
 	}
 	return out, rows.Err()
 }

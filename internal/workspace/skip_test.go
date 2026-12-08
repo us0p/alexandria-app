@@ -57,7 +57,7 @@ func TestSkipIsAWrongAnswerWithoutAModelCall(t *testing.T) {
 	if again, err := e.w.Skip(t.Context(), b.ID, 0); err != nil || again.Answer.ID != a.ID {
 		t.Errorf("skipping twice: %v", err)
 	}
-	if d, err := e.w.Dispute(t.Context(), a.ID); err != nil || d.Answer.Disputed {
+	if d, err := e.w.Dispute(t.Context(), a.ID, "motivo", false); err != nil || d.Answer.Disputed {
 		t.Errorf("dispute of a skip: %+v %v", d.Answer, err)
 	}
 }

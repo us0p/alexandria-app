@@ -28,7 +28,7 @@ type ReviewWorkspace interface {
 	Block(ctx context.Context, id string) (workspace.ReviewBlock, error)
 	Answer(ctx context.Context, blockID string, pos int, text string) (workspace.Correction, error)
 	Skip(ctx context.Context, blockID string, pos int) (workspace.Correction, error)
-	Dispute(ctx context.Context, answerID string) (workspace.Correction, error)
+	Dispute(ctx context.Context, answerID, reason string, rewrite bool) (workspace.Correction, error)
 	ReportQuestion(ctx context.Context, blockID string, pos int, reason questions.ReportReason, comment string) (workspace.ReviewBlock, error)
 	RateQuestions(ctx context.Context, blockID string, ratings []questions.Feedback) (int, error)
 }
@@ -150,7 +150,11 @@ type correctionView struct {
 	// shows only the expected answer and the passage.
 	Skipped    bool
 	CanDispute bool
-	Voided     bool
+	// DisputeError and DisputeReason re-open the Dispute form after a
+	// submission without a reason.
+	DisputeError  string
+	DisputeReason string
+	Voided        bool
 	// CanReportNote offers "A nota está errada"; NoteReported says a
 	// correction of the Note was just proposed.
 	CanReportNote bool
@@ -485,7 +489,14 @@ func (s *Server) handleDispute(w http.ResponseWriter, r *http.Request) {
 		s.reviewUnavailable(w, r)
 		return
 	}
-	c, err := rw.Dispute(r.Context(), r.PostFormValue("answer"))
+	c, err := rw.Dispute(r.Context(), r.PostFormValue("answer"), r.PostFormValue("reason"), r.PostFormValue("rewrite") != "")
+	if errors.Is(err, workspace.ErrDisputeReason) {
+		v := s.correctionScreen(c)
+		v.Correction.DisputeError = s.t("review.dispute_reason_required")
+		v.Correction.DisputeReason = r.PostFormValue("reason")
+		s.showReview(w, r, v)
+		return
+	}
 	if err != nil {
 		s.log.Error("dispute", "err", err)
 		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.dispute_error")))

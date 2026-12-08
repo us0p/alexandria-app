@@ -52,7 +52,7 @@ func enHelp() Catalog {
 		"help.reread.title":       "Reread",
 		"help.reread.text":        "Passages of Notes tied to Questions you got wrong. Each stays on the list until you mark it as reread or later answer the same Claim correctly.",
 		"help.dispute.title":      "Dispute",
-		"help.dispute.text":       "Your objection to a Correction you think is wrong. It overturns the Correction and counts against the Question's Correctness.",
+		"help.dispute.text":       "Your objection to a Correction you think is wrong. You must say why. It overturns the Correction, counts against the Question's Correctness and the reason goes to the AI in every later Correction of the Question. You can also ask for the Question to be rewritten.",
 		"help.bad_question.title": "Question Report",
 		"help.bad_question.text":  "A signal, during the Daily Review, that the Question is ambiguous, gives the answer away, is irrelevant or lacks context. The app skips the Question and rewrites it from your reason.",
 

@@ -171,7 +171,19 @@ func TestDailyReviewFlowInFocusMode(t *testing.T) {
 	mustContain(t, body, "c-correction--wrong", "✕</span> Errada", "Concluir bloco", "/review/blocks/"+b.ID+"/done")
 
 	c, _ := ws.Block(t.Context(), b.ID)
-	body = post(t, srv, "/review/dispute", url.Values{"answer": {c.Answers[2].ID}}).Body.String()
+	// A Dispute without a reason is refused and the form comes back open
+	// with the error; with one, the form has the optional rewrite box.
+	mustContain(t, post(t, srv, "/review/answer", url.Values{"block": {b.ID}, "position": {"2"}, "answer": {"x"}}).Body.String(),
+		`data-shortcut="dispute"`, `name="reason"`, "Por que a correção está errada?", `name="rewrite"`, "Reescrever a pergunta também")
+	for _, reason := range []string{"", "   "} {
+		body = post(t, srv, "/review/dispute", url.Values{"answer": {c.Answers[2].ID}, "reason": {reason}}).Body.String()
+		mustContain(t, body, "Escreva o motivo para contestar.", `aria-invalid="true"`, " open")
+		mustNotContain(t, body, "Correção contestada")
+	}
+	if a, _ := ws.Correction(t.Context(), c.Answers[2].ID); a.Answer.Disputed {
+		t.Error("a Dispute without a reason disputed the Correction")
+	}
+	body = post(t, srv, "/review/dispute", url.Values{"answer": {c.Answers[2].ID}, "reason": {"a nota aceita isso"}}).Body.String()
 	mustContain(t, body, "Contestada", "c-correction--correct", "Correção contestada")
 
 	body = do(t, srv, http.MethodGet, "/review/blocks/"+b.ID+"/done").Body.String()

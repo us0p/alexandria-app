@@ -52,7 +52,7 @@ func ptBRHelp() Catalog {
 		"help.reread.title":       "Para reler",
 		"help.reread.text":        "Trechos de notas ligados a perguntas que você errou. Cada um fica na lista até você marcar como relido ou acertar a mesma Afirmação depois.",
 		"help.dispute.title":      "Contestação",
-		"help.dispute.text":       "Sua objeção a uma Correção que você considera errada. Ela anula a Correção e conta contra a exatidão da pergunta.",
+		"help.dispute.text":       "Sua objeção a uma Correção que você considera errada. É preciso dizer o motivo. Ela anula a Correção, conta contra a exatidão da pergunta e o motivo vai para a IA em toda Correção seguinte da pergunta. Você também pode pedir que a pergunta seja reescrita.",
 		"help.bad_question.title": "Pergunta ruim",
 		"help.bad_question.text":  "Um aviso, durante a Revisão diária, de que a pergunta é ambígua, entrega a resposta, não é relevante ou falta contexto. O app pula a pergunta e a reescreve a partir do seu motivo.",
 
