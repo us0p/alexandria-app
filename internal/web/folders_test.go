@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"slices"
 	"strings"
 	"testing"
 
@@ -14,37 +13,37 @@ import (
 	"github.com/us0p/alexandria-app/internal/workspace"
 )
 
-// ignoringWorkspace is a fake workspace that keeps the Ignored Folders.
+// ignoringWorkspace is a fake workspace that keeps the Exclusion Rules.
 type ignoringWorkspace struct {
 	fakeWorkspace
-	ignored []string
-	counts  map[string]int
-	setErr  error
-	sets    int
+	rules  string
+	counts map[string]int
+	setErr error
+	sets   int
 }
 
-func (w *ignoringWorkspace) IgnoredFolders(context.Context) ([]string, error) {
-	return slices.Clone(w.ignored), nil
+func (w *ignoringWorkspace) ExclusionRules(context.Context) (string, error) {
+	return w.rules, nil
 }
 
 func (w *ignoringWorkspace) ActiveClaimCounts(context.Context) (map[string]int, error) {
 	return w.counts, nil
 }
 
-func (w *ignoringWorkspace) SetIgnoredFolders(_ context.Context, folders []string) error {
+func (w *ignoringWorkspace) SetExclusionRules(_ context.Context, text string) error {
 	if w.setErr != nil {
 		return w.setErr
 	}
 	w.sets++
-	w.ignored = folders
+	w.rules = text
 	return nil
 }
 
 // foldersServer opens the fixture Library (notes/ with three Notes, one of
-// them in notes/golang/) on a workspace that keeps Ignored Folders.
-func foldersServer(t *testing.T, ignored ...string) (*Server, *ignoringWorkspace) {
+// them in notes/golang/) on a workspace that keeps Exclusion Rules.
+func foldersServer(t *testing.T, rules ...string) (*Server, *ignoringWorkspace) {
 	t.Helper()
-	ws := &ignoringWorkspace{ignored: ignored, counts: map[string]int{"notes/golang/go_maps.md": 4, "notes/recursion.md": 2, "notes/linked_lists.md": 3}}
+	ws := &ignoringWorkspace{rules: strings.Join(rules, "\n"), counts: map[string]int{"notes/golang/go_maps.md": 4, "notes/recursion.md": 2, "notes/linked_lists.md": 3}}
 	open := func(context.Context, string) (Workspace, error) { return ws, nil }
 	srv := newServerWith(t, Options{Settings: &fakeSettings{st: settings.Defaults()}, Opener: fakeOpener{"/lib": fixtureLibrary()}.open, Workspaces: open})
 	if err := srv.OpenLibrary("/lib"); err != nil {
@@ -96,7 +95,7 @@ func TestFolderPreviewSaysHowManyClaimsWillBeRetired(t *testing.T) {
 	// Unchecking the parent retires everything below it; the child cannot be
 	// toggled and keeps its own choice for when the parent comes back.
 	body = postForm(t, srv, "/settings/folders/preview", url.Values{"studied": {"notes/golang"}}).Body.String()
-	mustContain(t, body, "9 Afirmações serão aposentadas", "ignorada com a pasta de cima", `value="notes/golang" disabled`, `<input type="hidden" name="studied" value="notes/golang">`)
+	mustContain(t, body, "9 Afirmações serão aposentadas", "excluída com a pasta de cima", `value="notes/golang" disabled`, `<input type="hidden" name="studied" value="notes/golang">`)
 	if strings.Count(body, "serão aposentadas") != 1 {
 		t.Errorf("only the folder the user unchecked carries the count:\n%s", body)
 	}
@@ -107,9 +106,9 @@ func TestFolderPreviewSaysHowManyClaimsWillBeRetired(t *testing.T) {
 }
 
 func TestFolderPreviewCountsNothingForAFolderAlreadyIgnored(t *testing.T) {
-	srv, _ := foldersServer(t, "notes/golang")
+	srv, _ := foldersServer(t, "/notes/golang/")
 	body := do(t, srv, http.MethodGet, "/settings").Body.String()
-	mustContain(t, body, `name="studied" value="notes" checked`, "is-ignored")
+	mustContain(t, body, `name="studied" value="notes" checked`, "is-excluded")
 	mustNotContain(t, body, `value="notes/golang" checked`, "serão aposentadas")
 	// Still unchecked in the form: no new retirement.
 	mustNotContain(t, postForm(t, srv, "/settings/folders/preview", url.Values{"studied": {"notes"}}).Body.String(), "serão aposentadas")
@@ -122,19 +121,34 @@ func TestSavingFoldersRecordsTheUncheckedOnes(t *testing.T) {
 		t.Fatalf("status = %d", rec.Code)
 	}
 	mustContain(t, rec.Body.String(), "Pastas estudadas salvas.", `id="folders-card"`)
-	if !slices.Equal(ws.ignored, []string{"notes/golang"}) {
-		t.Errorf("ignored = %q, want notes/golang", ws.ignored)
+	if ws.rules != "/notes/golang/" {
+		t.Errorf("rules = %q, want /notes/golang/", ws.rules)
 	}
 
 	// Including everything again.
 	postForm(t, srv, "/settings/folders", url.Values{"studied": {"notes", "notes/golang"}})
-	if len(ws.ignored) != 0 {
-		t.Errorf("ignored = %q, want none", ws.ignored)
+	if ws.rules != "" {
+		t.Errorf("rules = %q, want none", ws.rules)
 	}
 	// Unchecking a parent records it once; the form's hidden child is no choice.
 	postForm(t, srv, "/settings/folders", url.Values{"studied": {"notes/golang"}})
-	if !slices.Equal(ws.ignored, []string{"notes"}) {
-		t.Errorf("ignored = %q, want only notes (its child is ignored with it)", ws.ignored)
+	if ws.rules != "/notes/" {
+		t.Errorf("rules = %q, want only notes (its child is excluded with it)", ws.rules)
+	}
+}
+
+func TestSavingFoldersKeepsTheRulesTheCardDoesNotOwn(t *testing.T) {
+	srv, ws := foldersServer(t, "# mine", "*.excalidraw.md", "/notes/golang/", "!keep.md")
+	// Checking the folder again drops only its own line.
+	postForm(t, srv, "/settings/folders", url.Values{"studied": {"notes", "notes/golang"}})
+	if want := "# mine\n*.excalidraw.md\n!keep.md"; ws.rules != want {
+		t.Errorf("rules = %q, want %q", ws.rules, want)
+	}
+	// A folder a kept rule already excludes gets no line of its own.
+	ws.rules = "golang/"
+	postForm(t, srv, "/settings/folders", url.Values{"studied": {"notes"}})
+	if ws.rules != "golang/" {
+		t.Errorf("rules = %q, want the glob alone", ws.rules)
 	}
 }
 
@@ -155,33 +169,33 @@ func TestFolderRoutesWithoutAFolderWorkspace(t *testing.T) {
 	}
 }
 
-func TestIgnoredNotesStayListedWithAChip(t *testing.T) {
-	srv, _ := foldersServer(t, "notes/golang")
+func TestExcludedNotesStayListedWithAChip(t *testing.T) {
+	srv, _ := foldersServer(t, "/notes/golang/")
 	list := do(t, srv, http.MethodGet, "/notes").Body.String()
-	mustContain(t, list, "Go maps", "Recursion", "ignorada")
-	if strings.Count(list, "c-ignored-chip") != 1 {
+	mustContain(t, list, "Go maps", "Recursion", "excluída")
+	if strings.Count(list, "c-excluded-chip") != 1 {
 		t.Errorf("exactly the ignored Note carries the chip:\n%s", list)
 	}
 
 	reader := do(t, srv, http.MethodGet, "/notes?path=notes%2Fgolang%2Fgo_maps.md").Body.String()
-	mustContain(t, reader, "c-ignored-chip", "Go maps")
+	mustContain(t, reader, "c-excluded-chip", "Go maps")
 	other := do(t, srv, http.MethodGet, "/notes?path=notes%2Frecursion.md").Body.String()
 	// The list still carries the chip for the ignored Note, the reader of a
 	// studied Note does not.
-	if strings.Count(other, "c-ignored-chip") != 1 {
+	if strings.Count(other, "c-excluded-chip") != 1 {
 		t.Errorf("the reader of a studied Note shows the chip:\n%s", other)
 	}
 }
 
-func TestClaimsViewOfAnIgnoredNoteSaysWhy(t *testing.T) {
-	srv, ws := foldersServer(t, "notes/golang")
-	ws.set("notes/golang/go_maps.md", workspace.NoteExtraction{Status: workspace.StatusPending, Ignored: true})
+func TestClaimsViewOfAnExcludedNoteSaysWhy(t *testing.T) {
+	srv, ws := foldersServer(t, "/notes/golang/")
+	ws.set("notes/golang/go_maps.md", workspace.NoteExtraction{Status: workspace.StatusPending, ExcludedByRule: true})
 	body := do(t, srv, http.MethodGet, claimsURL("notes/golang/go_maps.md")).Body.String()
-	mustContain(t, body, "Esta nota está numa pasta ignorada")
+	mustContain(t, body, "Uma Regra de exclusão exclui esta nota")
 	mustNotContain(t, body, `c-chip--pending">Extração`)
 }
 
-func TestIgnoredFoldersShowInEnglishToo(t *testing.T) {
+func TestExclusionRulesShowInEnglishToo(t *testing.T) {
 	srv, _ := foldersServer(t)
 	postForm(t, srv, "/settings/language", url.Values{"language": {"en"}})
 	body := postForm(t, srv, "/settings/folders/preview", url.Values{"studied": {"notes"}}).Body.String()

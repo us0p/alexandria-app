@@ -29,10 +29,10 @@ type browseView struct {
 	Notice      *notice
 	// ListNotice is the result of a Warning fix, shown above the Warnings.
 	ListNotice *notice
-	// IgnoredFolders are the Library's Ignored Folders; Ignored marks the
-	// listed Notes that lie in one.
-	IgnoredFolders []string
-	Ignored        map[string]bool
+	// Rules are the Library's Exclusion Rules; Excluded marks the listed
+	// Notes they exclude.
+	Rules    *library.Rules
+	Excluded map[string]bool
 }
 
 type browseCounts struct {
@@ -60,8 +60,8 @@ type readerView struct {
 	Passage bool
 	// Relations are the Note's Link items with their relations (M8).
 	Relations []relationView
-	// Ignored is true when the Note lies in an Ignored Folder.
-	Ignored bool
+	// Excluded is true when an Exclusion Rule excludes the Note.
+	Excluded bool
 }
 
 type typedLinkView struct {
@@ -124,9 +124,7 @@ func (s *Server) browse(section string, q url.Values) (lib *library.Library, v a
 			Warnings: len(lib.Warnings()),
 		},
 	}
-	if f := s.ignoredFoldersOf(); f != nil {
-		b.IgnoredFolders, _ = f.IgnoredFolders(context.Background())
-	}
+	b.Rules = s.savedRules(context.Background())
 	return lib, appView{Open: true, Screen: section, Browse: b}, true
 }
 
@@ -137,9 +135,9 @@ func (s *Server) notesPage(q url.Values) appView {
 	}
 	b := v.Browse
 	b.Notes = lib.Notes(b.Topic)
-	b.Ignored = map[string]bool{}
+	b.Excluded = map[string]bool{}
 	for _, n := range b.Notes {
-		b.Ignored[n.Path] = library.InIgnoredFolder(b.IgnoredFolders, n.Path)
+		b.Excluded[n.Path] = b.Rules.Excludes(n.Path)
 	}
 	if len(b.Notes) == 0 && b.Topic != "" {
 		b.Notice = s.info("browser.no_notes_in_topic", "topic", b.Topic)
@@ -176,7 +174,7 @@ func (s *Server) selectNote(lib *library.Library, b *browseView, p string) int {
 		b.Notice = s.fail("browser.note_render_error", "path", p)
 		return http.StatusInternalServerError
 	}
-	r := &readerView{Note: n, HTML: html, Ignored: library.InIgnoredFolder(b.IgnoredFolders, n.Path), View: "note", NoteHref: noteHref(n.Path), ClaimsHref: claimsHref("", n.Path)}
+	r := &readerView{Note: n, HTML: html, Excluded: b.Rules.Excludes(n.Path), View: "note", NoteHref: noteHref(n.Path), ClaimsHref: claimsHref("", n.Path)}
 	for _, l := range n.Links {
 		if l.Type == library.LinkUntyped {
 			continue
