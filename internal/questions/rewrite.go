@@ -32,6 +32,7 @@ The input has:
   - "irrelevant": it tests trivia. Ask about what makes the statement worth remembering.
   - "missing_context": it cannot be answered without context it does not give. Put in the question itself what it needs.
   - "disputed_correction": the learner disagreed with how an answer to it was corrected, and <comment> says why. The question may have been unclear or the expected answer too narrow; make it fit what the comment shows the learner meant, while staying faithful to the source.
+  - "wrong_answer": the expected answer is wrong. Check it against the statement and its source, and write the Question again with the right expected answer (for a multiple-choice Question, the right option and "correct_index"; for a false statement, a statement that is really false and the truth in "answer"). Use only what the statement and its source say.
 
 Kinds:
 - "open": a question whose answer is the statement, answerable in one to three sentences. "answer" is the expected answer. "options" is empty.

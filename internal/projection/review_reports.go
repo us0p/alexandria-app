@@ -12,8 +12,8 @@ import (
 )
 
 // applyReported projects a Question Report. Only the first Report of a
-// block position counts, and only while the position is unanswered: a
-// Question is either answered or skipped. A Report excludes its Question
+// block position counts. Before an answer the position is skipped; after
+// one the answer stays as it was and only the Question is reported. A Report excludes its Question
 // from sessions (it stays in the pool, not yet Retired) and counts as
 // Question Feedback evidence against Clarity or Relevance, kept with no
 // block so it does not count as the block's rating.
@@ -30,10 +30,8 @@ func applyReported(ctx context.Context, tx *sql.Tx, e eventlog.Event, r question
 		return err
 	}
 	var taken int
-	if err := tx.QueryRowContext(ctx, `SELECT
-			(SELECT COUNT(*) FROM review_answers WHERE block_id = ? AND position = ?) +
-			(SELECT COUNT(*) FROM question_reports WHERE block_id = ? AND position = ?)`,
-		r.BlockID, r.Position, r.BlockID, r.Position).Scan(&taken); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM question_reports WHERE block_id = ? AND position = ?`,
+		r.BlockID, r.Position).Scan(&taken); err != nil {
 		return err
 	}
 	if taken > 0 {
@@ -141,10 +139,12 @@ func QuestionReports(ctx context.Context, q Querier, questionID string) ([]Repor
 	return out, rows.Err()
 }
 
-// skippedPositions marks the positions of block b that were reported.
+// skippedPositions marks the positions of block b that were reported instead
+// of answered; a Report after an answer leaves its position answered.
 func skippedPositions(ctx context.Context, q Querier, b *Block) error {
 	b.Skipped = make([]bool, len(b.Items))
-	rows, err := q.QueryContext(ctx, `SELECT position FROM question_reports WHERE block_id = ?`, b.ID)
+	rows, err := q.QueryContext(ctx, `SELECT r.position FROM question_reports r WHERE r.block_id = ?
+		AND NOT EXISTS (SELECT 1 FROM review_answers a WHERE a.block_id = r.block_id AND a.position = r.position)`, b.ID)
 	if err != nil {
 		return fmt.Errorf("read block reports: %w", err)
 	}

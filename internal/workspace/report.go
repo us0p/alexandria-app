@@ -16,10 +16,6 @@ import (
 // ErrInvalidReport is returned by ReportQuestion for an unknown reason.
 var ErrInvalidReport = errors.New("workspace: unknown Question Report reason")
 
-// ErrAlreadyAnswered is returned by ReportQuestion for a Question that was
-// answered already: a Report is made before answering, in place of it.
-var ErrAlreadyAnswered = errors.New("workspace: the Question was already answered")
-
 // ErrReported is returned by Answer for a Question the user reported: it is
 // skipped, not answered.
 var ErrReported = errors.New("workspace: the Question was reported and skipped")
@@ -37,8 +33,14 @@ var ErrReported = errors.New("workspace: the Question was reported and skipped")
 // ambiguous, gives_answer_away and missing_context; Relevance for
 // irrelevant), and starts the rewrite of the Question in the background.
 //
-// Reporting a position already reported returns the block unchanged;
-// reporting one already answered fails with ErrAlreadyAnswered.
+// Reporting a position already reported returns the block unchanged.
+//
+// A Question can also be reported after it was answered, from its
+// Correction: the answer keeps its verdict, so the schedule, XP, combo and
+// Rereads stay as they were, the block does not advance and only the
+// Question is excluded and rewritten. Reporting a Question that is already
+// reported, or was already replaced, changes nothing, so it is rewritten
+// once.
 func (w *Workspace) ReportQuestion(ctx context.Context, blockID string, pos int, reason questions.ReportReason, comment string) (ReviewBlock, error) {
 	if !reason.Valid() {
 		return ReviewBlock{}, fmt.Errorf("reason %q: %w", reason, ErrInvalidReport)
@@ -61,13 +63,21 @@ func (w *Workspace) reportQuestion(ctx context.Context, blockID string, pos int,
 	if pos < 0 || pos >= len(rb.Items) {
 		return rb, fmt.Errorf("block %s position %d: %w", blockID, pos, ErrUnknownBlock)
 	}
+	item := rb.Items[pos]
 	if rb.Answers[pos] != nil {
-		return rb, ErrAlreadyAnswered
+		if rb.Questions[pos].Excluded() {
+			return rb, nil
+		}
+		if _, err := record(ctx, w, questions.ReportedKind, questions.Reported{
+			BlockID: blockID, Position: pos, ClaimID: item.ClaimID, QuestionID: item.QuestionID, Reason: reason, Comment: comment,
+		}); err != nil {
+			return rb, err
+		}
+		return w.Block(ctx, blockID)
 	}
 	if rb.IsSkipped(pos) {
 		return rb, nil
 	}
-	item := rb.Items[pos]
 	if _, err := record(ctx, w, questions.ReportedKind, questions.Reported{
 		BlockID: blockID, Position: pos, ClaimID: item.ClaimID, QuestionID: item.QuestionID, Reason: reason, Comment: comment,
 	}); err != nil {

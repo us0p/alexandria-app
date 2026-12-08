@@ -54,7 +54,7 @@ func ptBRHelp() Catalog {
 		"help.dispute.title":      "Contestação",
 		"help.dispute.text":       "Sua objeção a uma Correção que você considera errada. É preciso dizer o motivo. Ela anula a Correção, conta contra a exatidão da pergunta e o motivo vai para a IA em toda Correção seguinte da pergunta. Você também pode pedir que a pergunta seja reescrita.",
 		"help.bad_question.title": "Pergunta ruim",
-		"help.bad_question.text":  "Um aviso, durante a Revisão diária, de que a pergunta é ambígua, entrega a resposta, não é relevante ou falta contexto. O app pula a pergunta e a reescreve a partir do seu motivo.",
+		"help.bad_question.text":  "Um aviso, durante a Revisão diária ou uma Sessão de foco, de que a pergunta é ambígua, entrega a resposta, não é relevante falta contexto ou tem a resposta esperada errada. Antes de responder, o app pula a pergunta; depois, sua resposta continua valendo. Nos dois casos a pergunta é reescrita em segundo plano a partir do seu motivo.",
 
 		"help.challenge.title": "Desafio",
 		"help.challenge.text":  "Uma sessão voluntária, separada da Revisão diária, só com perguntas que você já viu. As respostas são conferidas na hora, sem a IA.",
