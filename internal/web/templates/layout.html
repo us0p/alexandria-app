@@ -16,10 +16,11 @@
   <script src="/static/js/shortcuts.js" defer></script>
   <script src="/static/js/focus.js" defer></script>
   <script src="/static/js/toast.js" defer></script>
+  <script src="/static/js/rewrites.js" defer></script>
 </head>
 <body>
 {{template "app" .}}
-<div id="toasts" class="c-toasts" data-theme="{{.Theme}}" aria-live="polite" data-default="{{t "loading.default"}}" data-error="{{t "loading.error"}}" data-close="{{t "loading.close"}}"></div>
+<div id="toasts" class="c-toasts" data-theme="{{.Theme}}" aria-live="polite" data-default="{{t "loading.default"}}" data-error="{{t "loading.error"}}" data-close="{{t "loading.close"}}" data-rewriting="{{t "loading.rewriting"}}" data-rewritten="{{t "loading.rewritten"}}" data-rewrite-failed="{{t "loading.rewrite_failed"}}"></div>
 </body>
 </html>{{end}}
 

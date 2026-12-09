@@ -13,6 +13,7 @@ import (
 	"github.com/us0p/alexandria-app/internal/i18n"
 	"github.com/us0p/alexandria-app/internal/library"
 	"github.com/us0p/alexandria-app/internal/noteedit"
+	"github.com/us0p/alexandria-app/internal/projection"
 	"github.com/us0p/alexandria-app/internal/questions"
 	"github.com/us0p/alexandria-app/internal/review"
 	"github.com/us0p/alexandria-app/internal/workspace"
@@ -48,6 +49,7 @@ func (s *Server) registerReview() {
 	s.mux.HandleFunc("POST /review/skip", s.handleSkip)
 	s.mux.HandleFunc("POST /review/report", s.handleReport)
 	s.mux.HandleFunc("POST /review/dispute", s.handleDispute)
+	s.mux.HandleFunc("GET /rewrites/status", s.handleRewriteStatus)
 	s.mux.HandleFunc("POST /review/note-error", s.handleNoteError)
 	s.registerSidePanel()
 	s.mux.HandleFunc("GET /review/blocks/{id}", s.handleBlockResume)
@@ -127,6 +129,22 @@ type questionView struct {
 	Origin string
 	// Reasons are the quick reasons of "Pergunta ruim…".
 	Reasons []reportReason
+	// Rewrite is set the first time a rewritten Question is asked: the
+	// "Reescrita" chip opens the previous version and why it was rewritten.
+	Rewrite *rewriteView
+}
+
+// rewriteView is what the "Reescrita" chip shows.
+type rewriteView struct {
+	Previous string
+	Reasons  []rewriteReasonView
+}
+
+// rewriteReasonView is one reason that triggered a rewrite, with where it
+// came from ("Pergunta ruim em 08/12") and the text the user gave.
+type rewriteReasonView struct {
+	Source string
+	Text   string
 }
 
 // reportReason is one quick reason of a Question Report.
@@ -329,13 +347,42 @@ func (s *Server) blockSummary(ctx context.Context, rw ReviewWorkspace, b workspa
 
 func (s *Server) questionScreen(b workspace.ReviewBlock, pos int, draft string, n *notice) *reviewView {
 	it, q := b.Items[pos], b.Questions[pos]
+	var rewrite *rewriteView
+	if pos < len(b.Rewrites) && b.Rewrites[pos] != nil {
+		rewrite = s.rewriteViewOf(b.Rewrites[pos])
+	}
 	return &reviewView{
 		Screen: "question", Notice: n, BlockID: b.ID, Session: b.Kind == review.BlockFocus, Position: pos + 1, Total: len(b.Items), Draft: draft,
 		Question: &questionView{
 			Pos: pos, Prompt: q.Prompt, Kind: it.Kind, Recheck: it.Recheck, Tier: q.Tier, Link: pos < len(b.Links) && b.Links[pos] != nil,
-			Origin: s.originOf(b, pos), Reasons: s.reportReasons(),
+			Origin: s.originOf(b, pos), Reasons: s.reportReasons(), Rewrite: rewrite,
 		},
 	}
+}
+
+// rewriteViewOf builds the content of the "Reescrita" chip.
+func (s *Server) rewriteViewOf(o *projection.RewriteOrigin) *rewriteView {
+	v := &rewriteView{Previous: o.Previous.Prompt}
+	labels := map[string]string{}
+	for _, r := range s.reportReasons() {
+		labels[r.Value] = r.Label
+	}
+	for _, r := range o.Reasons {
+		src, text := s.t("review.rewrite_from_report"), strings.TrimSpace(r.Comment)
+		if r.Disputed {
+			src = s.t("review.rewrite_from_dispute")
+		} else if l := labels[string(r.Reason)]; l != "" {
+			if text != "" {
+				l += ": " + text
+			}
+			text = l
+		}
+		v.Reasons = append(v.Reasons, rewriteReasonView{
+			Source: s.t("review.rewrite_source", "source", src, "date", r.At.Local().Format(s.t("review.rewrite_date_layout"))),
+			Text:   text,
+		})
+	}
+	return v
 }
 
 // reportReasons are the quick reasons offered by "Pergunta ruim…", each
@@ -500,6 +547,7 @@ func (s *Server) handleDispute(w http.ResponseWriter, r *http.Request) {
 		s.reviewUnavailable(w, r)
 		return
 	}
+	since := s.rewriteCursor(r.Context())
 	c, err := rw.Dispute(r.Context(), r.PostFormValue("answer"), r.PostFormValue("reason"), r.PostFormValue("rewrite") != "")
 	if errors.Is(err, workspace.ErrDisputeReason) {
 		v := s.correctionScreen(c)
@@ -513,6 +561,7 @@ func (s *Server) handleDispute(w http.ResponseWriter, r *http.Request) {
 		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.dispute_error")))
 		return
 	}
+	s.announceRewrite(w, r, since)
 	v := s.correctionScreen(c)
 	v.Notice = s.info("review.disputed_notice")
 	s.showReview(w, r, v)
@@ -604,7 +653,11 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reason := questions.ReportReason(r.PostFormValue("reason"))
+	since := s.rewriteCursor(r.Context())
 	b, err := rw.ReportQuestion(r.Context(), blockID, pos, reason, strings.TrimSpace(r.PostFormValue("comment")))
+	if err == nil {
+		s.announceRewrite(w, r, since)
+	}
 	if answerID := r.PostFormValue("answer"); answerID != "" {
 		// Reported from the Correction: the answer stands, and the same
 		// Correction is shown again.

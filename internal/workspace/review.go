@@ -318,6 +318,10 @@ type ReviewBlock struct {
 	// Claim, so the Question screen can say where the Question comes from.
 	// The zero value for a Link item (its Notes are in Links).
 	Origins []projection.NoteOrigin
+	// Rewrites is aligned with Items: for a rewritten Question not answered
+	// yet, its previous version and the reasons it was rewritten; nil
+	// otherwise. The Question screen shows the "Reescrita" chip from it.
+	Rewrites []*projection.RewriteOrigin
 	// TranslationErr is why some Questions or Claims of a block being
 	// prepared are shown in the language they were written in instead of
 	// the App Language (no Budget left, no LLM); nil when none is.
@@ -334,10 +338,22 @@ func (w *Workspace) Block(ctx context.Context, id string) (ReviewBlock, error) {
 	if !ok {
 		return ReviewBlock{}, fmt.Errorf("block %s: %w", id, ErrUnknownBlock)
 	}
-	rb := ReviewBlock{Block: b, Questions: make([]questions.Stored, len(b.Items)), Claims: make([]claims.Claim, len(b.Items)), Links: make([]*projection.LinkItem, len(b.Items)), NoteTitles: make([]string, len(b.Items)), Origins: make([]projection.NoteOrigin, len(b.Items))}
+	rb := ReviewBlock{Block: b, Questions: make([]questions.Stored, len(b.Items)), Claims: make([]claims.Claim, len(b.Items)), Links: make([]*projection.LinkItem, len(b.Items)), NoteTitles: make([]string, len(b.Items)), Origins: make([]projection.NoteOrigin, len(b.Items)), Rewrites: make([]*projection.RewriteOrigin, len(b.Items))}
 	for i, it := range b.Items {
 		if rb.Questions[i], _, err = w.questionByID(ctx, it.QuestionID); err != nil {
 			return rb, err
+		}
+		if q := rb.Questions[i]; q.Replaces != "" && q.Uses == 0 && b.Answers[i] == nil {
+			o, ok, err := projection.RewriteOriginOf(ctx, db, q.ID)
+			if err != nil {
+				return rb, err
+			}
+			if ok {
+				if _, err := projection.LocalizeQuestion(ctx, db, &o.Previous, w.appLang(ctx)); err != nil {
+					return rb, err
+				}
+				rb.Rewrites[i] = &o
+			}
 		}
 		if links.IsItemID(it.ClaimID) {
 			if rb.Links[i], err = linkOf(ctx, db, it.ClaimID); err != nil {

@@ -92,6 +92,39 @@
   min-height: 1.5rem;
 }
 
+/* The "Reescrita" chip opens the previous version and why it was rewritten. */
+.c-rewrite summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.c-rewrite summary::-webkit-details-marker {
+  display: none;
+}
+
+.c-rewrite[open] {
+  flex-basis: 100%;
+}
+
+.c-rewrite__body {
+  margin-top: var(--space-2);
+  padding: var(--space-3);
+  max-width: 28rem;
+  background: var(--surface-2);
+  border-radius: var(--radius-s);
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.c-rewrite__label {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.c-rewrite__text {
+  font-size: 13px;
+}
+
 .c-question__tier {
   color: var(--text-muted);
   font-size: 12px;

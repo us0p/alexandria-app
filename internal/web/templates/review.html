@@ -74,6 +74,15 @@
     {{if eq .Kind "new"}}<span class="c-chip c-chip--small c-chip--pending">{{if .Link}}{{t "review.new_link"}}{{else}}{{t "review.new_claim"}}{{end}}</span>{{end}}
     {{if .Link}}<span class="c-chip c-chip--small c-chip--type">{{t "review.link_between"}}</span>{{end}}
     {{with tierLabel .Tier}}<span class="c-question__tier">{{t "review.question_of" "tier" .}}</span>{{end}}
+    {{with .Rewrite}}<details class="c-rewrite">
+      <summary class="c-chip c-chip--small c-chip--info"><span aria-hidden="true">↻</span> {{t "review.rewrite_chip"}}</summary>
+      <div class="c-rewrite__body o-stack">
+        <p class="c-rewrite__label">{{t "review.rewrite_previous"}}</p>
+        <p class="c-rewrite__text">{{.Previous}}</p>
+        {{range .Reasons}}<p class="c-rewrite__label">{{t "review.rewrite_reason"}} · {{.Source}}</p>
+        <p class="c-rewrite__text">{{.Text}}</p>{{end}}
+      </div>
+    </details>{{end}}
   </p>
   {{with .Origin}}<p class="c-question__origin">{{.}}</p>{{end}}
   <h1 class="c-question__prompt">{{.Prompt}}</h1>
