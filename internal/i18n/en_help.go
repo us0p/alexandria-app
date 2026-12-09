@@ -52,9 +52,9 @@ func enHelp() Catalog {
 		"help.reread.title":       "Reread",
 		"help.reread.text":        "Passages of Notes tied to Questions you got wrong. Each stays on the list until you mark it as reread or later answer the same Claim correctly.",
 		"help.dispute.title":      "Dispute",
-		"help.dispute.text":       "Your objection to a Correction you think is wrong. You must say why. It overturns the Correction, counts against the Question's Correctness and the reason goes to the AI in every later Correction of the Question. You can also ask for the Question to be rewritten.",
+		"help.dispute.text":       "Your objection to a Correction you think is wrong. You must say why. It overturns the Correction, counts against the Question's Correctness and the reason goes to the AI in every later Correction of the Question. You can also ask for the Question to be rewritten: that happens right away, in the background, and the new version is used the next time the Claim comes up.",
 		"help.bad_question.title": "Question Report",
-		"help.bad_question.text":  "A signal, during the Daily Review or a Focus Session, that the Question is ambiguous, gives the answer away, is irrelevant, lacks context or has the wrong expected answer. Before answering, the app skips the Question; afterwards your answer still counts. Either way the Question is rewritten in the background from your reason.",
+		"help.bad_question.text":  "A signal, during the Daily Review or a Focus Session, that the Question is ambiguous, gives the answer away, is irrelevant, lacks context or has the wrong expected answer. Before answering, the app skips the Question; afterwards your answer still counts. Either way the Question is rewritten right away, in the background, from your reason, and the new version is used the next time the Claim comes up.",
 
 		"help.challenge.title": "Challenge",
 		"help.challenge.text":  "A voluntary session, separate from the Daily Review, with only Questions you have already seen. Answers are checked on the spot, without the AI.",

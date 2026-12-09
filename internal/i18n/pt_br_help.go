@@ -52,9 +52,9 @@ func ptBRHelp() Catalog {
 		"help.reread.title":       "Para reler",
 		"help.reread.text":        "Trechos de notas ligados a perguntas que você errou. Cada um fica na lista até você marcar como relido ou acertar a mesma Afirmação depois.",
 		"help.dispute.title":      "Contestação",
-		"help.dispute.text":       "Sua objeção a uma Correção que você considera errada. É preciso dizer o motivo. Ela anula a Correção, conta contra a exatidão da pergunta e o motivo vai para a IA em toda Correção seguinte da pergunta. Você também pode pedir que a pergunta seja reescrita.",
+		"help.dispute.text":       "Sua objeção a uma Correção que você considera errada. É preciso dizer o motivo. Ela anula a Correção, conta contra a exatidão da pergunta e o motivo vai para a IA em toda Correção seguinte da pergunta. Você também pode pedir que a pergunta seja reescrita: isso acontece logo em seguida, em segundo plano, e a nova versão entra na próxima vez que a Afirmação aparecer.",
 		"help.bad_question.title": "Pergunta ruim",
-		"help.bad_question.text":  "Um aviso, durante a Revisão diária ou uma Sessão de foco, de que a pergunta é ambígua, entrega a resposta, não é relevante falta contexto ou tem a resposta esperada errada. Antes de responder, o app pula a pergunta; depois, sua resposta continua valendo. Nos dois casos a pergunta é reescrita em segundo plano a partir do seu motivo.",
+		"help.bad_question.text":  "Um aviso, durante a Revisão diária ou uma Sessão de foco, de que a pergunta é ambígua, entrega a resposta, não é relevante falta contexto ou tem a resposta esperada errada. Antes de responder, o app pula a pergunta; depois, sua resposta continua valendo. Nos dois casos a pergunta é reescrita logo em seguida, em segundo plano, a partir do seu motivo, e a nova versão entra na próxima vez que a Afirmação aparecer.",
 
 		"help.challenge.title": "Desafio",
 		"help.challenge.text":  "Uma sessão voluntária, separada da Revisão diária, só com perguntas que você já viu. As respostas são conferidas na hora, sem a IA.",

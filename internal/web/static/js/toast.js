@@ -8,11 +8,15 @@
 // toast carrying the server's plain-text message when it has a short one, or
 // the generic catalog text; error toasts stay until the user closes them.
 //
+// Opt-out. A request whose nearest data-loading is "off", and any request an
+// element makes by polling (hx-trigger with "every"), shows no toast: they are
+// background refreshes, not something the user is waiting for.
+//
 // The label comes from the nearest ancestor with data-loading="<text>", which
 // the server renders from the i18n catalog. Without one the region's own
 // data-default text is used. Texts live in data-* attributes of #toasts.
 //
-// API for other modules (for instance the background Rewrite progress):
+// API for other modules (rewrites.js follows the background Rewrite):
 //
 //   window.alexToast.show({text, kind, id})  kind is "loading" (spinner, the
 //                  default), "done" (closes itself after a few seconds) or
@@ -126,6 +130,8 @@
     var xhr = d.xhr;
     if (!xhr || !d.elt) return;
     var src = d.elt.closest ? d.elt.closest("[data-loading]") : null;
+    if (src && src.getAttribute("data-loading") === "off") return;
+    if (/(^|[\s,])every\s/.test(d.elt.getAttribute("hx-trigger") || "")) return;
     var label = (src && src.getAttribute("data-loading")) || text("default");
     var id = "req-" + ++seq;
     var timer = setTimeout(function () {
