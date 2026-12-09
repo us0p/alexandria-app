@@ -99,7 +99,8 @@ func (w *Workspace) RereadsOfNote(ctx context.Context, notePath string) ([]proje
 // before the expected answer and explanation were kept show them too. The
 // expected answer is the Question's as shown in the App Language (the
 // recorded one stays as the fallback when the Question is gone); a missing
-// explanation is the one of the latest corrected answer to the Question.
+// explanation is the one of the latest attempt at the Question, none when
+// that attempt was a skip.
 func (w *Workspace) fillRereadAnswer(ctx context.Context, r *reread.Record) error {
 	if r.QuestionID == "" {
 		return nil
