@@ -10,6 +10,18 @@ func ptBRLayout() Catalog {
 		"nav.notes_nav":     "Navegação das notas",
 		"nav.group_edits":   "Edições nas notas",
 
+		"loading.default":        "Carregando…",
+		"loading.correcting":     "Corrigindo sua resposta…",
+		"loading.generating":     "Gerando perguntas…",
+		"loading.scanning":       "Verificando a Biblioteca…",
+		"loading.searching":      "Buscando na web…",
+		"loading.thinking":       "Pensando…",
+		"loading.error":          "Algo deu errado. Tente de novo.",
+		"loading.close":          "Fechar aviso",
+		"loading.rewriting":      "Reescrevendo pergunta…",
+		"loading.rewritten":      "Pergunta reescrita. A nova versão entra na próxima vez.",
+		"loading.rewrite_failed": "Não consegui reescrever a pergunta; vou tentar de novo.",
+
 		"tabs.label":            "Abas abertas",
 		"tabs.close":            "Fechar aba",
 		"tabs.open":             "Abrir em aba",

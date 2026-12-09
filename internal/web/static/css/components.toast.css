@@ -1,0 +1,78 @@
+/* Toasts: the loading and error notices in the top-right corner (toast.js), below the top bar
+   and the tab strip. */
+.c-toasts {
+  position: fixed;
+  top: 6.5rem;
+  right: var(--space-3);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  max-width: min(20rem, calc(100vw - 2 * var(--space-3)));
+  pointer-events: none;
+}
+
+.c-toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-3);
+  color: var(--text);
+  border-left: 3px solid var(--accent-info-text);
+  border-radius: var(--radius-s);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.3);
+  font-size: 0.8125rem;
+  pointer-events: auto;
+}
+
+.c-toast--done {
+  border-left-color: var(--accent-success-text);
+}
+
+.c-toast--error {
+  border-left-color: var(--accent-error-text);
+}
+
+.c-toast__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.c-toast__spin {
+  flex: none;
+  width: 0.8rem;
+  height: 0.8rem;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent-info-text);
+  border-radius: 50%;
+  animation: c-toast-spin 1s linear infinite;
+}
+
+.c-toast__close {
+  flex: none;
+  padding: 0 var(--space-1);
+  background: none;
+  border: 0;
+  color: var(--text-muted);
+  cursor: pointer;
+  font: inherit;
+}
+
+.c-toast__close:hover,
+.c-toast__close:focus-visible {
+  color: var(--text);
+}
+
+@keyframes c-toast-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-toast__spin {
+    animation: none;
+  }
+}

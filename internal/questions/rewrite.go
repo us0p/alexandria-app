@@ -16,7 +16,7 @@ import (
 // RewritePromptVersion numbers RewritePrompt and RewriteSchema. Bump it
 // whenever either changes; it is recorded as the PromptVersion of the
 // rewritten Question.
-const RewritePromptVersion = 2
+const RewritePromptVersion = 3
 
 // RewritePrompt asks for a new version of one Question the learner reported
 // as flawed, written from the same Claim. The Claim, the old Question and
@@ -31,6 +31,8 @@ The input has:
   - "gives_answer_away": it already contains its answer. Remove the hint without changing what is asked.
   - "irrelevant": it tests trivia. Ask about what makes the statement worth remembering.
   - "missing_context": it cannot be answered without context it does not give. Put in the question itself what it needs.
+  - "disputed_correction": the learner disagreed with how an answer to it was corrected, and <comment> says why. The question may have been unclear or the expected answer too narrow; make it fit what the comment shows the learner meant, while staying faithful to the source.
+  - "wrong_answer": the expected answer is wrong. Check it against the statement and its source, and write the Question again with the right expected answer (for a multiple-choice Question, the right option and "correct_index"; for a false statement, a statement that is really false and the truth in "answer"). Use only what the statement and its source say.
 
 Kinds:
 - "open": a question whose answer is the statement, answerable in one to three sentences. "answer" is the expected answer. "options" is empty.
@@ -63,6 +65,9 @@ var RewriteSchema = map[string]any{
 type RewriteReport struct {
 	Reason  ReportReason
 	Comment string
+	// Disputed marks the reason of a Dispute of a Correction of the
+	// Question, in Comment, rather than a Question Report.
+	Disputed bool
 }
 
 // Rewritable reports whether the LLM can rewrite q. Cloze and true
@@ -150,7 +155,11 @@ func rewriteContent(claim claims.Claim, old Question, reports []RewriteReport) s
 	}
 	sb.WriteString("</question>\n")
 	for _, r := range reports {
-		fmt.Fprintf(&sb, "<report>\n<reason>%s</reason>\n", r.Reason)
+		reason := string(r.Reason)
+		if r.Disputed {
+			reason = "disputed_correction"
+		}
+		fmt.Fprintf(&sb, "<report>\n<reason>%s</reason>\n", reason)
 		if c := strings.TrimSpace(r.Comment); c != "" {
 			fmt.Fprintf(&sb, "<comment>%s</comment>\n", esc(c, "comment"))
 		}

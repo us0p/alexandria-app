@@ -76,6 +76,9 @@ func TestRereadsFromTheDailyReviewMergeAndAreMarked(t *testing.T) {
 		if !ok || r.Prompt != cs[i].Question.Prompt || r.Response != response || r.Verdict != cs[i].Answer.Verdict {
 			t.Errorf("reread of answer %d = %+v", i, r)
 		}
+		if r.Expected != cs[i].Question.Answer || r.Explanation != cs[i].Answer.Explanation || r.Explanation == "" {
+			t.Errorf("reread %d expected %q (want %q), explanation %q (want %q)", i, r.Expected, cs[i].Question.Answer, r.Explanation, cs[i].Answer.Explanation)
+		}
 	}
 	if other, _ := e.w.RereadsOfNote(t.Context(), "nope.md"); len(other) != 0 {
 		t.Errorf("another Note has %+v", other)
@@ -99,7 +102,7 @@ func TestACorrectOrDisputedAnswerClearsTheClaimsRereads(t *testing.T) {
 		clear func(e *reviewEnv, c workspace.Correction)
 	}{
 		{"disputing the Correction", func(e *reviewEnv, c workspace.Correction) {
-			if _, err := e.w.Dispute(e.t.Context(), c.Answer.ID); err != nil {
+			if _, err := e.w.Dispute(e.t.Context(), c.Answer.ID, "motivo", false); err != nil {
 				e.t.Fatal(err)
 			}
 		}},
@@ -203,7 +206,7 @@ func TestLinkQuestionsAddARereadForEachNote(t *testing.T) {
 	if n := e.openCount(); n != 2 {
 		t.Errorf("open = %d, want one per Note", n)
 	}
-	if _, err := e.w.Dispute(t.Context(), c.Answer.ID); err != nil {
+	if _, err := e.w.Dispute(t.Context(), c.Answer.ID, "motivo", false); err != nil {
 		t.Fatal(err)
 	}
 	if n := e.openCount(); n != 0 {
@@ -246,5 +249,39 @@ func TestRereadsGroupByLocalDayAcrossMidnightAndDropRemovedNotes(t *testing.T) {
 	days = e.rereads()
 	if len(days) != 1 || days[0].Items[0].NotePath != first.NotePath {
 		t.Errorf("after removing %s: %+v", second.NotePath, days)
+	}
+}
+
+func TestRereadsRecordedWithoutExpectedAnswerOrExplanationStillShowThem(t *testing.T) {
+	e := newChallengeEnv(t, 10)
+	b := e.start()
+	cs := e.answerAll(b, func(int) string { return "errado" })
+	c := cs[0]
+	// A Reread as an older version wrote it: no expected answer, no explanation.
+	old := reread.Added{
+		Source: reread.Source{Kind: reread.SourceReview}, QuestionID: c.Question.ID, ClaimID: c.Answer.ClaimID,
+		NotePath: "a.md", Section: "legacy", StartLine: 1, EndLine: 1, Verdict: review.Wrong, Prompt: "OLD", Response: "x", Day: "2026-11-02",
+	}
+	if err := workspace.RecordReread(t.Context(), e.w, old); err != nil {
+		t.Fatal(err)
+	}
+	of, err := e.w.RereadsOfNote(t.Context(), "a.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, it := range of {
+		for _, r := range it.Rereads {
+			if r.Prompt != "OLD" {
+				continue
+			}
+			found = true
+			if r.Expected != c.Question.Answer || r.Explanation != c.Answer.Explanation || r.Explanation == "" {
+				t.Errorf("old reread = expected %q (want %q), explanation %q (want %q)", r.Expected, c.Question.Answer, r.Explanation, c.Answer.Explanation)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("old-style reread not listed")
 	}
 }

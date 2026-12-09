@@ -364,7 +364,7 @@ func TestSessionAnswersScheduleLikeTheDailyReview(t *testing.T) {
 		t.Errorf("the model did not correct it: %+v", cs[0].Answer)
 	}
 	// A later Dispute replays the schedule, as in the Daily Review.
-	if c, err := e.w.Dispute(t.Context(), cs[0].Answer.ID); err != nil || !c.Answer.Disputed {
+	if c, err := e.w.Dispute(t.Context(), cs[0].Answer.ID, "motivo", false); err != nil || !c.Answer.Disputed {
 		t.Errorf("dispute: %+v %v", c.Answer, err)
 	}
 }

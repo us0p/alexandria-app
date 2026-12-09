@@ -37,9 +37,9 @@ _Avoid_: Merge conflict
 **Note Type**:
 An optional label on a Note (concept, practice, decision) that shapes the style of Questions generated from it.
 
-**Ignored Folder**:
-A folder of the Library the user excludes from studying, for example one holding notes copied from elsewhere. Its Notes stay readable but yield no Claims or Questions, and their existing Claims are Retired until the folder is included again.
-_Avoid_: Excluded note, blacklist
+**Exclusion Rule**:
+A line, in `.gitignore` syntax, naming folders or files of the Library the user excludes from studying, for example a folder of notes copied from elsewhere or every `*.excalidraw.md`. A line starting with `!` includes again what an earlier line excluded. Excluded Notes stay readable but yield no Claims or Questions, and their existing Claims are Retired until no rule excludes them.
+_Avoid_: Ignored folder, excluded note, blacklist
 
 **Topic**:
 A tag on a Note. A Note can belong to many Topics; folders are file organisation only and carry no meaning.
@@ -74,8 +74,12 @@ The user's optional evaluation of a Question, offered after a session ends, scor
 _Avoid_: Rating, score, review
 
 **Question Report**:
-The user's signal, during a Daily Review, that the Question in front of them is flawed (ambiguous, gives the answer away, irrelevant, or missing context). It skips the Question without touching its schedule and leads the app to rewrite it from the Report's reason.
+The user's signal, during a Daily Review, that a Question is flawed (ambiguous, gives the answer away, irrelevant, missing context, or its expected answer is wrong). Before answering, it skips the Question without touching its schedule. After answering, the answer keeps its verdict. Either way the app rewrites the Question from the Report's reason.
 _Avoid_: Flag, bad question, complaint
+
+**Rewrite**:
+A new version of a Question that the app generates in the background after a Question Report or a Dispute that asks for it, and that replaces the old version from the next time its Claim comes up. The new version is marked as rewritten, and the user can see the old version and the reason.
+_Avoid_: Regeneration, edit
 
 **Correctness**:
 Whether a Question and its expected answer agree with the source Note.
@@ -134,7 +138,7 @@ The thread of messages between the user and the model about a Question, opened f
 _Avoid_: Chat, session
 
 **Dispute**:
-The user's objection to a specific Correction. It overturns that Correction and counts as evidence against the Question's Correctness.
+The user's objection to a specific Correction, with a required reason. It overturns that Correction and counts as evidence against the Question's Correctness. The reason is given to the model in every later Correction of the Question (and of its rewrites). The user may also ask for the Question to be rewritten, and the rewrite takes the reason into account.
 _Avoid_: Appeal, contest
 
 **Challenge**:
@@ -236,5 +240,6 @@ The interface in Portuguese uses these names. Code, docs and the English interfa
 | Topic Level / Knowledge Level | Nível do Tópico / Nível de conhecimento |
 | App Language / Translation / AI Cost | Idioma / Tradução / Consumo de IA |
 | Skip / Doubt / Conversation | Pular / Dúvida / Conversa |
+| Rewrite | Reescrita |
 | Focus / Focus Session | Foco / Sessão de foco |
-| Ignored Folder | Pasta ignorada |
+| Exclusion Rule | Regra de exclusão |

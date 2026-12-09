@@ -1,7 +1,6 @@
 package projection_test
 
 import (
-	"slices"
 	"testing"
 
 	"github.com/us0p/alexandria-app/internal/claims"
@@ -11,33 +10,38 @@ import (
 	"github.com/us0p/alexandria-app/internal/review"
 )
 
-func ignoredSet(t *testing.T, h *reviewHarness) []string {
+func rulesText(t *testing.T, h *reviewHarness) string {
 	t.Helper()
-	got, err := projection.IgnoredFolders(t.Context(), h.db())
+	got, err := projection.ExclusionRules(t.Context(), h.db())
 	if err != nil {
 		t.Fatal(err)
 	}
 	return got
 }
 
-func TestIgnoredFoldersLastWriteWins(t *testing.T) {
+func TestExclusionRulesLastWriteWinsAcrossBothEventKinds(t *testing.T) {
 	h := newReviewHarness(t)
-	if got := ignoredSet(t, h); len(got) != 0 {
-		t.Fatalf("a fresh Library ignores %q", got)
+	if got := rulesText(t, h); got != "" {
+		t.Fatalf("a fresh Library has rules %q", got)
 	}
+	// An old Ignored Folders event replays as one anchored line per folder.
 	put(h, library.IgnoredFoldersKind, library.IgnoredFolders{Folders: []string{"b", "a", "a/x"}})
-	if got := ignoredSet(t, h); !slices.Equal(got, []string{"a", "b"}) {
-		t.Errorf("first set = %q, want a, b (sorted, child dropped)", got)
+	if got := rulesText(t, h); got != "/a/\n/b/" {
+		t.Errorf("old event = %q, want /a/ and /b/ (sorted, child dropped)", got)
+	}
+	put(h, library.ExclusionRulesKind, library.ExclusionRulesSet{Text: "*.excalidraw.md\r\n!keep.md"})
+	if got := rulesText(t, h); got != "*.excalidraw.md\n!keep.md" {
+		t.Errorf("new event = %q, want it to replace the old one (line endings unified)", got)
 	}
 	put(h, library.IgnoredFoldersKind, library.IgnoredFolders{Folders: []string{"c"}})
-	if got := ignoredSet(t, h); !slices.Equal(got, []string{"c"}) {
-		t.Errorf("second set = %q, want it to replace the first", got)
+	if got := rulesText(t, h); got != "/c/" {
+		t.Errorf("a later old event = %q, want it to win by log order", got)
 	}
-	put(h, library.IgnoredFoldersKind, library.IgnoredFolders{})
-	if got := ignoredSet(t, h); len(got) != 0 {
-		t.Errorf("an empty set = %q, want none", got)
+	put(h, library.ExclusionRulesKind, library.ExclusionRulesSet{})
+	if got := rulesText(t, h); got != "" {
+		t.Errorf("empty text = %q, want none", got)
 	}
-	h.checkContinuityRebuild("ignored folders")
+	h.checkContinuityRebuild("exclusion rules")
 }
 
 func TestRestoringIgnoredClaimsKeepsTheirHistory(t *testing.T) {
@@ -51,21 +55,21 @@ func TestRestoringIgnoredClaimsKeepsTheirHistory(t *testing.T) {
 	answer(h, "a1", "q-a1", review.Wrong)
 	history, _ := projection.CardOf(t.Context(), h.db(), "a1")
 
-	put(h, library.IgnoredFoldersKind, library.IgnoredFolders{Folders: []string{"clippings"}})
-	put(h, claims.RetiredKind, claims.Retired{ClaimID: "a1", Reason: claims.ReasonIgnoredFolder})
+	put(h, library.ExclusionRulesKind, library.ExclusionRulesSet{Text: "/clippings/"})
+	put(h, claims.RetiredKind, claims.Retired{ClaimID: "a1", Reason: claims.ReasonExcluded})
 	if active, _ := projection.ActiveClaims(t.Context(), h.db()); len(active) != 1 || active[0].ID != "b1" {
 		t.Fatalf("active = %+v, want only the Claim outside the folder", active)
 	}
 	if cards, _ := projection.ReviewCards(t.Context(), h.db()); len(cards) != 0 {
 		t.Errorf("review cards = %d, an ignored Claim must not be drawn", len(cards))
 	}
-	retired, _ := projection.IgnoredRetired(t.Context(), h.db())
+	retired, _ := projection.ExcludedRetired(t.Context(), h.db())
 	if len(retired) != 1 || retired[0].ID != "a1" {
 		t.Fatalf("ignored-retired = %+v", retired)
 	}
 	h.checkContinuityRebuild("ignored")
 
-	put(h, library.IgnoredFoldersKind, library.IgnoredFolders{})
+	put(h, library.ExclusionRulesKind, library.ExclusionRulesSet{})
 	put(h, claims.RestoredKind, claims.Restored{ClaimIDs: []string{"a1"}})
 	active, _ := projection.ActiveClaims(t.Context(), h.db())
 	if len(active) != 2 {
@@ -114,12 +118,12 @@ func TestIgnoredClaimsFollowTheirNoteWhenItIsRenamed(t *testing.T) {
 			h := newReviewHarness(t)
 			put(h, library.ScanAppliedKind, library.ScanApplied{Notes: []library.NoteFacts{facts(tt.from, "h1")}})
 			extracted(h, tt.from, "h1", cclaim("a1", tt.from, "h1", "Claim."))
-			put(h, library.IgnoredFoldersKind, library.IgnoredFolders{Folders: []string{"clippings"}})
-			put(h, claims.RetiredKind, claims.Retired{ClaimID: "a1", Reason: claims.ReasonIgnoredFolder})
+			put(h, library.ExclusionRulesKind, library.ExclusionRulesSet{Text: "/clippings/"})
+			put(h, claims.RetiredKind, claims.Retired{ClaimID: "a1", Reason: claims.ReasonExcluded})
 			put(h, library.ScanAppliedKind, library.ScanApplied{
 				Removed: []string{tt.from}, Renamed: []library.Rename{{From: tt.from, To: tt.to}}, Notes: []library.NoteFacts{facts(tt.to, "h1")},
 			})
-			retired, _ := projection.IgnoredRetired(t.Context(), h.db())
+			retired, _ := projection.ExcludedRetired(t.Context(), h.db())
 			if len(retired) != 1 || retired[0].NotePath != tt.to {
 				t.Fatalf("ignored-retired = %+v, want the Claim to follow its Note to %s", retired, tt.to)
 			}

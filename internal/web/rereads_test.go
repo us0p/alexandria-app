@@ -349,3 +349,24 @@ func TestParseLines(t *testing.T) {
 		}
 	}
 }
+
+func TestReaderShowsTheExpectedAnswerAndWhyOfTheLastAttempt(t *testing.T) {
+	it := rereadItem("r1", "notes/recursion.md", "Recursion", "Recursion", 3, 3, 3, review.Wrong, reread.Source{Kind: reread.SourceReview})
+	for n := range it.Rereads {
+		it.Rereads[n].QuestionID = "q1"
+		it.Rereads[n].Day = "2026-12-0" + string(rune('1'+n))
+		it.Rereads[n].Expected = "esperado " + string(rune('a'+n))
+		it.Rereads[n].Explanation = "motivo " + string(rune('a'+n))
+	}
+	skipped := rereadItem("r2", "notes/recursion.md", "Recursion", "", 1, 1, 1, review.Wrong, reread.Source{Kind: reread.SourceReview})
+	skipped.Rereads[0].Response, skipped.Rereads[0].Expected = "", "gabarito <b>"
+	srv, _ := rereadServer(t, []projection.RereadDay{{Day: todayDay(nil), Items: []projection.RereadItem{it, skipped}}})
+	body := do(t, srv, http.MethodGet, "/notes?path=notes%2Frecursion.md").Body.String()
+	// Three attempts at one Question show once, from the last one.
+	mustContain(t, body, "×3", "última em 3 dez", "Esperado", "esperado c", "Por que errei", "motivo c", "resposta &lt;c&gt;", "gabarito &lt;b&gt;")
+	mustNotContain(t, body, "esperado a", "esperado b", "motivo a", "motivo b", "resposta &lt;a&gt;")
+	// A Skip has no explanation: no details for it.
+	if c := strings.Count(body, "<details"); c != 1 {
+		t.Errorf("%d details, want 1", c)
+	}
+}

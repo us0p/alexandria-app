@@ -17,7 +17,8 @@
 @import url("components.shortcuts.css");
 @import url("components.shell.css");
 @import url("components.help.css");
-@import url("components.folders.css");
+@import url("components.exclusion.css");
 @import url("components.doubts.css");
 @import url("components.chat.css");
+@import url("components.toast.css");
 @import url("utilities.css");

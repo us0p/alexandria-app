@@ -15,7 +15,7 @@ import (
 )
 
 // claimTables are the Notes and Claims tables.
-var claimTables = []string{"notes", "claims", "claim_extractions", "claim_matches", "claim_purges", "claim_note_meta", "contradictions", "ignored_folders"}
+var claimTables = []string{"notes", "claims", "claim_extractions", "claim_matches", "claim_purges", "claim_note_meta", "contradictions", "exclusion_rules"}
 
 // continuityDump renders every projected table: the Notes and Claim tables,
 // the review, Note Edit and Challenge ones (dump) and the economy ones.

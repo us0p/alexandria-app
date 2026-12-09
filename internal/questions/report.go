@@ -2,7 +2,8 @@ package questions
 
 import "github.com/us0p/alexandria-app/internal/eventlog"
 
-// ReportReason is why the user reported a Question during a Daily Review.
+// ReportReason is why the user reported a Question, before or after
+// answering it.
 type ReportReason string
 
 // The report reasons.
@@ -17,12 +18,15 @@ const (
 	// ReasonMissingContext: the Question cannot be answered without
 	// context it does not give.
 	ReasonMissingContext ReportReason = "missing_context"
+	// ReasonWrongAnswer: the expected answer is wrong; the rewrite fixes it
+	// against the Claim and its Note.
+	ReasonWrongAnswer ReportReason = "wrong_answer"
 )
 
 // Valid reports whether r is a known reason.
 func (r ReportReason) Valid() bool {
 	switch r {
-	case ReasonAmbiguous, ReasonGivesAnswerAway, ReasonIrrelevant, ReasonMissingContext:
+	case ReasonAmbiguous, ReasonGivesAnswerAway, ReasonIrrelevant, ReasonMissingContext, ReasonWrongAnswer:
 		return true
 	}
 	return false
@@ -32,20 +36,25 @@ func (r ReportReason) Valid() bool {
 const LowScore = 1
 
 // Evidence is what a Report says in Question Feedback terms: ambiguous,
-// gives-away and missing-context are evidence against Clarity, irrelevant
-// against Relevance. The caller fills in QuestionID; Correctness stays
-// unrated, so a Report never removes a Question the way a low Correctness
-// does.
+// gives-away and missing-context are evidence against Clarity, a wrong
+// expected answer against Correctness, irrelevant against Relevance. The
+// caller fills in QuestionID. The evidence is only stored: a Report never
+// removes a Question or voids an answer the way rating Correctness low does;
+// the Question is rewritten instead and the answer keeps its verdict.
 func (r ReportReason) Evidence() Feedback {
-	if r == ReasonIrrelevant {
+	switch r {
+	case ReasonIrrelevant:
 		return Feedback{Relevance: LowScore}
+	case ReasonWrongAnswer:
+		return Feedback{Correctness: LowScore}
 	}
 	return Feedback{Clarity: LowScore}
 }
 
 // Reported records a Question Report: the user flagged the Question at a
-// position of a block as flawed. The Question is skipped, no answer is
-// recorded and the Claim's schedule is untouched. The event's time is the
+// position of a block as flawed. Before answering, the Question is skipped,
+// no answer is recorded and the Claim's schedule is untouched; after
+// answering, the answer keeps its verdict and only the Question is rewritten. The event's time is the
 // time of the Report.
 type Reported struct {
 	BlockID    string       `json:"blockId"`

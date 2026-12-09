@@ -93,7 +93,7 @@
     <div id="settings-test" class="c-settings__test" aria-live="polite"></div>
   </form>
   {{end}}
-  {{with .Folders}}{{template "foldersCard" .}}{{end}}
+  {{with .Exclusion}}{{template "exclusionCard" .}}{{end}}
   <div class="c-settings__similarity">{{template "similarityModel" .Similarity}}</div>
   </div>
   <p class="c-field__hint"><a href="/welcome">{{t "settings.redo_setup"}}</a>{{t "settings.redo_setup_rest"}}</p>

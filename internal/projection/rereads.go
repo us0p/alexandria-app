@@ -3,6 +3,7 @@ package projection
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"path"
 	"strings"
@@ -30,7 +31,7 @@ type Rereads struct{}
 func (Rereads) Name() string { return "rereads" }
 
 // Version implements cache.Projector.
-func (Rereads) Version() int { return 1 }
+func (Rereads) Version() int { return 2 }
 
 // Migrate implements cache.Projector.
 func (Rereads) Migrate(ctx context.Context, tx *sql.Tx) error {
@@ -49,6 +50,8 @@ func (Rereads) Migrate(ctx context.Context, tx *sql.Tx) error {
 		verdict       TEXT NOT NULL,
 		prompt        TEXT NOT NULL,
 		response      TEXT NOT NULL,
+		expected      TEXT NOT NULL DEFAULT '',
+		explanation   TEXT NOT NULL DEFAULT '',
 		day           TEXT NOT NULL,
 		at_ns         INTEGER NOT NULL,
 		cleared_at_ns INTEGER,
@@ -111,11 +114,11 @@ func applyRereadAdded(ctx context.Context, tx *sql.Tx, e eventlog.Event, a rerea
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO rereads
-		(id, claim_id, question_id, source_kind, topic, level, note_path, section, start_line, end_line, verdict, prompt, response, day, at_ns)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		(id, claim_id, question_id, source_kind, topic, level, note_path, section, start_line, end_line, verdict, prompt, response, expected, explanation, day, at_ns)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO NOTHING`,
 		e.ID, claimID, a.QuestionID, a.Source.Kind, a.Source.Topic, a.Source.Level, a.NotePath, strings.TrimSpace(a.Section),
-		a.StartLine, a.EndLine, a.Verdict, a.Prompt, a.Response, a.Day, e.At.UnixNano())
+		a.StartLine, a.EndLine, a.Verdict, a.Prompt, a.Response, a.Expected, a.Explanation, a.Day, e.At.UnixNano())
 	return err
 }
 
@@ -164,7 +167,7 @@ type RereadDay struct {
 }
 
 const openRereadColumns = `r.id, r.claim_id, r.question_id, r.source_kind, r.topic, r.level, r.note_path, r.section, r.start_line,
-	r.end_line, r.verdict, r.prompt, r.response, r.day, r.at_ns, COALESCE(n.title, '')`
+	r.end_line, r.verdict, r.prompt, r.response, r.expected, r.explanation, r.day, r.at_ns, COALESCE(n.title, '')`
 
 // openRereads reads the open Rereads, optionally of one Note, with the title
 // of each Note.
@@ -191,7 +194,7 @@ func openRereads(ctx context.Context, q Querier, notePath string) ([]reread.Reco
 			title string
 		)
 		if err := rows.Scan(&r.ID, &r.ClaimID, &r.QuestionID, &r.Source.Kind, &r.Source.Topic, &r.Source.Level, &r.NotePath, &r.Section,
-			&r.StartLine, &r.EndLine, &r.Verdict, &r.Prompt, &r.Response, &r.Day, &ns, &title); err != nil {
+			&r.StartLine, &r.EndLine, &r.Verdict, &r.Prompt, &r.Response, &r.Expected, &r.Explanation, &r.Day, &ns, &title); err != nil {
 			return nil, nil, fmt.Errorf("read rereads: %w", err)
 		}
 		r.At = time.Unix(0, ns).UTC()
@@ -254,6 +257,20 @@ func RereadItemByID(ctx context.Context, q Querier, id string) (RereadItem, bool
 		}
 	}
 	return RereadItem{}, false, nil
+}
+
+// LastExplanation returns the explanation of the latest attempt at a
+// Question, or "" when there is none or when that attempt was a skip: a
+// Reread whose last attempt was skipped has nothing to explain. It lets a
+// Reread recorded before explanations were kept still say why it was wrong.
+func LastExplanation(ctx context.Context, q Querier, questionID string) (string, error) {
+	var s string
+	err := q.QueryRowContext(ctx, `SELECT CASE WHEN skipped = 0 THEN explanation ELSE '' END FROM review_answers
+		WHERE question_id = ? ORDER BY seq DESC LIMIT 1`, questionID).Scan(&s)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return s, err
 }
 
 // HasOpenReread reports whether a Claim (or Link item) has an open Reread.

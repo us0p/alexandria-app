@@ -13,6 +13,7 @@ import (
 	"github.com/us0p/alexandria-app/internal/i18n"
 	"github.com/us0p/alexandria-app/internal/library"
 	"github.com/us0p/alexandria-app/internal/noteedit"
+	"github.com/us0p/alexandria-app/internal/projection"
 	"github.com/us0p/alexandria-app/internal/questions"
 	"github.com/us0p/alexandria-app/internal/review"
 	"github.com/us0p/alexandria-app/internal/workspace"
@@ -28,7 +29,8 @@ type ReviewWorkspace interface {
 	Block(ctx context.Context, id string) (workspace.ReviewBlock, error)
 	Answer(ctx context.Context, blockID string, pos int, text string) (workspace.Correction, error)
 	Skip(ctx context.Context, blockID string, pos int) (workspace.Correction, error)
-	Dispute(ctx context.Context, answerID string) (workspace.Correction, error)
+	Dispute(ctx context.Context, answerID, reason string, rewrite bool) (workspace.Correction, error)
+	Correction(ctx context.Context, answerID string) (workspace.Correction, error)
 	ReportQuestion(ctx context.Context, blockID string, pos int, reason questions.ReportReason, comment string) (workspace.ReviewBlock, error)
 	RateQuestions(ctx context.Context, blockID string, ratings []questions.Feedback) (int, error)
 }
@@ -47,6 +49,7 @@ func (s *Server) registerReview() {
 	s.mux.HandleFunc("POST /review/skip", s.handleSkip)
 	s.mux.HandleFunc("POST /review/report", s.handleReport)
 	s.mux.HandleFunc("POST /review/dispute", s.handleDispute)
+	s.mux.HandleFunc("GET /rewrites/status", s.handleRewriteStatus)
 	s.mux.HandleFunc("POST /review/note-error", s.handleNoteError)
 	s.registerSidePanel()
 	s.mux.HandleFunc("GET /review/blocks/{id}", s.handleBlockResume)
@@ -126,6 +129,22 @@ type questionView struct {
 	Origin string
 	// Reasons are the quick reasons of "Pergunta ruim…".
 	Reasons []reportReason
+	// Rewrite is set the first time a rewritten Question is asked: the
+	// "Reescrita" chip opens the previous version and why it was rewritten.
+	Rewrite *rewriteView
+}
+
+// rewriteView is what the "Reescrita" chip shows.
+type rewriteView struct {
+	Previous string
+	Reasons  []rewriteReasonView
+}
+
+// rewriteReasonView is one reason that triggered a rewrite, with where it
+// came from ("Pergunta ruim em 08/12") and the text the user gave.
+type rewriteReasonView struct {
+	Source string
+	Text   string
 }
 
 // reportReason is one quick reason of a Question Report.
@@ -150,7 +169,19 @@ type correctionView struct {
 	// shows only the expected answer and the passage.
 	Skipped    bool
 	CanDispute bool
-	Voided     bool
+	// DisputeError and DisputeReason re-open the Dispute form after a
+	// submission without a reason.
+	DisputeError  string
+	DisputeReason string
+	Voided        bool
+	// CanReport offers "Pergunta ruim" after answering; it is false once the
+	// Question is reported or replaced. BlockID and Position say where the
+	// Question sits in its block.
+	CanReport bool
+	BlockID   string
+	Position  int
+	// Reasons are the quick reasons of "Pergunta ruim".
+	Reasons []reportReason
 	// CanReportNote offers "A nota está errada"; NoteReported says a
 	// correction of the Note was just proposed.
 	CanReportNote bool
@@ -316,13 +347,42 @@ func (s *Server) blockSummary(ctx context.Context, rw ReviewWorkspace, b workspa
 
 func (s *Server) questionScreen(b workspace.ReviewBlock, pos int, draft string, n *notice) *reviewView {
 	it, q := b.Items[pos], b.Questions[pos]
+	var rewrite *rewriteView
+	if pos < len(b.Rewrites) && b.Rewrites[pos] != nil {
+		rewrite = s.rewriteViewOf(b.Rewrites[pos])
+	}
 	return &reviewView{
 		Screen: "question", Notice: n, BlockID: b.ID, Session: b.Kind == review.BlockFocus, Position: pos + 1, Total: len(b.Items), Draft: draft,
 		Question: &questionView{
 			Pos: pos, Prompt: q.Prompt, Kind: it.Kind, Recheck: it.Recheck, Tier: q.Tier, Link: pos < len(b.Links) && b.Links[pos] != nil,
-			Origin: s.originOf(b, pos), Reasons: s.reportReasons(),
+			Origin: s.originOf(b, pos), Reasons: s.reportReasons(), Rewrite: rewrite,
 		},
 	}
+}
+
+// rewriteViewOf builds the content of the "Reescrita" chip.
+func (s *Server) rewriteViewOf(o *projection.RewriteOrigin) *rewriteView {
+	v := &rewriteView{Previous: o.Previous.Prompt}
+	labels := map[string]string{}
+	for _, r := range s.reportReasons() {
+		labels[r.Value] = r.Label
+	}
+	for _, r := range o.Reasons {
+		src, text := s.t("review.rewrite_from_report"), strings.TrimSpace(r.Comment)
+		if r.Disputed {
+			src = s.t("review.rewrite_from_dispute")
+		} else if l := labels[string(r.Reason)]; l != "" {
+			if text != "" {
+				l += ": " + text
+			}
+			text = l
+		}
+		v.Reasons = append(v.Reasons, rewriteReasonView{
+			Source: s.t("review.rewrite_source", "source", src, "date", r.At.Local().Format(s.t("review.rewrite_date_layout"))),
+			Text:   text,
+		})
+	}
+	return v
 }
 
 // reportReasons are the quick reasons offered by "Pergunta ruim…", each
@@ -333,6 +393,7 @@ func (s *Server) reportReasons() []reportReason {
 		{string(questions.ReasonGivesAnswerAway), s.t("review.report_gives_away")},
 		{string(questions.ReasonIrrelevant), s.t("review.report_irrelevant")},
 		{string(questions.ReasonMissingContext), s.t("review.report_missing_context")},
+		{string(questions.ReasonWrongAnswer), s.t("review.report_wrong_answer")},
 	}
 }
 
@@ -461,6 +522,7 @@ func (s *Server) correctionScreen(c workspace.Correction) *reviewView {
 		Disputed: c.Answer.Disputed, Voided: c.Answer.Voided, Skipped: c.Answer.Skipped,
 		CanDispute: !c.Answer.Disputed && !c.Answer.Skipped && c.Answer.Verdict != review.Correct,
 		NextHref:   "/review", BlockDone: done,
+		CanReport: !c.Answer.Skipped && !c.Question.Excluded(), BlockID: b.ID, Position: c.Answer.Position, Reasons: s.reportReasons(),
 		Link: s.linkNotesOf(c.Link),
 	}
 	if c.Claim.StartLine > 0 {
@@ -485,12 +547,21 @@ func (s *Server) handleDispute(w http.ResponseWriter, r *http.Request) {
 		s.reviewUnavailable(w, r)
 		return
 	}
-	c, err := rw.Dispute(r.Context(), r.PostFormValue("answer"))
+	since := s.rewriteCursor(r.Context())
+	c, err := rw.Dispute(r.Context(), r.PostFormValue("answer"), r.PostFormValue("reason"), r.PostFormValue("rewrite") != "")
+	if errors.Is(err, workspace.ErrDisputeReason) {
+		v := s.correctionScreen(c)
+		v.Correction.DisputeError = s.t("review.dispute_reason_required")
+		v.Correction.DisputeReason = r.PostFormValue("reason")
+		s.showReview(w, r, v)
+		return
+	}
 	if err != nil {
 		s.log.Error("dispute", "err", err)
 		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.dispute_error")))
 		return
 	}
+	s.announceRewrite(w, r, since)
 	v := s.correctionScreen(c)
 	v.Notice = s.info("review.disputed_notice")
 	s.showReview(w, r, v)
@@ -582,7 +653,17 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reason := questions.ReportReason(r.PostFormValue("reason"))
+	since := s.rewriteCursor(r.Context())
 	b, err := rw.ReportQuestion(r.Context(), blockID, pos, reason, strings.TrimSpace(r.PostFormValue("comment")))
+	if err == nil {
+		s.announceRewrite(w, r, since)
+	}
+	if answerID := r.PostFormValue("answer"); answerID != "" {
+		// Reported from the Correction: the answer stands, and the same
+		// Correction is shown again.
+		s.reportedAfterAnswer(w, r, rw, answerID, err)
+		return
+	}
 	var n *notice
 	switch {
 	case err == nil, errors.Is(err, workspace.ErrReported):
@@ -592,8 +673,6 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 		return
 	case errors.Is(err, workspace.ErrInvalidReport):
 		n = s.fail("review.report_invalid")
-	case errors.Is(err, workspace.ErrAlreadyAnswered):
-		n = s.fail("review.report_answered")
 	default:
 		s.log.Error("report question", "block", blockID, "position", pos, "err", err)
 		n = s.fail("review.report_error")
@@ -620,6 +699,27 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.showReview(w, r, s.questionScreen(b, next, "", n))
+}
+
+// reportedAfterAnswer shows the Correction again after a Question Report
+// made from it.
+func (s *Server) reportedAfterAnswer(w http.ResponseWriter, r *http.Request, rw ReviewWorkspace, answerID string, err error) {
+	c, cerr := rw.Correction(r.Context(), answerID)
+	if cerr != nil {
+		s.showReview(w, r, s.summary(r.Context(), rw, s.fail("review.answer_missing")))
+		return
+	}
+	v := s.correctionScreen(c)
+	switch {
+	case err == nil:
+		v.Notice = s.info("review.reported_after")
+	case errors.Is(err, workspace.ErrInvalidReport):
+		v.Notice = s.fail("review.report_invalid")
+	default:
+		s.log.Error("report answered question", "answer", answerID, "err", err)
+		v.Notice = s.fail("review.report_error")
+	}
+	s.showReview(w, r, v)
 }
 
 func (s *Server) handleFeedbackForm(w http.ResponseWriter, r *http.Request) {

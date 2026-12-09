@@ -18,7 +18,7 @@
   {{if .Streak.AtRisk}}<p class="c-daily__detail">{{t "review.at_risk"}}</p>{{end}}
   {{if .Enabled}}
   <div class="o-cluster">
-  <form method="post" action="/review/start" hx-disabled-elt="find button">
+  <form method="post" action="/review/start" hx-disabled-elt="find button" data-loading="{{t "loading.generating"}}">
     <button class="c-button c-button--primary" type="submit">{{if .Open}}{{t "review.continue"}}{{else}}{{t "review.start"}}{{end}} · {{t "review.blocks" "count" .Blocks}}</button>
     <span class="htmx-indicator c-daily__busy">{{t "review.preparing"}}</span>
   </form>
@@ -74,10 +74,19 @@
     {{if eq .Kind "new"}}<span class="c-chip c-chip--small c-chip--pending">{{if .Link}}{{t "review.new_link"}}{{else}}{{t "review.new_claim"}}{{end}}</span>{{end}}
     {{if .Link}}<span class="c-chip c-chip--small c-chip--type">{{t "review.link_between"}}</span>{{end}}
     {{with tierLabel .Tier}}<span class="c-question__tier">{{t "review.question_of" "tier" .}}</span>{{end}}
+    {{with .Rewrite}}<details class="c-rewrite">
+      <summary class="c-chip c-chip--small c-chip--info"><span aria-hidden="true">↻</span> {{t "review.rewrite_chip"}}</summary>
+      <div class="c-rewrite__body o-stack">
+        <p class="c-rewrite__label">{{t "review.rewrite_previous"}}</p>
+        <p class="c-rewrite__text">{{.Previous}}</p>
+        {{range .Reasons}}<p class="c-rewrite__label">{{t "review.rewrite_reason"}} · {{.Source}}</p>
+        <p class="c-rewrite__text">{{.Text}}</p>{{end}}
+      </div>
+    </details>{{end}}
   </p>
   {{with .Origin}}<p class="c-question__origin">{{.}}</p>{{end}}
   <h1 class="c-question__prompt">{{.Prompt}}</h1>
-  <form class="o-stack" method="post" action="/review/answer" hx-disabled-elt="find button">
+  <form class="o-stack" method="post" action="/review/answer" hx-disabled-elt="find button" data-loading="{{t "loading.correcting"}}">
     <input type="hidden" name="block" value="{{$.BlockID}}">
     <input type="hidden" name="position" value="{{.Pos}}">
     <label class="c-question__label" for="answer">{{t "review.your_answer"}}</label>
@@ -139,15 +148,27 @@
     <a class="c-button c-button--primary" data-shortcut="next" aria-keyshortcuts="Enter ArrowRight" href="{{.NextHref}}">{{if .BlockDone}}{{t "review.finish_block"}}{{else}}{{t "review.next"}}{{end}} {{template "kbdHint" "↵"}}</a>
     {{if or .Link .Quote}}<a class="c-button c-button--ghost" href="{{.SourceHref}}" data-open-tab data-shortcut="open-note" aria-keyshortcuts="N">{{t "review.open_note"}} {{template "kbdHint" "N"}}</a>{{end}}
     {{if .CanDispute}}
-    <form method="post" action="/review/dispute">
-      <input type="hidden" name="answer" value="{{.AnswerID}}">
-      <button class="c-button c-button--ghost" type="submit" data-shortcut="dispute" aria-keyshortcuts="C">{{t "review.dispute"}} {{template "kbdHint" "C"}}</button>{{template "help" "dispute"}}
-    </form>
     {{end}}
     {{if .ChatHref}}<button class="c-button c-button--ghost" type="button" hx-get="{{.ChatHref}}" hx-target="#side-panel" hx-swap="innerHTML" aria-controls="side-panel" data-panel-open>{{t "review.chat"}}{{if .ChatCount}} <span class="c-count">{{.ChatCount}}</span>{{end}}</button>{{end}}
     {{if .EditHref}}<button class="c-button c-button--ghost" type="button" hx-get="{{.EditHref}}" hx-target="#side-panel" hx-swap="innerHTML" aria-controls="side-panel" data-panel-open>{{t "review.edit_note"}}</button>{{end}}
     {{if .NoteReported}}<span class="c-chip c-chip--small c-chip--info">{{t "review.note_reported"}}</span>{{end}}
   </div>
+  {{if .CanDispute}}<details class="c-correction__report" data-shortcut="dispute"{{if .DisputeError}} open{{end}}>
+    <summary aria-keyshortcuts="C">{{t "review.dispute"}} {{template "kbdHint" "C"}}</summary>
+    <form class="o-stack c-correction__report-form" method="post" action="/review/dispute" hx-disabled-elt="find button">
+      <input type="hidden" name="answer" value="{{.AnswerID}}">
+      <label class="c-field">
+        <span class="c-field__label">{{t "review.dispute_label"}} <span aria-hidden="true">*</span></span>
+        <textarea class="c-field__input" name="reason" rows="3" required{{if .DisputeError}} aria-invalid="true" aria-describedby="dispute-error"{{end}}>{{.DisputeReason}}</textarea>
+        {{if .DisputeError}}<span class="c-field__error" id="dispute-error" role="alert">{{.DisputeError}}</span>{{end}}
+      </label>
+      <label class="c-field c-field--inline"><input type="checkbox" name="rewrite" value="1"> <span>{{t "review.dispute_rewrite"}}<br><span class="c-field__hint">{{t "review.dispute_rewrite_hint"}}</span></span></label>
+      <div class="o-cluster">
+        <button class="c-button c-button--ghost" type="submit">{{t "review.dispute_submit"}}</button>
+      </div>
+      <p class="c-field__hint">{{t "review.dispute_hint"}}{{template "help" "dispute"}}</p>
+    </form>
+  </details>{{end}}
   {{if .DoubtSaved}}<p class="c-correction__doubt"><span class="c-chip c-chip--small c-chip--info">{{t "doubts.saved_chip"}}</span> <a class="c-correction__link" href="/doubts">{{t "doubts.saved_where"}}</a></p>
   {{else if .CanDoubt}}<details class="c-correction__report">
     <summary>{{t "doubts.from_correction"}}</summary>
@@ -162,6 +183,24 @@
         <button class="c-button c-button--ghost" type="submit">{{t "doubts.save"}}</button>
       </div>
       <p class="c-field__hint">{{t "doubts.from_hint"}}</p>
+    </form>
+  </details>{{end}}
+  {{if .CanReport}}<details class="c-correction__report">
+    <summary>{{t "review.bad_question_open"}}</summary>
+    <form class="o-stack c-correction__report-form" method="post" action="/review/report" hx-disabled-elt="find button">
+      <input type="hidden" name="block" value="{{.BlockID}}">
+      <input type="hidden" name="position" value="{{.Position}}">
+      <input type="hidden" name="answer" value="{{.AnswerID}}">
+      <p class="c-question__report-title">{{t "review.report_title"}}{{template "help" "bad_question"}}</p>
+      <div class="o-cluster">
+        {{range .Reasons}}<button class="c-button c-button--ghost" type="submit" name="reason" value="{{.Value}}">{{.Label}}</button>
+        {{end}}
+      </div>
+      <label class="c-field">
+        <span class="c-field__label">{{t "review.report_comment"}}</span>
+        <textarea class="c-field__input" name="comment" rows="2"></textarea>
+      </label>
+      <p class="c-field__hint">{{t "review.report_after_hint"}}</p>
     </form>
   </details>{{end}}
   {{if .CanReportNote}}<details class="c-correction__report" data-shortcut="note-error">
@@ -260,7 +299,7 @@
     <div class="c-stats__item"><dt>{{t "review.left"}}</dt><dd>{{.Due}}</dd></div>
   </dl>
   {{if .Due}}
-  <form method="post" action="/review/start" hx-disabled-elt="find button">
+  <form method="post" action="/review/start" hx-disabled-elt="find button" data-loading="{{t "loading.generating"}}">
     <button class="c-button c-button--primary" type="submit">{{if .Open}}{{t "review.continue_block"}}{{else}}{{t "review.start_next"}}{{end}} · {{t "review.blocks" "count" .Blocks}}</button>
     <span class="htmx-indicator c-focus__busy">{{t "review.preparing"}}</span>
   </form>

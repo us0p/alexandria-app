@@ -152,14 +152,80 @@ func TestReportValidation(t *testing.T) {
 	}
 }
 
-func TestReportOfAnAnsweredQuestionIsRefused(t *testing.T) {
+func TestReportAfterAnsweringKeepsTheVerdictAndQueuesTheRewrite(t *testing.T) {
 	e := newReviewEnv(t, 2, map[string]int{"a.md": 2})
+	fake := &llmtest.Fake{Replies: []llmtest.Reply{rewriteReply(1)}}
+	e.llm.rewrite = fake
 	b := e.start()
-	if _, err := e.w.Answer(t.Context(), b.ID, 0, "certo"); err != nil {
+	c, err := e.w.Answer(t.Context(), b.ID, 0, "errado")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.w.ReportQuestion(t.Context(), b.ID, 0, questions.ReasonAmbiguous, ""); !errors.Is(err, workspace.ErrAlreadyAnswered) {
-		t.Errorf("err = %v", err)
+	old := c.Question
+	cardBefore, _ := e.w.ClaimCard(t.Context(), c.Answer.ClaimID)
+	todayBefore := e.today()
+
+	got, err := e.w.ReportQuestion(t.Context(), b.ID, 0, questions.ReasonWrongAnswer, "a resposta esperada está errada")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Answers[0] == nil || got.IsSkipped(0) || got.Resolved() != 1 || got.Completed {
+		t.Errorf("block after the Report: answers %v skipped %v resolved %d", got.Answers, got.IsSkipped(0), got.Resolved())
+	}
+	if a := got.Answers[0]; a.Verdict != c.Answer.Verdict || a.Effective() != c.Answer.Effective() {
+		t.Errorf("answer = %+v, want the verdict kept (%+v)", a, c.Answer)
+	}
+	if cardAfter, _ := e.w.ClaimCard(t.Context(), c.Answer.ClaimID); cardAfter != cardBefore {
+		t.Errorf("card = %+v, want %+v", cardAfter, cardBefore)
+	}
+	if td := e.today(); td.XPToday != todayBefore.XPToday || td.Due != todayBefore.Due {
+		t.Errorf("today = %+v, want %+v", td, todayBefore)
+	}
+	waitFor(t, "the rewrite", func() bool { return len(e.pool(old.ClaimID)) == 2 })
+	if e.removeReason(old.ID) != questions.RemovedReplaced {
+		t.Errorf("old Question remove reason = %q", e.removeReason(old.ID))
+	}
+	// The Correctness evidence is kept, but never voids the answer.
+	var correctness int
+	if err := workspace.ProjectionDB(e.w).QueryRowContext(t.Context(), `SELECT COALESCE(SUM(correctness), 0) FROM question_feedback WHERE question_id = ?`, old.ID).Scan(&correctness); err != nil || correctness != 1 {
+		t.Errorf("correctness evidence = %d (%v), want 1", correctness, err)
+	}
+	if got.Answers[0].Voided {
+		t.Error("the Report voided the answer")
+	}
+	calls := fake.Calls()
+	if len(calls) != 1 || !strings.Contains(calls[0].User, "<reason>wrong_answer</reason>") {
+		t.Fatalf("rewrite calls = %v", calls)
+	}
+	// The block goes on: the other Question is still answerable.
+	if _, err := e.w.Answer(t.Context(), b.ID, 1, "certo"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestReportAfterAnsweringTwiceRewritesOnce(t *testing.T) {
+	e := newReviewEnv(t, 1, map[string]int{"a.md": 1})
+	fake := &llmtest.Fake{Replies: []llmtest.Reply{rewriteReply(1), rewriteReply(2)}}
+	e.llm.rewrite = fake
+	b := e.start()
+	c, err := e.w.Answer(t.Context(), b.ID, 0, "certo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []questions.ReportReason{questions.ReasonAmbiguous, questions.ReasonWrongAnswer} {
+		if _, err := e.w.ReportQuestion(t.Context(), b.ID, 0, r, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitFor(t, "the rewrite", func() bool { return len(e.pool(c.Question.ClaimID)) == 2 })
+	if _, err := e.w.RewriteReports(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(fake.Calls()); n != 1 {
+		t.Errorf("rewrite calls = %d, want 1", n)
+	}
+	if n := len(e.pool(c.Question.ClaimID)); n != 2 {
+		t.Errorf("pool = %d Questions, want 2", n)
 	}
 }
 

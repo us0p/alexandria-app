@@ -36,6 +36,7 @@ var helpTerms = map[string]string{
 	"blocks":        "review",
 	"streak":        "review",
 	"freeze":        "progress",
+	"freeze_item":   "progress",
 	"xp":            "progress",
 	"coins":         "progress",
 	"missions":      "progress",
@@ -58,7 +59,7 @@ var helpTerms = map[string]string{
 	"language":      "language",
 	"ai_usage":      "ai",
 	"limits":        "ai",
-	"ignored":       "notes",
+	"exclusion":     "notes",
 }
 
 // howAnchor is the id of a section of "Como funciona".

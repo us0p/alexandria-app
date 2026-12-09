@@ -373,12 +373,41 @@
   list-style: none;
 }
 
+/* Entries of one Note's passage read as separate Questions. */
+.c-rereadcol__entries > li + li {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
 .c-rereadcol__question,
 .c-rereadcol__answer {
   display: block;
 }
 
 .c-rereadcol__answer {
+  color: var(--text-muted);
+}
+
+.c-rereadcol__expected {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.c-rereadcol__label {
+  font-weight: 600;
+}
+
+.c-rereadcol__why {
+  overflow-wrap: anywhere;
+}
+
+.c-rereadcol__why summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.c-rereadcol__why p {
+  margin: var(--space-1) 0 0;
   color: var(--text-muted);
 }
 

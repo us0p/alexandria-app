@@ -29,7 +29,8 @@ type Notes struct{}
 func (Notes) Name() string { return "notes" }
 
 // Version implements cache.Projector.
-func (Notes) Version() int { return 2 }
+// Version 3 replaces the Ignored Folders table with the Exclusion Rules text.
+func (Notes) Version() int { return 3 }
 
 // Migrate implements cache.Projector.
 func (Notes) Migrate(ctx context.Context, tx *sql.Tx) error {
@@ -42,9 +43,9 @@ func (Notes) Migrate(ctx context.Context, tx *sql.Tx) error {
 		title       TEXT NOT NULL,
 		topics      TEXT NOT NULL
 	);
-	CREATE TABLE ignored_folders (
-		id      INTEGER PRIMARY KEY CHECK (id = 1),
-		folders TEXT NOT NULL
+	CREATE TABLE exclusion_rules (
+		id   INTEGER PRIMARY KEY CHECK (id = 1),
+		text TEXT NOT NULL
 	)`)
 	return err
 }
@@ -55,14 +56,14 @@ func (Notes) Apply(ctx context.Context, tx *sql.Tx, e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
-		// Events apply in log order, so the last record is the set.
-		folders, err := json.Marshal(library.NormalizeFolders(ig.Folders))
+		// The first version of the choice: a set of folders, now one rule each.
+		return setRules(ctx, tx, library.RulesFromFolders(ig.Folders))
+	}
+	if er, ok, err := library.ExclusionRulesKind.Decode(e); err != nil || ok {
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO ignored_folders (id, folders) VALUES (1, ?)
-			ON CONFLICT (id) DO UPDATE SET folders = excluded.folders`, string(folders))
-		return err
+		return setRules(ctx, tx, library.NormalizeRulesText(er.Text))
 	}
 	ev, ok, err := library.ScanAppliedKind.Decode(e)
 	if err != nil || !ok {
@@ -122,20 +123,24 @@ func CurrentNotes(ctx context.Context, q Querier) ([]library.NoteFacts, error) {
 	return out, rows.Err()
 }
 
-// IgnoredFolders returns the Ignored Folders of the Library, sorted: the
-// last set recorded in the log.
-func IgnoredFolders(ctx context.Context, q Querier) ([]string, error) {
-	var raw string
-	err := q.QueryRowContext(ctx, `SELECT folders FROM ignored_folders WHERE id = 1`).Scan(&raw)
+// setRules stores the rule text. Events apply in log order, so the last
+// record of either kind is the text.
+func setRules(ctx context.Context, tx *sql.Tx, text string) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO exclusion_rules (id, text) VALUES (1, ?)
+		ON CONFLICT (id) DO UPDATE SET text = excluded.text`, text)
+	return err
+}
+
+// ExclusionRules returns the Exclusion Rules text of the Library: the last
+// one recorded in the log, "" when none.
+func ExclusionRules(ctx context.Context, q Querier) (string, error) {
+	var text string
+	err := q.QueryRowContext(ctx, `SELECT text FROM exclusion_rules WHERE id = 1`).Scan(&text)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
+		return "", nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read ignored folders: %w", err)
+		return "", fmt.Errorf("read exclusion rules: %w", err)
 	}
-	var out []string
-	if err := json.Unmarshal([]byte(raw), &out); err != nil {
-		return nil, fmt.Errorf("read ignored folders: %w", err)
-	}
-	return out, nil
+	return text, nil
 }

@@ -21,7 +21,7 @@ var ErrUnknownReread = errors.New("workspace: unknown reread")
 // clears the Claim's open Rereads, when it has any: the same Claim answered
 // correctly in either kind of session clears them. The caller holds the
 // lock of its session.
-func (w *Workspace) answeredReread(ctx context.Context, src reread.Source, claimID, questionID, response string, verdict review.Verdict) error {
+func (w *Workspace) answeredReread(ctx context.Context, src reread.Source, claimID, questionID, response, explanation string, verdict review.Verdict) error {
 	db := w.cache.DB()
 	if verdict == review.Correct {
 		open, err := projection.HasOpenReread(ctx, db, claimID)
@@ -37,12 +37,12 @@ func (w *Workspace) answeredReread(ctx context.Context, src reread.Source, claim
 	}
 	base := reread.Added{
 		Source: src, QuestionID: questionID, ClaimID: claimID, Verdict: verdict,
-		Response: response, Day: string(w.rv.today()),
+		Response: response, Explanation: explanation, Day: string(w.rv.today()),
 	}
 	if q, ok, err := projection.QuestionByID(ctx, db, questionID); err != nil {
 		return err
 	} else if ok {
-		base.Prompt = q.Prompt
+		base.Prompt, base.Expected = q.Prompt, q.Answer
 	}
 	var targets []reread.Added
 	if links.IsItemID(claimID) {
@@ -81,7 +81,41 @@ func (w *Workspace) Rereads(ctx context.Context) ([]projection.RereadDay, error)
 // RereadsOfNote returns the open Reread items of a Note, each with the
 // Question prompts and answers behind it, for the reader.
 func (w *Workspace) RereadsOfNote(ctx context.Context, notePath string) ([]projection.RereadItem, error) {
-	return projection.RereadsOfNote(ctx, w.cache.DB(), notePath)
+	items, err := projection.RereadsOfNote(ctx, w.cache.DB(), notePath)
+	if err != nil {
+		return nil, err
+	}
+	for i := range items {
+		for j := range items[i].Rereads {
+			if err := w.fillRereadAnswer(ctx, &items[i].Rereads[j]); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return items, nil
+}
+
+// fillRereadAnswer completes a Reread for display, so Rereads recorded
+// before the expected answer and explanation were kept show them too. The
+// expected answer is the Question's as shown in the App Language (the
+// recorded one stays as the fallback when the Question is gone); a missing
+// explanation is the one of the latest attempt at the Question, none when
+// that attempt was a skip.
+func (w *Workspace) fillRereadAnswer(ctx context.Context, r *reread.Record) error {
+	if r.QuestionID == "" {
+		return nil
+	}
+	if q, ok, err := w.questionByID(ctx, r.QuestionID); err != nil {
+		return err
+	} else if ok && q.Answer != "" {
+		r.Expected = q.Answer
+	}
+	if r.Explanation != "" {
+		return nil
+	}
+	var err error
+	r.Explanation, err = projection.LastExplanation(ctx, w.cache.DB(), r.QuestionID)
+	return err
 }
 
 // MarkReread clears every Reread merged into a list item: the user read the

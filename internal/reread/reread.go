@@ -60,6 +60,12 @@ type Added struct {
 	// answered, so the reader can show them beside the passage.
 	Prompt   string `json:"prompt,omitempty"`
 	Response string `json:"response,omitempty"`
+	// Expected is the Question's expected answer, in the Question's
+	// language; Explanation is why the answer was wrong, as the Correction
+	// wrote it ("" for a Skip, a Challenge, or an event written before
+	// they were recorded).
+	Expected    string `json:"expected,omitempty"`
+	Explanation string `json:"explanation,omitempty"`
 	// Day is the local day it arrived ("2006-01-02"), which groups the list.
 	Day string `json:"day"`
 }

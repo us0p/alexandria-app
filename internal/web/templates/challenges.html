@@ -103,7 +103,7 @@
 {{define "challengePreparing"}}<section class="c-preparing o-stack" aria-live="polite">
   <h1>{{if .Retry}}{{t "challenges.prepare_failed"}}{{else}}{{t "challenges.preparing"}}{{end}}</h1>
   <p class="c-focus__lede">{{if eq .Kind "connection"}}{{t "challenges.prepare_text_connection"}}{{else}}{{t "challenges.prepare_text"}}{{end}}</p>
-  <form class="o-cluster" method="post" action="/challenges/start" hx-post="/challenges/start"{{if not .Retry}} hx-trigger="load, submit"{{end}} hx-disabled-elt="find button">
+  <form class="o-cluster" method="post" action="/challenges/start" hx-post="/challenges/start" data-loading="{{t "loading.generating"}}"{{if not .Retry}} hx-trigger="load, submit"{{end}} hx-disabled-elt="find button">
     <input type="hidden" name="topic" value="{{.Topic}}">
     <input type="hidden" name="level" value="{{.Level}}">
     {{if eq .Kind "connection"}}<input type="hidden" name="kind" value="connection">{{end}}

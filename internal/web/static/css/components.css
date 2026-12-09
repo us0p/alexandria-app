@@ -410,6 +410,11 @@
   gap: var(--space-2);
 }
 
+/* A checkbox with a long label and hint sits at the first line, not mid-way. */
+.c-field--inline:has(.c-field__hint) {
+  align-items: flex-start;
+}
+
 .c-field__label {
   font-size: 13px;
   font-weight: 600;
@@ -448,6 +453,15 @@ select.c-field__input {
 .c-field__hint {
   color: var(--text-muted);
   font-size: 12px;
+}
+
+.c-field__input[aria-invalid="true"] {
+  border-color: var(--accent-error-text);
+}
+
+.c-field__error {
+  color: var(--accent-error-text);
+  font-size: 13px;
 }
 
 /* Reserve two lines so the models loading, loaded and error states share one height. */

@@ -1,0 +1,79 @@
+{{define "exclusionCard"}}<section id="exclusion-card" class="c-exclusion c-settings__exclusion">
+  <form class="c-form c-exclusion__form" hx-post="/settings/exclusion" hx-target="#app" hx-swap="outerHTML" autocomplete="off">
+    <fieldset class="c-form__group c-settings__card o-stack">
+      <legend class="c-form__legend">{{t "exclusion.title"}}{{template "help" "exclusion"}}</legend>
+      <p class="c-field__hint">{{t "exclusion.lede"}}</p>
+      {{template "exclusionText" .}}
+      <div class="o-cluster">
+        <button id="exclusion-pick" class="c-button c-button--ghost" type="button" hx-post="/settings/exclusion/picker" hx-include="#exclusion-text" hx-target="#exclusion-picker" hx-swap="innerHTML" aria-haspopup="dialog">{{t "exclusion.pick"}}</button>
+        <button class="c-button c-button--primary" type="submit">{{t "exclusion.save"}}</button>
+      </div>
+    </fieldset>
+  </form>
+  {{template "exclusionPreview" .Preview}}
+  <div id="exclusion-picker"></div>
+</section>{{end}}
+
+{{define "exclusionText"}}<label class="c-field">
+        <span class="c-field__label">{{t "exclusion.rules"}}</span>
+        <textarea id="exclusion-text" class="c-field__input c-exclusion__text" name="rules" rows="8" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="{{t "exclusion.placeholder"}}"
+                  hx-post="/settings/exclusion/preview" hx-trigger="input changed delay:400ms" hx-target="#exclusion-preview" hx-swap="outerHTML"{{if .Preview.Problems}} aria-invalid="true"{{end}}>{{.Text}}</textarea>
+        <span class="c-field__hint">{{t "exclusion.syntax"}}</span>
+      </label>{{end}}
+
+{{define "exclusionPreview"}}<aside id="exclusion-preview" class="c-form__group c-settings__card o-stack c-exclusion__preview" aria-live="polite"{{if .OOB}} hx-swap-oob="true"{{end}}>
+  <h3 class="c-form__legend">{{t "exclusion.preview"}}</h3>
+  <p class="c-exclusion__count">{{.Excluded}}</p>
+  {{if .Added}}<p class="c-exclusion__line">{{.Added}}</p>{{end}}
+  {{if .Removed}}<p class="c-exclusion__line">{{.Removed}}</p>{{end}}
+  {{if .Retired}}<p class="c-exclusion__line c-exclusion__retired">{{.Retired}}</p>{{end}}
+  {{if .Restored}}<p class="c-exclusion__line c-exclusion__restored">{{.Restored}}</p>{{end}}
+  {{if .Problems}}
+  <div class="c-exclusion__problems">
+    <p class="c-field__error">{{t "exclusion.problems"}}</p>
+    <ul class="c-exclusion__problem-list">
+      {{range .Problems}}<li><span class="c-exclusion__ln">{{t "exclusion.line" "n" .Line}}</span> <code>{{.Text}}</code> <span class="c-field__hint">{{.Reason}}</span></li>{{end}}
+    </ul>
+  </div>
+  {{end}}
+  <p class="c-field__hint">{{t "exclusion.hint"}}</p>
+</aside>{{end}}
+
+{{define "exclusionApplied"}}{{template "exclusionText" .}}{{template "exclusionPreview" .Preview}}{{end}}
+
+{{define "exclusionPicker"}}<dialog id="exclusion-dialog" class="c-picker" aria-labelledby="exclusion-dialog-title" data-picker>
+  <form class="c-picker__form" hx-post="/settings/exclusion/picker/apply" hx-target="#exclusion-text" hx-swap="outerHTML" autocomplete="off">
+    <input type="hidden" name="rules" value="{{.Rules}}">
+    <header class="c-picker__head">
+      <h2 id="exclusion-dialog-title" class="c-picker__title">{{t "exclusion.picker_title"}}</h2>
+      <button class="c-button c-button--ghost" type="button" data-picker-close aria-label="{{t "exclusion.picker_close"}}">✕</button>
+    </header>
+    <div class="c-picker__body">
+      <input class="c-field__input c-picker__filter" type="search" data-picker-filter placeholder="{{t "exclusion.picker_filter"}}" aria-label="{{t "exclusion.picker_filter"}}">
+      {{if .Empty}}<p class="c-field__hint">{{t "exclusion.picker_empty"}}</p>{{else}}
+      <ul class="c-picker__tree" aria-label="{{t "exclusion.picker_tree"}}">{{range .Root}}{{template "pickNode" .}}{{end}}</ul>
+      {{end}}
+    </div>
+    <footer class="c-picker__foot">
+      {{template "exclusionPickerSummary" .Summary}}
+      <button class="c-button c-button--ghost" type="button" data-picker-close>{{t "exclusion.picker_cancel"}}</button>
+      <button class="c-button c-button--primary" type="submit">{{t "exclusion.picker_apply"}}</button>
+    </footer>
+  </form>
+</dialog>{{end}}
+
+{{define "exclusionPickerSummary"}}<p id="picker-summary" class="c-field__hint c-picker__summary" aria-live="polite">{{.}}</p>{{end}}
+
+{{define "pickNode"}}<li class="c-picker__item{{if .Locked}} is-locked{{end}}" data-path="{{.Path}}">
+  {{if .IsDir}}<details class="c-picker__dir">
+    <summary class="c-picker__row">{{template "pickBox" .}}</summary>
+    <ul class="c-picker__tree">{{range .Children}}{{template "pickNode" .}}{{end}}</ul>
+  </details>{{else}}<div class="c-picker__row">{{template "pickBox" .}}</div>{{end}}
+</li>{{end}}
+
+{{define "pickBox"}}<label class="c-picker__label">
+  <input type="checkbox" name="pick" value="{{.Path}}"{{if .Ticked}} checked{{end}}{{if .Locked}} disabled{{else}} hx-post="/settings/exclusion/picker/summary" hx-trigger="change" hx-include="closest form" hx-target="#picker-summary" hx-swap="outerHTML"{{end}}>
+  <span class="c-picker__name">{{.Name}}{{if .IsDir}}/{{end}}</span>
+  {{if .Notes}}<span class="c-picker__meta">{{.Notes}}</span>{{end}}
+  {{if .Reason}}<span class="c-picker__meta">{{.Reason}}</span>{{end}}
+</label>{{end}}

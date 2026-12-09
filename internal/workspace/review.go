@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -317,6 +318,10 @@ type ReviewBlock struct {
 	// Claim, so the Question screen can say where the Question comes from.
 	// The zero value for a Link item (its Notes are in Links).
 	Origins []projection.NoteOrigin
+	// Rewrites is aligned with Items: for a rewritten Question not answered
+	// yet, its previous version and the reasons it was rewritten; nil
+	// otherwise. The Question screen shows the "Reescrita" chip from it.
+	Rewrites []*projection.RewriteOrigin
 	// TranslationErr is why some Questions or Claims of a block being
 	// prepared are shown in the language they were written in instead of
 	// the App Language (no Budget left, no LLM); nil when none is.
@@ -333,10 +338,22 @@ func (w *Workspace) Block(ctx context.Context, id string) (ReviewBlock, error) {
 	if !ok {
 		return ReviewBlock{}, fmt.Errorf("block %s: %w", id, ErrUnknownBlock)
 	}
-	rb := ReviewBlock{Block: b, Questions: make([]questions.Stored, len(b.Items)), Claims: make([]claims.Claim, len(b.Items)), Links: make([]*projection.LinkItem, len(b.Items)), NoteTitles: make([]string, len(b.Items)), Origins: make([]projection.NoteOrigin, len(b.Items))}
+	rb := ReviewBlock{Block: b, Questions: make([]questions.Stored, len(b.Items)), Claims: make([]claims.Claim, len(b.Items)), Links: make([]*projection.LinkItem, len(b.Items)), NoteTitles: make([]string, len(b.Items)), Origins: make([]projection.NoteOrigin, len(b.Items)), Rewrites: make([]*projection.RewriteOrigin, len(b.Items))}
 	for i, it := range b.Items {
 		if rb.Questions[i], _, err = w.questionByID(ctx, it.QuestionID); err != nil {
 			return rb, err
+		}
+		if q := rb.Questions[i]; q.Replaces != "" && q.Uses == 0 && b.Answers[i] == nil {
+			o, ok, err := projection.RewriteOriginOf(ctx, db, q.ID)
+			if err != nil {
+				return rb, err
+			}
+			if ok {
+				if _, err := projection.LocalizeQuestion(ctx, db, &o.Previous, w.appLang(ctx)); err != nil {
+					return rb, err
+				}
+				rb.Rewrites[i] = &o
+			}
 		}
 		if links.IsItemID(it.ClaimID) {
 			if rb.Links[i], err = linkOf(ctx, db, it.ClaimID); err != nil {
@@ -515,6 +532,9 @@ func (w *Workspace) Answer(ctx context.Context, blockID string, pos int, text st
 	corrector.LLM = w.recordingLLM(corrector.LLM)
 	item, q, c := rb.Items[pos], rb.Questions[pos], rb.Claims[pos]
 	in := review.CorrectionInput{Claim: c.Text, Source: c.Quote, Question: q.Prompt, Expected: q.Answer, Answer: text, Language: w.appLang(ctx)}
+	if in.Disputes, err = projection.DisputeReasons(ctx, w.cache.DB(), item.QuestionID); err != nil {
+		return Correction{}, err
+	}
 	if l := rb.Links[pos]; l != nil {
 		// A Question about a Link is corrected against the relation, the
 		// lines around the Link and both Notes' Claims.
@@ -535,7 +555,7 @@ func (w *Workspace) Answer(ctx context.Context, blockID string, pos int, text st
 	if err != nil {
 		return Correction{}, err
 	}
-	if err := w.answeredReread(ctx, reread.Source{Kind: reread.SourceReview}, item.ClaimID, item.QuestionID, text, corr.Verdict); err != nil {
+	if err := w.answeredReread(ctx, reread.Source{Kind: reread.SourceReview}, item.ClaimID, item.QuestionID, text, corr.Explanation, corr.Verdict); err != nil {
 		return Correction{}, err
 	}
 	if err := w.completeIfResolved(ctx, rb, true); err != nil {
@@ -610,7 +630,7 @@ func (w *Workspace) Skip(ctx context.Context, blockID string, pos int) (Correcti
 	if err != nil {
 		return Correction{}, err
 	}
-	if err := w.answeredReread(ctx, reread.Source{Kind: reread.SourceReview}, item.ClaimID, item.QuestionID, "", review.Wrong); err != nil {
+	if err := w.answeredReread(ctx, reread.Source{Kind: reread.SourceReview}, item.ClaimID, item.QuestionID, "", "", review.Wrong); err != nil {
 		return Correction{}, err
 	}
 	if err := w.completeIfResolved(ctx, rb, false); err != nil {
@@ -656,7 +676,32 @@ func (w *Workspace) Correction(ctx context.Context, answerID string) (Correction
 // schedule is replayed with it, and the Question gets evidence against its
 // Correctness. Disputing a correct answer, or one already disputed, changes
 // nothing.
-func (w *Workspace) Dispute(ctx context.Context, answerID string) (Correction, error) {
+//
+// The reason is required: a blank one fails with ErrDisputeReason and
+// records nothing. It is kept with the Question and given to the model in
+// every later Correction of it and of its rewrites. With rewrite the
+// Question is also queued for the background rewrite, which takes the reason
+// into account.
+func (w *Workspace) Dispute(ctx context.Context, answerID, reason string, rewrite bool) (Correction, error) {
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		c, err := w.Correction(ctx, answerID)
+		if err != nil {
+			return c, err
+		}
+		return c, ErrDisputeReason
+	}
+	c, err := w.dispute(ctx, answerID, reason, rewrite)
+	if err == nil && rewrite {
+		w.kickRewrites()
+	}
+	return c, err
+}
+
+// ErrDisputeReason is returned by Dispute for a blank reason.
+var ErrDisputeReason = errors.New("workspace: a Dispute needs a reason")
+
+func (w *Workspace) dispute(ctx context.Context, answerID, reason string, rewrite bool) (Correction, error) {
 	w.rv.mu.Lock()
 	defer w.rv.mu.Unlock()
 	c, err := w.Correction(ctx, answerID)
@@ -666,11 +711,11 @@ func (w *Workspace) Dispute(ctx context.Context, answerID string) (Correction, e
 	if c.Answer.Disputed || c.Answer.Skipped || c.Answer.Verdict == review.Correct {
 		return c, nil
 	}
-	if _, err := record(ctx, w, review.DisputedKind, review.Disputed{AnswerID: answerID}); err != nil {
+	if _, err := record(ctx, w, review.DisputedKind, review.Disputed{AnswerID: answerID, Reason: reason, Rewrite: rewrite}); err != nil {
 		return c, err
 	}
 	// A disputed answer counts as correct, so it clears the Claim's Rereads.
-	if err := w.answeredReread(ctx, reread.Source{Kind: reread.SourceReview}, c.Answer.ClaimID, c.Answer.QuestionID, "", review.Correct); err != nil {
+	if err := w.answeredReread(ctx, reread.Source{Kind: reread.SourceReview}, c.Answer.ClaimID, c.Answer.QuestionID, "", "", review.Correct); err != nil {
 		return c, err
 	}
 	return w.Correction(ctx, answerID)

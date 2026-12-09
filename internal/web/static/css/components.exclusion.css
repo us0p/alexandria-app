@@ -1,0 +1,197 @@
+/* Regras de exclusão: the rules editor, its live preview and the picker modal. */
+.c-exclusion {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+/* The preview stacks below the editor at narrow widths. */
+@media (max-width: 759px) {
+  .c-exclusion {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.c-exclusion__form,
+.c-exclusion__preview {
+  min-width: 0;
+}
+
+/* The preview's heading is not a fieldset legend: no gap for the border. */
+.c-exclusion__preview .c-form__legend {
+  margin: 0;
+  padding: 0;
+}
+
+.c-exclusion__text {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  width: 100%;
+  resize: vertical;
+}
+
+.c-exclusion__count {
+  margin: 0;
+  font-weight: 600;
+}
+
+.c-exclusion__line {
+  margin: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.c-exclusion__retired {
+  color: var(--accent-error-text);
+}
+
+.c-exclusion__restored {
+  color: var(--accent-success-text);
+}
+
+.c-exclusion__problem-list {
+  margin: 0;
+  padding-left: var(--space-4);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.c-exclusion__ln {
+  font-weight: 600;
+}
+
+/* The picker is a native <dialog>; it never grows past the viewport and
+   scrolls inside. */
+.c-picker {
+  box-sizing: border-box;
+  width: min(36rem, calc(100vw - 2 * var(--space-2)));
+  max-width: calc(100vw - 2 * var(--space-2));
+  max-height: calc(100dvh - 2 * var(--space-2));
+  padding: 0;
+  color: var(--text);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+}
+
+.c-picker::backdrop {
+  background: rgb(27 27 30 / 70%);
+}
+
+.c-picker[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.c-picker__form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(100dvh - 2 * var(--space-2));
+}
+
+.c-picker__head,
+.c-picker__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+}
+
+.c-picker__head {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+}
+
+.c-picker__foot {
+  border-top: 1px solid var(--border);
+}
+
+.c-picker__title {
+  margin: 0;
+  font-size: 16px;
+}
+
+.c-picker__summary {
+  flex: 1 1 10rem;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.c-picker__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.c-picker__filter {
+  width: 100%;
+}
+
+.c-picker__tree {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Each level indents a little; a deep tree still fits 300px. */
+.c-picker__tree .c-picker__tree {
+  padding-left: var(--space-4);
+}
+
+.c-picker__item[hidden] {
+  display: none;
+}
+
+.c-picker__row {
+  display: flex;
+  min-width: 0;
+}
+
+.c-picker__label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+  padding: var(--space-1) 0;
+}
+
+.c-picker__label input {
+  align-self: center;
+  flex: none;
+}
+
+.c-picker__name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.c-picker__meta {
+  font-size: 13px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.c-picker__item.is-locked > .c-picker__row,
+.c-picker__item.is-locked > .c-picker__dir > .c-picker__row {
+  opacity: 0.6;
+}
+
+.c-picker__row:focus-within {
+  outline: 2px solid var(--orange);
+  outline-offset: 1px;
+}
+
+.c-excluded-chip {
+  white-space: nowrap;
+  flex: none;
+}

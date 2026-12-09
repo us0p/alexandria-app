@@ -55,7 +55,7 @@
     {{if .Doubts}}<p class="c-library__doubts"><a class="c-reader__link" href="/doubts">{{t "doubts.open_count" "count" .Doubts}}</a></p>{{end}}
     <div class="o-cluster">
       <a class="c-button c-button--primary" href="/notes">{{t "today.open_notes"}}</a>
-      <button class="c-button c-button--ghost" type="button" hx-post="/library/scan">{{t "today.rescan"}}</button>{{template "help" "scan"}}
+      <button class="c-button c-button--ghost" type="button" hx-post="/library/scan" data-loading="{{t "loading.scanning"}}">{{t "today.rescan"}}</button>{{template "help" "scan"}}
     </div>
   </section>
   {{else}}

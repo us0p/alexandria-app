@@ -164,3 +164,29 @@ Each stage ships its copy in both catalogs (pt-BR and en) and ends with `make ch
 | Stage | Slice | Needs |
 |---|---|---|
 | **T15. Model-proposed Note changes in the session** | From the conversation, ask the model to change the Note. The proposal shows in the panel as a diff with Approve and Reject (with a reason, as in T1). If left alone, it waits in Change Review. | T1, T12, T13 |
+
+## M13. Exclusions, loading feedback, Disputes and the Shop (December 2026)
+
+Six improvements found while using v0.3.1, settled with the user on 2026-12-08. The decisions are recorded in these places:
+- `CONTEXT.md`: Exclusion Rule (replacing Ignored Folder), Rewrite, and the new Question Report and Dispute definitions.
+- ADR 0010, amended for Exclusion Rules.
+
+Each stage ships its copy in both catalogs (pt-BR and en) and ends with `make check` green. Stages in the same wave do not depend on each other.
+
+### Wave 1: no dependencies
+
+| Stage | Slice | Item |
+|---|---|---|
+| **U1. Exclusion Rules domain** | An event that sets the rule text, in `.gitignore` syntax with `!`. Replaying the old ignored-folder events yields one rule per folder. The Scan skips matching Notes for Claims, their Claims are retired, and a Note no rule matches any more gets its Claims back. A preview function counts the Notes excluded and the Claims retired or restored for a draft text. | 1 |
+| **U2. Loading indicator** | A toast in the top-right corner for any request that takes over ~400 ms. Slow actions carry their own label (correcting, generating Questions, Scan, web search). On failure, the toast turns into the error. | 2 |
+| **U3. Report after answering** | "Pergunta ruim" also on the Correction. The answer keeps its verdict, and the Question is rewritten. A new reason: the expected answer is wrong. | 3 |
+| **U4. Dispute with a reason** | Disputing requires a reason, and "Reescrever a pergunta" is optional. The reason goes to the model in every later Correction of the Question and its rewrites. When a rewrite is asked for, the rewrite prompt gets the reason. | 4 |
+| **U5. Why it was wrong, in Reread** | Each Reread item shows the expected answer below the user's answer, and "Por que errei" (collapsed) with the Correction's explanation. For an item missed several times, it shows the last attempt. | 5 |
+| **U6. Shop layout** | Split into "Seu inventário" (Coins, Freezes held) and "Comprar". Each item's description sits behind a "?", and its price under its name so the name never clips. | 6 |
+
+### Wave 2
+
+| Stage | Slice | Needs |
+|---|---|---|
+| **U7. Visible Rewrites** | The form hints and the "?" say when a rewrite happens: in the background, right away, and in use from the next time the Claim comes up. The toast shows "Reescrevendo pergunta…", then "Pergunta reescrita" or a failure that will be retried. A rewritten Question carries a "Reescrita" chip that opens the old version and the reason. | U2, U3, U4 |
+| **U8. Exclusion Rules UI** | In Settings, the rules as text with a live preview, and a button that opens a modal tree of the Library's folders and files. Ticking an entry adds its line, and what is already excluded shows ticked. | U1 |

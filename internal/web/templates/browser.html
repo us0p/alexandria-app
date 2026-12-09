@@ -16,11 +16,11 @@
 <h1 class="c-list__title">{{if .Topic}}{{.Topic}}{{else}}{{t "term.notes"}}{{end}} <span class="c-count">{{len .Notes}}</span>{{if not .Topic}}{{template "help" "notes"}}{{end}}</h1>
 <p class="c-list__lede">{{t "browser.lede"}}</p>
 <ul class="c-list__items">
-  {{$sel := .Selected}}{{$topic := .Topic}}{{$ign := .Ignored}}
+  {{$sel := .Selected}}{{$topic := .Topic}}{{$ign := .Excluded}}
   {{range .Notes}}
   <li><a class="c-list__item{{if eq $sel .Path}} is-active{{end}}" href="{{noteInTopicHref $topic .Path}}">
     <span class="c-list__item-title">{{.DisplayTitle}}</span>
-    {{if or .Topics (index $ign .Path)}}<span class="o-cluster c-list__chips">{{if index $ign .Path}}<span class="c-chip c-chip--pending c-chip--small c-ignored-chip" title="{{t "folders.ignored_title"}}">{{t "folders.ignored_chip"}}</span>{{end}}{{range .Topics}}<span class="c-chip c-chip--topic c-chip--small">{{.}}</span>{{end}}</span>{{end}}
+    {{if or .Topics (index $ign .Path)}}<span class="o-cluster c-list__chips">{{if index $ign .Path}}<span class="c-chip c-chip--pending c-chip--small c-excluded-chip" title="{{t "exclusion.chip_title"}}">{{t "exclusion.chip"}}</span>{{end}}{{range .Topics}}<span class="c-chip c-chip--topic c-chip--small">{{.}}</span>{{end}}</span>{{end}}
   </a></li>
   {{else}}
   <li class="c-list__empty">{{t "browser.no_notes"}}</li>
@@ -112,11 +112,13 @@
   <ul id="reread-col-list" class="c-rereadcol__list">
     {{$col := .}}{{range .Items}}<li class="c-rereadcol__item{{if .Selected}} is-selected{{end}}" id="reread-note-{{.ID}}">
       <a class="c-rereadcol__ti" href="{{.Href}}" data-reread-pick{{if .Selected}} aria-current="true"{{end}}>{{.Title}}</a>
-      <span class="c-rereadcol__meta"><span class="c-chip c-chip--small c-chip--{{.Verdict}}"><span aria-hidden="true">{{verdictIcon .Verdict}}</span> {{verdictLabel .Verdict}}</span>{{with .Times}} <span class="c-reread__times">{{.}}</span>{{end}}</span>
+      <span class="c-rereadcol__meta"><span class="c-chip c-chip--small c-chip--{{.Verdict}}"><span aria-hidden="true">{{verdictIcon .Verdict}}</span> {{verdictLabel .Verdict}}</span>{{with .Times}} <span class="c-reread__times">{{.}}</span>{{end}}{{with .Last}} <span class="c-reread__times">{{.}}</span>{{end}}</span>
       <ul class="c-rereadcol__entries">
         {{range .Entries}}<li>
           <span class="c-rereadcol__question">{{.Prompt}}</span>
           <span class="c-rereadcol__answer">{{if .Response}}{{t "reread.answered" "response" .Response}}{{else}}{{t "reread.no_response"}}{{end}}</span>
+          {{with .Expected}}<span class="c-rereadcol__expected"><span class="c-rereadcol__label">{{t "reread.expected"}}</span> {{.}}</span>{{end}}
+          {{with .Explanation}}<details class="c-rereadcol__why"><summary>{{t "reread.why"}}</summary><p>{{.}}</p></details>{{end}}
         </li>{{end}}
       </ul>
       <button class="c-button c-button--ghost c-rereadcol__done" type="button" hx-post="/rereads/{{.ID}}/done" hx-vals="{{rereadVals $col.Path $col.Passage}}" hx-target="closest .c-rereadcol-slot" hx-swap="outerHTML">{{t "reread.done"}}</button>
@@ -130,7 +132,7 @@
 <header class="c-reader__header">
   <p class="c-reader__path">{{.Note.Path}} <a class="c-reader__open" href="{{.NoteHref}}" data-open-tab>{{t "tabs.open"}}</a> <a class="c-reader__open" href="{{doubtNewHref .Note.Path}}">{{t "doubts.note_button"}}</a></p>
   <div class="o-cluster">
-    {{if .Ignored}}<span class="c-chip c-chip--pending c-chip--small c-ignored-chip" title="{{t "folders.ignored_title"}}">{{t "folders.ignored_chip"}}</span>{{end}}
+    {{if .Excluded}}<span class="c-chip c-chip--pending c-chip--small c-excluded-chip" title="{{t "exclusion.chip_title"}}">{{t "exclusion.chip"}}</span>{{end}}
     {{with .Note.Type}}<span class="c-chip c-chip--type c-chip--small">{{.}}</span>{{end}}
     {{range .Note.Topics}}<a class="c-chip c-chip--topic c-chip--small" href="{{topicHref .}}">{{.}}</a>{{end}}
   </div>
