@@ -36,13 +36,17 @@ func (r ReportReason) Valid() bool {
 const LowScore = 1
 
 // Evidence is what a Report says in Question Feedback terms: ambiguous,
-// gives-away, missing-context and a wrong expected answer are evidence
-// against Clarity, irrelevant against Relevance. The caller fills in QuestionID; Correctness stays
-// unrated, so a Report never removes a Question the way a low Correctness
-// does.
+// gives-away and missing-context are evidence against Clarity, a wrong
+// expected answer against Correctness, irrelevant against Relevance. The
+// caller fills in QuestionID. The evidence is only stored: a Report never
+// removes a Question or voids an answer the way rating Correctness low does;
+// the Question is rewritten instead and the answer keeps its verdict.
 func (r ReportReason) Evidence() Feedback {
-	if r == ReasonIrrelevant {
+	switch r {
+	case ReasonIrrelevant:
 		return Feedback{Relevance: LowScore}
+	case ReasonWrongAnswer:
+		return Feedback{Correctness: LowScore}
 	}
 	return Feedback{Clarity: LowScore}
 }

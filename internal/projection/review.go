@@ -41,7 +41,7 @@ type Review struct{}
 func (Review) Name() string { return "review" }
 
 // Version implements cache.Projector.
-func (Review) Version() int { return 7 }
+func (Review) Version() int { return 8 }
 
 // Migrate implements cache.Projector.
 func (Review) Migrate(ctx context.Context, tx *sql.Tx) error {
