@@ -1,7 +1,8 @@
-/* Toasts: the loading and error notices in the top-right corner (toast.js). */
+/* Toasts: the loading and error notices in the top-right corner (toast.js), below the top bar
+   and the tab strip. */
 .c-toasts {
   position: fixed;
-  top: 3.5rem;
+  top: 6.5rem;
   right: var(--space-3);
   z-index: 60;
   display: flex;
@@ -10,13 +11,6 @@
   gap: var(--space-2);
   max-width: min(20rem, calc(100vw - 2 * var(--space-3)));
   pointer-events: none;
-}
-
-/* At narrow widths the top bar wraps and the tab strip sits under it: start below both. */
-@media (max-width: 640px) {
-  .c-toasts {
-    top: 6.5rem;
-  }
 }
 
 .c-toast {

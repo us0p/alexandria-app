@@ -154,7 +154,7 @@
     {{if .NoteReported}}<span class="c-chip c-chip--small c-chip--info">{{t "review.note_reported"}}</span>{{end}}
   </div>
   {{if .CanDispute}}<details class="c-correction__report" data-shortcut="dispute"{{if .DisputeError}} open{{end}}>
-    <summary aria-keyshortcuts="C">{{t "review.dispute"}} {{template "kbdHint" "C"}}</summary>{{template "help" "dispute"}}
+    <summary aria-keyshortcuts="C">{{t "review.dispute"}} {{template "kbdHint" "C"}}</summary>
     <form class="o-stack c-correction__report-form" method="post" action="/review/dispute" hx-disabled-elt="find button">
       <input type="hidden" name="answer" value="{{.AnswerID}}">
       <label class="c-field">
@@ -166,7 +166,7 @@
       <div class="o-cluster">
         <button class="c-button c-button--ghost" type="submit">{{t "review.dispute_submit"}}</button>
       </div>
-      <p class="c-field__hint">{{t "review.dispute_hint"}}</p>
+      <p class="c-field__hint">{{t "review.dispute_hint"}}{{template "help" "dispute"}}</p>
     </form>
   </details>{{end}}
   {{if .DoubtSaved}}<p class="c-correction__doubt"><span class="c-chip c-chip--small c-chip--info">{{t "doubts.saved_chip"}}</span> <a class="c-correction__link" href="/doubts">{{t "doubts.saved_where"}}</a></p>

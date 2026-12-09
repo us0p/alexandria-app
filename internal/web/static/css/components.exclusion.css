@@ -18,6 +18,12 @@
   min-width: 0;
 }
 
+/* The preview's heading is not a fieldset legend: no gap for the border. */
+.c-exclusion__preview .c-form__legend {
+  margin: 0;
+  padding: 0;
+}
+
 .c-exclusion__text {
   font-family: var(--font-ui);
   font-size: 13px;

@@ -37,7 +37,20 @@
     var app = document.getElementById("app");
     var theme = app && app.getAttribute("data-theme");
     if (theme) r.setAttribute("data-theme", theme);
+    place(r);
     return r;
+  }
+
+  // place starts the stack below the top bar (or the session bar) and the tab
+  // strip, which grow when they wrap at narrow widths. The stylesheet's value
+  // is the fallback.
+  function place(r) {
+    var bottom = 0;
+    ["c-topbar", "c-focus__bar", "c-apptabs"].forEach(function (cls) {
+      var el = document.querySelector("." + cls);
+      if (el) bottom = Math.max(bottom, el.getBoundingClientRect().bottom);
+    });
+    if (bottom > 0) r.style.top = Math.round(bottom + 8) + "px";
   }
 
   function text(name) {

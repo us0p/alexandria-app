@@ -35,6 +35,8 @@ func TestLoadingToastScriptAndStyleAreServed(t *testing.T) {
 	srv := newTestServer(t)
 	js := do(t, srv, http.MethodGet, "/static/js/toast.js").Body.String()
 	mustContain(t, js, "window.alexToast", "htmx:beforeRequest", "data-loading")
+	// The stack starts below whichever bars the screen has, wrapped or not.
+	mustContain(t, js, `"c-topbar"`, `"c-focus__bar"`, `"c-apptabs"`)
 	css := do(t, srv, http.MethodGet, "/static/css/components.toast.css").Body.String()
 	mustContain(t, css, "prefers-reduced-motion")
 	mustContain(t, do(t, srv, http.MethodGet, "/static/css/main.css").Body.String(), "components.toast.css")
