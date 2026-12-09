@@ -52,8 +52,8 @@ func applyReported(ctx context.Context, tx *sql.Tx, e eventlog.Event, r question
 	}
 	f := r.Reason.Evidence()
 	_, err = tx.ExecContext(ctx, `INSERT INTO question_feedback (event_id, question_id, answer_id, block_id, correctness, clarity, relevance, at_ns)
-		VALUES (?, ?, '', '', 0, ?, ?, ?) ON CONFLICT (event_id) DO NOTHING`,
-		e.ID, r.QuestionID, f.Clarity, f.Relevance, e.At.UnixNano())
+		VALUES (?, ?, '', '', ?, ?, ?, ?) ON CONFLICT (event_id) DO NOTHING`,
+		e.ID, r.QuestionID, f.Correctness, f.Clarity, f.Relevance, e.At.UnixNano())
 	return err
 }
 

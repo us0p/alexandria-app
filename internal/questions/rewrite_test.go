@@ -15,11 +15,13 @@ func TestReportReasonEvidence(t *testing.T) {
 	tests := []struct {
 		reason             questions.ReportReason
 		clarity, relevance int
+		correctness        int
 		invalid            bool
 	}{
 		{reason: questions.ReasonAmbiguous, clarity: 1},
 		{reason: questions.ReasonGivesAnswerAway, clarity: 1},
 		{reason: questions.ReasonMissingContext, clarity: 1},
+		{reason: questions.ReasonWrongAnswer, correctness: 1},
 		{reason: questions.ReasonIrrelevant, relevance: 1},
 		{reason: "other", invalid: true},
 		{reason: "", invalid: true},
@@ -33,7 +35,7 @@ func TestReportReasonEvidence(t *testing.T) {
 				return
 			}
 			f := tt.reason.Evidence()
-			if f.Clarity != tt.clarity || f.Relevance != tt.relevance || f.Correctness != 0 || f.Low() {
+			if f.Clarity != tt.clarity || f.Relevance != tt.relevance || f.Correctness != tt.correctness {
 				t.Errorf("evidence = %+v", f)
 			}
 		})

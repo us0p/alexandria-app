@@ -185,6 +185,14 @@ func TestReportAfterAnsweringKeepsTheVerdictAndQueuesTheRewrite(t *testing.T) {
 	if e.removeReason(old.ID) != questions.RemovedReplaced {
 		t.Errorf("old Question remove reason = %q", e.removeReason(old.ID))
 	}
+	// The Correctness evidence is kept, but never voids the answer.
+	var correctness int
+	if err := workspace.ProjectionDB(e.w).QueryRowContext(t.Context(), `SELECT COALESCE(SUM(correctness), 0) FROM question_feedback WHERE question_id = ?`, old.ID).Scan(&correctness); err != nil || correctness != 1 {
+		t.Errorf("correctness evidence = %d (%v), want 1", correctness, err)
+	}
+	if got.Answers[0].Voided {
+		t.Error("the Report voided the answer")
+	}
 	calls := fake.Calls()
 	if len(calls) != 1 || !strings.Contains(calls[0].User, "<reason>wrong_answer</reason>") {
 		t.Fatalf("rewrite calls = %v", calls)

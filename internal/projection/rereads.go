@@ -259,13 +259,14 @@ func RereadItemByID(ctx context.Context, q Querier, id string) (RereadItem, bool
 	return RereadItem{}, false, nil
 }
 
-// LastExplanation returns the explanation of the latest answer to a Question
-// that a model corrected (not a skip), or "" when there is none. It lets a
+// LastExplanation returns the explanation of the latest attempt at a
+// Question, or "" when there is none or when that attempt was a skip: a
+// Reread whose last attempt was skipped has nothing to explain. It lets a
 // Reread recorded before explanations were kept still say why it was wrong.
 func LastExplanation(ctx context.Context, q Querier, questionID string) (string, error) {
 	var s string
-	err := q.QueryRowContext(ctx, `SELECT explanation FROM review_answers
-		WHERE question_id = ? AND skipped = 0 AND explanation <> '' ORDER BY seq DESC LIMIT 1`, questionID).Scan(&s)
+	err := q.QueryRowContext(ctx, `SELECT CASE WHEN skipped = 0 THEN explanation ELSE '' END FROM review_answers
+		WHERE question_id = ? ORDER BY seq DESC LIMIT 1`, questionID).Scan(&s)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
