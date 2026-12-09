@@ -129,7 +129,7 @@ func TestPreviewExclusionRules(t *testing.T) {
 	p, _ = w.PreviewExclusionRules(ctx, "/clippings/deep/\n[bad")
 	want = workspace.ExclusionPreview{
 		Excluded: 1, NewlyIncluded: 1, ClaimsRestored: 1,
-		Problems: []library.RuleProblem{{Line: 2, Text: "[bad", Reason: p.Problems[0].Reason}},
+		Problems: []library.RuleProblem{{Line: 2, Text: "[bad", Reason: p.Problems[0].Reason, Code: library.ProblemMalformed}},
 	}
 	if !reflect.DeepEqual(p, want) {
 		t.Errorf("preview = %+v, want %+v", p, want)

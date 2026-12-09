@@ -119,7 +119,7 @@ func (s *Server) previewOf(ctx context.Context, draft string, oob bool) *preview
 		v.Restored = s.t("exclusion.restored", "count", p.ClaimsRestored)
 	}
 	for _, pr := range p.Problems {
-		v.Problems = append(v.Problems, problemView{Line: pr.Line, Text: pr.Text, Reason: pr.Reason})
+		v.Problems = append(v.Problems, problemView{Line: pr.Line, Text: pr.Text, Reason: s.ruleProblem(pr.Code)})
 	}
 	return v
 }
@@ -385,4 +385,16 @@ func (s *Server) handlePickerApply(w http.ResponseWriter, r *http.Request) {
 	draft := r.PostFormValue("rules")
 	text, _ := applyPicks(draft, s.draftTree(draft), pickedSet(r))
 	s.render(w, http.StatusOK, "exclusionApplied", &exclusionView{Text: text, Preview: s.previewOf(r.Context(), text, true)})
+}
+
+// ruleProblem explains an invalid rule line in the App Language.
+func (s *Server) ruleProblem(code string) string {
+	switch code {
+	case library.ProblemEmpty:
+		return s.t("exclusion.problem_empty")
+	case library.ProblemEmptySegment:
+		return s.t("exclusion.problem_empty_segment")
+	default:
+		return s.t("exclusion.problem_malformed")
+	}
 }

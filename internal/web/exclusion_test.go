@@ -121,7 +121,7 @@ func TestPreviewReportsCountsDeltaAndClaimsWithoutSaving(t *testing.T) {
 func TestPreviewListsInvalidLinesWithNumberAndReason(t *testing.T) {
 	srv, _ := exclusionServer(t)
 	body := postForm(t, srv, "/settings/exclusion/preview", url.Values{"rules": {"ok/\n[abc\n"}}).Body.String()
-	mustContain(t, body, "Linhas que não são regras válidas", "linha 2:", "[abc", "malformed pattern")
+	mustContain(t, body, "Linhas que não são regras válidas", "linha 2:", "[abc", "padrão inválido: confira os colchetes")
 	mustNotContain(t, body, "linha 1:")
 }
 

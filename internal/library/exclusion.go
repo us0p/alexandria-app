@@ -84,7 +84,17 @@ type RuleProblem struct {
 	Line   int
 	Text   string
 	Reason string
+	// Code names the kind of problem (ProblemEmpty, ProblemEmptySegment,
+	// ProblemMalformed) so the interface can explain it in the App Language.
+	Code string
 }
+
+// The kinds of invalid rule line.
+const (
+	ProblemEmpty        = "empty"
+	ProblemEmptySegment = "empty_segment"
+	ProblemMalformed    = "malformed"
+)
 
 // InvalidRulesError reports every invalid line of a rule text.
 type InvalidRulesError struct{ Problems []RuleProblem }
@@ -126,7 +136,7 @@ func ParseRules(text string) (*Rules, []RuleProblem) {
 	for i, raw := range strings.Split(NormalizeRulesText(text), "\n") {
 		r, ok, reason := parseRule(raw)
 		if reason != "" {
-			problems = append(problems, RuleProblem{Line: i + 1, Text: raw, Reason: reason})
+			problems = append(problems, RuleProblem{Line: i + 1, Text: raw, Reason: reason, Code: problemCode(reason)})
 			continue
 		}
 		if ok {
@@ -135,6 +145,18 @@ func ParseRules(text string) (*Rules, []RuleProblem) {
 		}
 	}
 	return &rs, problems
+}
+
+// problemCode classifies a parseRule reason.
+func problemCode(reason string) string {
+	switch reason {
+	case "empty pattern":
+		return ProblemEmpty
+	case "empty path segment":
+		return ProblemEmptySegment
+	default:
+		return ProblemMalformed
+	}
 }
 
 func parseRule(raw string) (r rule, ok bool, reason string) {
