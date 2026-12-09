@@ -1,6 +1,7 @@
 package web
 
 import (
+	"io/fs"
 	"net/http"
 	"regexp"
 	"strings"
@@ -131,5 +132,42 @@ func TestRatingCardStructure(t *testing.T) {
 		if !strings.Contains(review, want) {
 			t.Errorf("components.review.css lacks %q", want)
 		}
+	}
+}
+
+// The session bar wraps at narrow widths so "Sair" stays on screen, and its
+// title and counter never break across lines.
+func TestFocusBarWrapsAtNarrowWidths(t *testing.T) {
+	css := staticText(t, "css/components.review.css")
+	i := strings.Index(css, "@media (max-width: 639px)")
+	if i < 0 {
+		t.Fatal("components.review.css has no narrow-width rule for the focus bar")
+	}
+	narrow := css[i:]
+	for _, want := range []string{".c-focus__bar", "flex-wrap: wrap;", ".c-focus__count", "white-space: nowrap;"} {
+		if !strings.Contains(narrow, want) {
+			t.Errorf("narrow focus bar lacks %q", want)
+		}
+	}
+}
+
+// The preview card's heading reuses the legend class but is not on a
+// border, so it takes no legend padding.
+func TestExclusionPreviewHeadingHasNoLegendPadding(t *testing.T) {
+	rule := cssRule(t, staticText(t, "css/components.exclusion.css"), ".c-exclusion__preview .c-form__legend")
+	if !strings.Contains(rule, "padding: 0;") {
+		t.Errorf("preview heading keeps the legend padding:\n%s", rule)
+	}
+}
+
+// The "?" of "Contestar correção" sits inside the form: placed after the
+// <summary> it would show alone on its own line when the form is open.
+func TestDisputeHelpSitsInsideTheForm(t *testing.T) {
+	b, err := fs.ReadFile(templateFS, "templates/review.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), `</summary>{{template "help" "dispute"}}`) {
+		t.Error(`the dispute "?" follows the summary instead of sitting in the form`)
 	}
 }

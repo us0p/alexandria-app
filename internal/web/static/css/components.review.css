@@ -72,6 +72,24 @@
   margin-left: auto;
 }
 
+/* At narrow widths the bar wraps instead of pushing "Sair" off the screen. */
+@media (max-width: 639px) {
+  .c-focus__bar {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .c-focus__title,
+  .c-focus__count {
+    white-space: nowrap;
+  }
+
+  .c-focus__track {
+    flex: 1 1 4rem;
+  }
+}
+
 .c-focus__body {
   flex: 1;
   min-height: 0;
@@ -196,6 +214,12 @@
 .c-correction--wrong {
   background: color-mix(in srgb, var(--crimson) 16%, var(--surface-1));
   border-color: var(--crimson);
+}
+
+/* The tinted verdict backgrounds swallow the hairline border of a ghost
+   button: draw it in the muted text colour. */
+.c-correction .c-button--ghost {
+  border-color: var(--text-muted);
 }
 
 .c-correction__parts {

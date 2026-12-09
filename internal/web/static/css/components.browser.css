@@ -373,6 +373,12 @@
   list-style: none;
 }
 
+/* Entries of one Note's passage read as separate Questions. */
+.c-rereadcol__entries > li + li {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
 .c-rereadcol__question,
 .c-rereadcol__answer {
   display: block;
